@@ -1,0 +1,37 @@
+{
+  "project": "trek",
+  "week": "2026-W48",
+  "from": "2026-11-22T23:01:56.429Z",
+  "to": "2026-11-29T23:01:56.429Z",
+  "shipped": [],
+  "rejected": [],
+  "escalations": [],
+  "dependencies": {
+    "merged": 0,
+    "escalated": 0,
+    "security": 0,
+    "security_hours": []
+  },
+  "promotions": [],
+  "cost": {
+    "week_usd": 0,
+    "previous_week_usd": 3.59723,
+    "by_agent": {},
+    "by_model": {},
+    "subscription_week_usd": 0,
+    "value_ratio": null
+  },
+  "autonomy": {
+    "jobs_finished": 0,
+    "escalation_rate": null,
+    "average_rounds": null,
+    "reverts": 0,
+    "conflicts_resolved": 0,
+    "suggestion": null,
+    "first_round_rate": null,
+    "cost_per_job_usd": null
+  },
+  "learned": [],
+  "carried_over": [],
+  "summary": "Nothing shipped for trek in week 2026-W48, with no jobs finished, no pull requests rejected, and no dependency updates merged, escalated or flagged for security (0, 0 and 0).\nNothing needed Reuben: there were no escalations, no promotions, no reverts, no conflicts resolved, nothing learned and nothing carried over.\nThe only unusual point is cost, which was $0 this week versus $3.59723 the previous week."
+}
