@@ -22,7 +22,7 @@ The style shows at the top of the map, and "broken" if it is. Ribbons are kept b
 
 ## Trust
 
-Each officer's trust in you grows as you fight together, and stays with you between battles and tours. It is shown in the Crew tab.
+Each officer's trust in you grows as you fight together, and stays with you between battles and tours. It is shown in the Command tab.
 
 | Level | From | What it changes |
 |---|---|---|

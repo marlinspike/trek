@@ -183,3 +183,4 @@ def test_the_choice_card_takes_keys_one_to_four(content) -> None:  # type: ignor
     sc.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_2, mod=0, unicode="2"))
     assert sc.session.proposal is None
     assert any(o.goal == "capture" and kl.id in o.targets for o in me.objectives)
+

@@ -18,7 +18,7 @@ conn captain
 
 - **Giving it:** tell an officer to take the bridge (or the conn, or command), or type `conn <officer>`.
 - **Taking it back:** say "I have the bridge" (to anyone, or to nobody in particular), type `conn captain`, or click the banner at the top of the map.
-- While an officer has it, a banner across the top of the map says who, and the **Crew** tab shows them in command of every station.
+- While an officer has it, a banner across the top of the map says who, and the **Command** tab shows them in command of every station, with a **Take bridge** button.
 
 ## Who fights how
 
