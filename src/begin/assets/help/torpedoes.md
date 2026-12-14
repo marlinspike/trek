@@ -17,6 +17,8 @@ A torpedo is harmless until it has flown long enough to **arm**, and it self-des
 - **minimum range** = arming time × closing speed. Fire closer than this and the torpedo passes the target before it arms.
 - **maximum range** = (arming time + time fuse) × closing speed.
 
+If you order a volley when every target is inside the minimum range, the ship refuses it and keeps the tubes loaded: the reply names the range to open to. Open the range, or close in with phasers instead (a narrow spread such as `fp all s 10` hits much harder up close). Officers holding the weapons station make their own call.
+
 The closing speed includes the target's own motion. A ship charging at you shrinks the minimum and stretches the maximum; a ship running away does the opposite. The [[coach]] works this out for your current target.
 
 > **Tip** Torpedoes miss more often the farther they fly, because the target has longer to change course. The nearer half of the envelope gives the best hit rate.

@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from ...session.prefs import BridgePrefs
     from ..subtitles import Subtitles
     from ..camera import Camera
+    from ..closeup import CloseUp
     from ..hud import Panel, TabbedPanel
     from ..manual import ManualView
     from ..tactical import Snapshot, TacticalView
@@ -87,6 +88,7 @@ class SceneState:
     ui: UI
     omniscient: bool
     cam: Camera
+    closeup: CloseUp
     view: TacticalView
     prev: Snapshot | None
     now: Snapshot
