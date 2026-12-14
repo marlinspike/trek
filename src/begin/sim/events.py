@@ -256,7 +256,7 @@ class CaptainMood(Event):
     """An AI captain was shaken or enraged by what they watched happen to their side [E]."""
 
     ship_id: int
-    mood: str              # shaken | enraged | wavering
+    mood: str              # shaken | enraged | wavering | betrayed | helpless (dead in the water [E])
     cause: str = ""        # the ally they saw lost or battered, by name
     blame: int | None = None   # the enemy ship they hold responsible
 

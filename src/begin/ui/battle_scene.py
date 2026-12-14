@@ -47,6 +47,7 @@ from .manual import ManualView
 from .orders_panel import OrdersPanel
 from .subtitles import Subtitles
 from .closeup import CloseUp
+from .moments import Moments
 from .tactical import Snapshot, TacticalView
 from .tween import Tweens
 from .wheel import load_wheels
@@ -66,7 +67,8 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
                  muted: bool = False, sounds: dict[str, str] | None = None, hum: float = 0.35,
                  jolt: bool = True, bridge: dict[str, object] | None = None,
                  career: dict[str, object] | None = None, voice: dict[str, object] | None = None,
-                 speaker: Speaker | None = None, closeup: bool = True) -> None:
+                 speaker: Speaker | None = None, closeup: bool = True,
+                 moments: bool = True) -> None:
         # the Bridge setting (full, quiet, classic and its parts), kept in settings.json's "bridge"
         self.bridge_store: dict[str, object] = bridge if bridge is not None else {}
         self.session: Session
@@ -130,6 +132,7 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         self.audio: Audio = Audio(volume, muted, sounds, config_dir() / "sounds", hum=hum)
         self.view.jolt = jolt
         self.closeup = CloseUp(enabled=closeup)   # a knife fight drawn close in, then the captain's zoom again [E]
+        self.moments = Moments(enabled=moments)   # a decisive moment slows the battle for a breath [E]
         self._channels: dict[int, str] = {}     # how each hail channel stood last frame, to hear it open and close
         self._was_alert: bool = False
         self._alert_since: float = 0.0
@@ -407,12 +410,32 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         self._voice_poll()
         self.view.update(dt)
         self._close_in(dt)
+        self._watch_moments(dt)
         if self.printout is None:
             chart = s.live_chart()
             if chart is not None:
                 self.printout, self.printout_cmd, self.printout_tick = chart, CHART, self.obs.tick
         self._refresh_printout()
         s.update(dt, self.effective_speed())
+
+    def _watch_moments(self, dt: float) -> None:
+        """How each enemy we have seen stands, for the decisive-moment slow-down (ui/moments.py)."""
+        obs = self.obs
+        ids = set(self.moments.seen) | {c.id for c in obs.hostile_contacts() if c.visible}
+        gone, yielded = obs.destroyed(), obs.surrendered()
+        states: dict[int, str] = {}
+        for sid in ids:
+            if obs.own(sid) is not None:
+                states[sid] = "captured"
+            elif sid in gone:
+                states[sid] = "gone"
+            elif sid in yielded:
+                states[sid] = "surrendered"
+            elif sid in obs.gone():
+                states[sid] = "left"            # escaped or adrift: not a moment
+            else:
+                states[sid] = "alive"
+        self.moments.watch(states, 0.0 if self.paused else dt)
 
     def _close_in(self, dt: float) -> None:
         """Ease the map in on a knife fight, and back out to the captain's zoom when it opens (ui/closeup.py)."""

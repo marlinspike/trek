@@ -1,4 +1,4 @@
-"""A beaten ship [E]: when she can neither run nor fight, Worf asks what becomes of her, and the captain picks.
+"""A beaten ship [E]: once she can no longer run, Worf asks what becomes of her, and the captain picks.
 
 Demand her surrender, board her (the capture objective), finish her (the destroy objective) or leave her; keys 1
 to 4, Y for the first, N belays all four. A helpless captain is more afraid, a capture thins her crew one counted
@@ -71,12 +71,20 @@ def test_with_no_one_else_to_fight_leaving_her_holds_fire(content) -> None:  # t
     assert [c.line for c in choices_for(w.observe(0), fed, w.observe(0).contact(kl.id), [])][-1] == "hold fire"
 
 
-def test_no_offer_while_she_can_still_run_or_fight(content) -> None:  # type: ignore[no-untyped-def]
+def test_no_offer_while_she_can_still_run(content) -> None:  # type: ignore[no-untyped-def]
     w, fed, kl = _beaten(content)
     for d in kl.drives:
         d.damage = 0
     _scan_until_seen(w, fed, kl)
     assert _offer(w, fed) is None
+
+
+def test_the_offer_comes_once_she_cannot_run_even_with_guns_left(content) -> None:  # type: ignore[no-untyped-def]
+    w, fed, kl = _beaten(content)
+    for b in kl.banks:
+        b.damage = 0                    # she can still shoot, but she can't get away
+    _scan_until_seen(w, fed, kl)
+    assert _offer(w, fed) is not None
 
 
 def test_no_offer_once_she_is_given_to_an_officer_to_take(content) -> None:  # type: ignore[no-untyped-def]

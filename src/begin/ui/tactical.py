@@ -24,7 +24,7 @@ from ..sim.events import CloakFlash, Detonation, Event, HullHit, SeekerLock, Shi
 from ..sim.ship import SHIELD_FACINGS
 from ..sim.observation import ContactView, Observation, OrdnanceView
 from ..sim.ship import Ship
-from ..sim.condition import layout, picture
+from ..sim.condition import Picture, layout, picture
 from . import theme
 from .camera import Camera
 from .blast import SHIELD as SHIELD_GLOW, Blast, HullHit as HitFlash, ShieldFlare
@@ -46,6 +46,10 @@ TRAIL_POINT = 0.25        # cycles between the points of an engine trail
 TRAIL_BANDS = 4           # strokes per wake, each fainter toward the tail
 LEADER_MIN, LEADER_PER_WARP = 10.0, 4.0   # pixels: a ship's velocity leader, at rest and per warp factor
 SMOULDER_BELOW = 0.5      # hull fraction below which a ship trails sparks
+WRECK_MIN_K = 0.6          # [E] pixels per hull unit from which her wrecked systems are marked on her art
+WRECK_DAMAGE = 50.0        # [E] a system at least this hurt (as we know it) is marked on her art
+WRECK_CHAR = (34, 26, 24)
+WRECK_EMBER = (255, 136, 60)
 SPRITE_MIN_K = 0.9         # pixels per hull unit at which a ship is drawn with her baked art
 HULL_LIGHT_MAX = 0.8       # the most a hull is lit by weapon light (1 would wash her out)
 LIT_CACHE = 96             # lit copies of ship art kept, keyed by the art and the light's colour step
@@ -181,6 +185,7 @@ class TacticalView:
     _label_quiet: set[int] = field(default_factory=set)            # ships named by their group's label this frame
     _label_reach: dict[int, float] = field(default_factory=dict)   # a group's named ship: screen x of its right-most ship
     _crippled: dict[int, tuple[str, theme.Color]] = field(default_factory=dict)   # [E] what we know is out on her
+    _pictures: dict[int, Picture] = field(default_factory=dict)               # [E] our picture of each contact
     labels: Placer = field(default_factory=Placer)                  # where every name goes (see `labels`)
     keep_out: list[pygame.Rect] = field(default_factory=list)       # the map's own writing: names keep off it
     _asks: list[tuple[Ask, Callable[[Spot, float], None]]] = field(default_factory=list)   # names asking for a place
@@ -507,6 +512,8 @@ class TacticalView:
         me = obs.own(player_id) if player_id is not None else None
         also = set(split_locks(me)) - {target_id} if me is not None else set()    # the other ship of a split [E]
         self._crippled = {c.id: tag for c, _ in contacts if c.visible and (tag := crippled_tag(obs, c)) is not None}
+        self._pictures = {c.id: pic for c, _ in contacts if c.visible and c.identified and c.cls is not None
+                          and (pic := picture(obs, c)) is not None}
         for c, p in contacts:
             mark = hive_mark(obs, c.id, player_id) if c.identified else None
             self._contact(surf, c, p, c.id == target_id, selected_sub, overlay, mark, c.id in also)
@@ -1185,12 +1192,30 @@ class TacticalView:
             drawn = draw_hull(surf, c.cls.hull, sx, sy, p[2], k, color, fill_alpha=0.22 if c.visible else 0.08)
         if drawn is not None:
             self._light_art(surf, drawn, light)
+            if c.visible and c.identified and k >= WRECK_MIN_K:
+                self._wrecks(surf, c, sx, sy, p[2], k)
         self._shield_ring(surf, c.id, sx, sy, p[2], 62 * k, None, overlay)
         hurt = (c.assessed.hull if c.assessed is not None and c.assessed.hull is not None
                 else c.scan.structure_frac if c.scan is not None else None)
         if c.visible and hurt is not None and hurt < SMOULDER_BELOW:
             self._burning.append((p[0], p[1], hurt))   # we've seen how badly she's hurt
         return art, (62 * k + 4 if art else 40 * k)
+
+    def _wrecks(self, surf: pygame.Surface, c: ContactView, sx: float, sy: float, course: float, k: float) -> None:
+        """[E] Every system we know is badly hurt stays marked on her hull: a charred spot with a dull ember in it,
+        where it sits, until her crews have it half mended. The damage you aimed for stays where you can see it."""
+        pic = self._pictures.get(c.id)
+        if pic is None:
+            return
+        spots = {lay.sid: lay.pos for lay in layout(c.cls)} if c.cls is not None else {}
+        r = 3 if k >= 1.4 else 2
+        for sys_ in pic.systems:
+            if sys_.damage is None or sys_.damage < WRECK_DAMAGE or sys_.sid not in spots:
+                continue
+            (x, y), = transform([spots[sys_.sid]], sx, sy, course, k)
+            glow = 0.55 + 0.45 * math.sin(self.clock * 2.3 + sum(map(ord, sys_.sid)) % 17)
+            gfx.draw.circle(surf, WRECK_CHAR, (int(x), int(y)), r + 1)
+            gfx.draw.circle(surf, theme.mix(WRECK_CHAR, WRECK_EMBER, 0.45 + 0.4 * glow), (int(x), int(y)), max(1, r - 1))
 
     def _contact_marks(self, surf: pygame.Surface, c: ContactView, sx: float, sy: float, rad: float,
                        color: theme.Color, overlay: pygame.Surface | None, hive: HiveMark | None) -> theme.Color:

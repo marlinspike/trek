@@ -62,8 +62,10 @@ SCAN_STALE = 8.0         # cycles before a target's scan is too old to judge by
 DONE_SCAN_AGE = 4.0      # the scan that confirms success must be this fresh
 # capturing [E]
 BOARD_AT_CREW = 60        # board once her crew is down to this many (or our parties outnumber her 2 to 1)
-CAPTURE_TORPEDO_HULL = 0.5   # torpedoes only while more than this share of her hull is left
-DISABLE_TORPEDO_HULL = 0.5   # and the same when disabling: below it, aimed phasers only [E]
+CAPTURE_TORPEDO_HULL = 0.65  # torpedoes only while more than this share of her hull is left (as low as we've seen it)
+DISABLE_STOP_HULL = 0.25    # [E] disabling: below this share of her hull, more fire would destroy her; stop
+DISABLE_TORPEDO_HULL = 0.65  # and the same when disabling: below it (as low as we've seen it), aimed phasers only [E]:
+                             # a Dreadnought's full salvo can take a third of a cruiser's hull at once
 GAP_STANDOFF = 0.55       # × phaser range: where the helm holds us, off her open shield
 THIN_GENTLY = 200         # capture: her crew at or under this, the volleys at her decks are two banks [E]
 BEAM_SPACING = 1.0        # cycles between boarding parties
@@ -144,6 +146,13 @@ def _alive(obs: Observation, tid: int) -> bool:
     return tid not in obs.gone()
 
 
+def hull_seen(c: ContactView) -> float | None:
+    """[E] Her hull as low as we have seen it: the last scan, or our own hits since (a stale scan flatters her)."""
+    seen = [v for v in (c.scan.structure_frac if c.scan is not None else None,
+                        c.assessed.hull if c.assessed is not None else None) if v is not None]
+    return min(seen) if seen else None
+
+
 def plan_disable(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: OfficerBrain | None,
                  torpedoes: bool = True) -> list[Command]:
     rules = obs.rules
@@ -164,6 +173,12 @@ def plan_disable(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
                 and obs.tick - contacts[t].scan.tick <= DONE_SCAN_AGE * tpc for t in alive)  # type: ignore[union-attr]
     if not remaining and fresh:
         return [p._cmd(EndObjective, ship, group=o.group, outcome="done")]
+    if o.goal == "disable" and remaining and all(
+            (c := contacts[t]) is not None and (h := hull_seen(c)) is not None and h <= DISABLE_STOP_HULL
+            for t in remaining):
+        # [E] to cripple her is the order, not to kill her: another volley would break her up, so stop and say so
+        return [p._cmd(EndObjective, ship, group=o.group, outcome="impossible",
+                       reason="her hull would break up under more fire")]
 
     out: list[Command] = []
     # science: keep the scans fresh, the stalest first (one scan at a time)
@@ -215,7 +230,7 @@ def plan_disable(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
             p.note(obs, "phasers", f"Phasers on {label(obs, primary)}'s {aim or 'hull'}")
     # torpedoes, burst where point defense won't expect them; disabling, they are held back once her hull is half
     # gone, because a torpedo blast tears the hull as well as the systems and she is to be crippled, not destroyed
-    if not destroy and c.scan is not None and c.scan.structure_frac <= DISABLE_TORPEDO_HULL:
+    if not destroy and (hull := hull_seen(c)) is not None and hull <= DISABLE_TORPEDO_HULL:
         torpedoes = False
     shot = _torpedo_shot(p, obs, ship, o, primary, [t for t in visible if t != primary]) if torpedoes else None
     if shot is not None:
@@ -365,7 +380,7 @@ def _torpedo_shot(p: Planner, obs: Observation, ship: Ship, o: Objective, primar
     if c is None or blast_r <= 0:
         return None
     destroy = o.goal == "destroy"
-    if not destroy and c.scan is not None and c.scan.structure_frac < 0.3:
+    if not destroy and (hull := hull_seen(c)) is not None and hull <= DISABLE_TORPEDO_HULL:
         return None   # the asked-for job is to disable it, not to finish it off: phasers only from here
     if ship.pending_volley is not None:
         return None   # a bait volley is under way
@@ -541,7 +556,7 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
                                                                    ship.cls.banks_range * GAP_STANDOFF), brain))
         return out
     # open a shield first
-    hull_ok = c.scan is None or c.scan.structure_frac > CAPTURE_TORPEDO_HULL
+    hull_ok = (hull := hull_seen(c)) is None or hull > CAPTURE_TORPEDO_HULL
     return out_up + work("shields", torpedoes=hull_ok)
 
 

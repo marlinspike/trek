@@ -38,13 +38,13 @@ Each row says how that part of her stands: **3/5** whole, **OUT** when nothing o
 
 The picture is only what your side has seen. A **scan** shows everything at once. Between scans, your own hits show what they damaged, and the rows keep count of her repairs the way Spock would: **back in ~25s** is the estimate of when her crews will have the first of those systems mended. Systems your aimed fire wrecked come back slowest, and a cloaking device can't be mended in space at all. An estimate is only an estimate: her engineers may surprise you, and a fresh scan settles it.
 
-Once you know she is hobbled, the map says so under her name, in red: **ENGINES OUT** (she can't run), **WEAPONS OUT** (she can't fight back), **BLIND** (her sensors are gone), and **DEAD IN THE WATER** when she can neither run nor fight. Your tactical officer calls each of those the moment it happens, and your science officer warns you when she gets her engines back. Every system you wreck flares where it sits on her hull.
+Once you know she is hobbled, the map says so under her name, in red: **ENGINES OUT** (she can't run), **WEAPONS OUT** (she can't fight back), **BLIND** (her sensors are gone), and **DEAD IN THE WATER** when she can neither run nor fight. Your tactical officer calls each of those the moment it happens, and your science officer warns you when she gets her engines back. Every system you wreck flares where it sits on her hull, and once the map is close enough to show her art, each badly hurt system stays marked on it as a charred spot with a small ember, so you can see at a glance where she is broken. When a proud captain first finds her ship helpless, she says so on the open channel, in her own people's voice.
 
-## When she is dead in the water
+## When she can't run
 
-The moment you know she can neither run nor fight, your tactical officer asks what becomes of her, low on the map, with four choices:
+The moment you know her engines are out (she can't run, though she may still shoot), your tactical officer asks what becomes of her, low on the map, with four choices:
 
-1. **Demand her surrender**: a [[hailing|hail]] demanding she strike her colours. A captain whose ship is dead in the water is more afraid than her damage alone would make her, but a proud captain with most of her hull still whole may refuse; your officer reads her answer for you.
+1. **Demand her surrender**: a [[hailing|hail]] demanding she strike her colours. A captain whose ship is dead in the water (no engines and no weapons) is more afraid than her damage alone would make her, but a proud captain with most of her hull still whole may refuse; your officer reads her answer for you.
 2. **Board her**: the `capture` order, handed to your tactical officer (see [[disable]]). The number is the boarding party your transporters would send.
 3. **Finish her**: the `destroy` order, handed to your tactical officer.
 4. **Leave her**: turn to the nearest other enemy, or hold fire if she was the last.
@@ -52,6 +52,10 @@ The moment you know she can neither run nor fight, your tactical officer asks wh
 Press **1** to **4** (or click one); **Y** takes the first, **N** belays all four, and you won't be asked about her again for a while. The choice waits longer than an ordinary proposal, and it goes away by itself if she surrenders, is taken, or is destroyed. If you have handed the tactical station to an officer, they don't ask.
 
 While a boarding party is aboard her, the map says **OUR 125 ABOARD** under her name, and the Target panel shows the fight for her decks: our people against her crew as last scanned, with a bar. Each party is seen going across as a line of transporter glints and a shimmer on her hull.
+
+## Dramatic moments
+
+When a ship is destroyed, surrenders or is taken, the battle slows to under a third of its speed for about a second and then eases back to the speed you set, so the moment registers before the fight moves on. It never stops the battle and never touches the pause. Turn it off in Settings > Battle > **Dramatic moments**.
 
 > **Tip** To toy with her, keep her hobbled: knock her engines out, watch the estimate, and put another aimed volley into them just before her crews finish. A ship that can't run and can't fight is yours to decide: hail her for her surrender, board her, or finish her.
 

@@ -192,8 +192,9 @@ class OfficerBrain(AICaptain):
         want = None
         if attacking(ship.objectives) and c is not None and c.visible:
             want = support_range(obs, ship, c)
-            if want is not None and c.distance_to(ship.x, ship.y) > want + APPROACH_SLACK:
+            if want is not None and c.distance_to(ship.x, ship.y) > want + APPROACH_SLACK and not _cannot_run(obs, c):
                 want = None   # still on the way in: the captain's approach (weaving at combat speed) is fine
+            # [E] but a ship that can't run is closed on directly: weaving at her, she limps out of reach forever
         threats = incoming(obs, ship)
         if want is None:
             # the captain's usual helm, unless it would fly into a torpedo
@@ -739,6 +740,15 @@ def default_crew(officers: dict[str, OfficerProfile]) -> dict[str, OfficerProfil
         if o.station in STATIONS:
             out.setdefault(o.station, o)
     return out
+
+
+
+def _cannot_run(obs: Observation, c: ContactView) -> bool:
+    """[E] Our picture of her says her engines are out (sim/condition.py)."""
+    from ..sim.condition import picture
+
+    pic = picture(obs, c)
+    return pic is not None and pic.engines_out
 
 
 __all__ = [

@@ -464,14 +464,15 @@ class Comms:
             s = w.ships.get(ev.ship_id)
             if s is None or not s.alive or s.side == player.side or w.apparent_position(player.side, s.id) is None:
                 continue
-            if ev.ship_id in self.channels or ev.mood == "betrayed":
+            once = ev.mood in ("betrayed", "helpless")       # said once, and always: they never come again
+            if (ev.ship_id in self.channels or ev.mood == "betrayed") and ev.mood != "helpless":
                 ch = self.channel(s)
                 ch.mood = "enraged" if ev.mood == "betrayed" else ev.mood
                 ch.tick = w.tick
             if (w.tick - self._spoke.get(s.id, -10**9) < SPEAK_GAP * tpc or w.tick - self._spoke_any < ANY_GAP * tpc) \
-                    and ev.mood != "betrayed":
+                    and not once:
                 continue
-            chance = {"enraged": 0.5, "shaken": 0.55, "wavering": 0.6, "betrayed": 1.0}.get(ev.mood, 0.0)
+            chance = {"enraged": 0.5, "shaken": 0.55, "wavering": 0.6, "betrayed": 1.0, "helpless": 1.0}.get(ev.mood, 0.0)
             if self.rng.random() >= chance:
                 continue
             self._spoke[s.id] = w.tick
@@ -480,7 +481,10 @@ class Comms:
             if not canned:
                 continue
             ch = self.channel(s)
-            ch.mood = "enraged" if ev.mood == "betrayed" else ev.mood
+            if ev.mood == "helpless":       # how she takes it shows in her voice: our read of her captain now
+                ch.mood = disposition.mood_word(disposition.reading(w, player, s), s)
+            else:
+                ch.mood = "enraged" if ev.mood == "betrayed" else ev.mood
             ch.status = "open"
             self.focus = s.id
             self.opened_at = time.monotonic()

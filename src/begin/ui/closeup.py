@@ -17,7 +17,7 @@ from dataclasses import dataclass
 CLOSE_RANGE = 3000.0      # an enemy this close makes it a knife fight
 OPEN_RANGE = 4200.0       # and the close-up ends once every enemy is this far off again (no flicker at the edge)
 FRAME_MARGIN = 450.0      # world units of room kept round the farthest enemy framed
-MAX_CLOSE_ZOOM = 0.5      # pixels per unit: closer than this the art is all there is
+MAX_CLOSE_ZOOM = 0.25     # pixels per unit: closer than this the ships' art swamps the gap between them
 EASE = 1.6                # how quickly the zoom settles (per second, in log terms)
 ZOOM_GAIN = 1.15          # the fight must need at least this much more zoom before the map moves at all
 

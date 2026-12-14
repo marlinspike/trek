@@ -64,7 +64,7 @@ _SIZE_TIPS = {
 SECTIONS = (
     Section("display", "Display", "How the game is drawn: interface size, sharpness on Retina and 4K screens, light and glow.", "D"),
     Section("sound", "Sound", "How loud, which phaser and torpedo you hear, and the ship's hum."),
-    Section("battle", "Battle", "How hard the enemy fights, the speed battles start at, chatter, the map's jolt and close-ups."),
+    Section("battle", "Battle", "Difficulty, starting speed, chatter, and how the map moves with the fight."),
     Section("bridge", "Bridge", "How the bridge talks to you: subtitles, read-backs, the command wheel, proposals."),
     Section("speech", "Officers' voices", "Your officers speak aloud: what they say, how loud, and who sounds like whom."),
     Section("voice", "Speaking orders", "Hold a key and say the order: what hears you, and which key."),
@@ -507,7 +507,12 @@ class SettingsHub:
                        "The map eases in on a knife fight and back out when it opens")
         y = self._hint(surf, cx, y + 42, "When an enemy comes within 3,000 units, the map eases in so you can see "
                        "both ships, then goes back to your own zoom. Zooming by hand takes the camera back.",
-                       width - LABEL_W)
+                       width - LABEL_W) + 10
+        cx = self._label(surf, x, y, "Dramatic moments")
+        self.ui.toggle(surf, (cx, y), bool(st.moments), partial(flip, "moments"),
+                       "The battle slows for a breath when an enemy ship is finished, surrenders or is taken")
+        y = self._hint(surf, cx, y + 42, "When an enemy ship is destroyed, strikes her colours or is taken, the "
+                       "battle slows for a moment and then comes back to speed.", width - LABEL_W)
         return y + 6
 
     # ------------------------------------------------------------ Officers' voices

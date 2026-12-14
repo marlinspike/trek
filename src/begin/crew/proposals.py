@@ -95,11 +95,20 @@ def _name(obs: Observation, sid: int) -> str:
     return f"#{sid}"
 
 
+def _arms_at(obs: Observation, ordnance: str) -> float:
+    """How far a round flies before it arms: inside this a torpedo passes her harmlessly, so none is proposed."""
+    spec = obs.content.torpedoes.get(ordnance)
+    if spec is None or spec.homing:
+        return 0.0
+    return spec.velocity * obs.rules.units_per_warp * spec.arm_time * 1.1
+
+
 def beaten(obs: Observation, ship: Ship, hostile: list[ContactView]) -> ContactView | None:
-    """The nearest enemy we can see is dead in the water (no engines, no weapons, by our own picture of her)."""
+    """The nearest enemy we can see that can no longer run: her engines are out, by our own picture of her (dead
+    in the water too, or still able to shoot back). From there what becomes of her is the captain's call."""
     for c in sorted(hostile, key=lambda c: c.distance_to(ship.x, ship.y)):
         pic = picture(obs, c)
-        if pic is not None and pic.dead_in_water:
+        if pic is not None and pic.engines_out:
             return c
     return None
 
@@ -191,7 +200,7 @@ def candidates(obs: Observation, ship: Ship, officers: dict[str, OfficerProfile]
             d = tgt.distance_to(ship.x, ship.y)
             brg = bearing(tgt.x - ship.x, tgt.y - ship.y)
             ready = [b for b in ship.banks if b.enabled and bank_bears(ship, b, brg) and bank_ready(ship, b)]
-            loaded = [t for t in ship.tubes if t.enabled and t.loaded is not None]
+            loaded = [t for t in ship.tubes if t.enabled and t.loaded is not None and d > _arms_at(obs, t.loaded.ordnance)]
             name = _name(obs, tgt.id)
             if d <= ship.cls.banks_range and len(ready) >= max(2, len(ship.banks) // 2):
                 say("tactical", f"{len(ready)} phasers bear on {the(name)} and she's in range. Fire?",
@@ -234,9 +243,10 @@ class Proposer:
                 continue
             if now - self.belayed.get(_belay_key(p.line), -1e9) < BELAY_MEMORY:
                 continue
-            if now - self.last_by.get(p.officer, -1e9) < COOLDOWN[mode]:
+            decision = bool(p.choices)      # [E] a beaten ship's fate is the captain's moment: it doesn't wait its turn
+            if not decision and now - self.last_by.get(p.officer, -1e9) < COOLDOWN[mode]:
                 continue
-            if not p.urgent and now - self.last_any < GAP[mode]:
+            if not p.urgent and not decision and now - self.last_any < GAP[mode]:
                 continue
             self.last_by[p.officer] = now
             self.last_any = now
