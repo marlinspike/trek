@@ -129,6 +129,10 @@ def update_disposition(world: World, events: Iterable[Event], dt: float) -> None
         m = s.mood
         if not s.alive or not m.seated:
             continue
+        if not m.helpless_said and s.status == ShipStatus.ACTIVE and helpless(s) \
+                and world.content.factions[s.faction].collective is None:
+            m.helpless_said = True          # [E] her captain finds she can neither run nor fight, and says so
+            world.emit(CaptainMood(world.tick, s.id, "helpless", s.name, m.nemesis))
         m.anger = max(0.0, m.anger - COOL_PER_CYCLE * dt * tpc)
         m.fear = max(0.0, m.fear - CALM_PER_CYCLE * dt * tpc)
 

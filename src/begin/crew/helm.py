@@ -270,6 +270,8 @@ def support_range(obs: Observation, ship: Ship, c: ContactView) -> float | None:
     usable = [t for t in ship.tubes if t.intact and t.enabled]
     if not usable or ship.torps_remaining <= 0 or len(loaded) < max(1, len(usable) // 2):
         return None
+    if _torpedoes_held(obs, ship, c):
+        return ship.cls.banks_range * 0.6   # [E] disabling her, torpedoes held back: in to phaser range instead
     their_banks = c.cls.banks_range if c.cls is not None else 2200.0
     d = c.distance_to(ship.x, ship.y)
     faster = c.cls is not None and c.cls.max_warp >= ship.max_attainable_warp
@@ -285,6 +287,21 @@ def support_range(obs: Observation, ship: Ship, c: ContactView) -> float | None:
     if faster and d < want:
         return None   # a faster ship can't be outrun: opening the range would only show it our stern
     return want
+
+
+
+def _torpedoes_held(obs: Observation, ship: Ship, c: ContactView) -> bool:
+    """[E] An officer disabling or taking a ship that can't run holds torpedoes once her hull is low, so only
+    phasers will do, and the helm goes in to phaser range."""
+    from .objectives import DISABLE_TORPEDO_HULL, hull_seen
+    from .officers import _cannot_run
+
+    if not any(o.goal in ("disable", "capture") and c.id in o.targets for o in ship.objectives):
+        return False
+    if not _cannot_run(obs, c):
+        return False        # she can still fight and run: closing to phaser range on her is how ships are lost
+    hull = hull_seen(c)
+    return hull is not None and hull <= DISABLE_TORPEDO_HULL
 
 
 __all__ = ["HelmPlan", "incoming", "plan_helm", "support_range", "threatened"]

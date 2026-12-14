@@ -14,6 +14,7 @@
 #   talk_<mood>  their answer to a hail that asks nothing of them (calm, shaken, enraged, wavering, broken)
 # On their own, when what they have watched changes their mind:
 #   enraged  shaken  wavering  betrayed (you fired on a ship that had surrendered, or broke a truce)
+#   helpless (once, when they find their ship dead in the water: no warp drive and no weapon left)
 
 [default]
 title = "Captain"
@@ -78,6 +79,10 @@ betrayed = [
     "You fired on a ship that had yielded. There will be no surrender from us, {us}.",
     "So that is what your word is worth. We will fight to the last.",
 ]
+helpless = [
+    "{us}, this is the {ship}. We can neither run nor fight. Whatever you mean to do, spare my crew.",
+    "We are adrift, {us}. Our weapons are gone. I ask you for mercy.",
+]
 
 [klingon]
 title = "Captain"
@@ -122,6 +127,10 @@ wavering = [
 betrayed = [
     "You fired on a ship that had laid down its arms! You have no honour, and you will get no mercy!",
 ]
+helpless = [
+    "You have crippled my ship, {us}, but not my warriors. Come aboard, if you dare!",
+    "Finish it, {us}! Or do you lack the stomach to look a Klingon in the eye?",
+]
 
 [romulan]
 title = "Commander"
@@ -160,6 +169,10 @@ wavering = [
 ]
 betrayed = [
     "So this is Federation honour. We will not make the mistake of trusting it again.",
+]
+helpless = [
+    "You have the advantage, {us}. Enjoy it. It will not last.",
+    "My ship is adrift, {us}. Think carefully about what the Federation does next.",
 ]
 
 [orion]
@@ -200,6 +213,11 @@ enraged = [
 
 # The Borg Collective [E]: one voice for the whole hive. It never yields or bargains (sim/systems/disposition.py
 # answers every demand with a refusal or silence), so only refuse, defy, silence and talk lines are ever heard.
+helpless = [
+    "All right, all right! We're dead in space, {us}. Name your price.",
+    "Easy, {us}. A crippled ship is worth more to you whole. Let's talk.",
+]
+
 [borg]
 title = "Collective"
 refuse = [

@@ -160,6 +160,10 @@ class Observation:
         """Ships out of the fight, which everyone can tell: destroyed, escaped, surrendered or derelict."""
         return {sid for sid, s in self._w.ships.items() if not s.alive}
 
+    def destroyed(self) -> set[int]:
+        """Ships blown apart, which everyone can tell [E]."""
+        return {sid for sid, s in self._w.ships.items() if s.status.value == "destroyed"}
+
     def surrendered(self) -> set[int]:
         """Ships that have struck their colours, which everyone can tell: shields down, waiting to be boarded [E]."""
         return {sid for sid, s in self._w.ships.items() if s.status.value == "surrendered"}

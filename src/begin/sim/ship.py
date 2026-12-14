@@ -342,6 +342,7 @@ class Mood:
     hails: int = 0                    # how many times they have been hailed
     said: str = ""                    # the last mood they let show: "" | "shaken" | "enraged" | "wavering"
     seen_lost: list[str] = field(default_factory=list)   # names of their side's ships they watched lost
+    helpless_said: bool = False       # [E] they have spoken up once on finding their ship dead in the water
 
 
 @dataclass(slots=True, eq=False)
