@@ -2383,7 +2383,7 @@ The moment you know her engines are out (she can't run, though she may still sho
 
 Press **1** to **4** (or click one); **Y** takes the first, **N** belays all four, and you won't be asked about her again for a while. The choice waits longer than an ordinary proposal, and it goes away by itself if she surrenders, is taken, or is destroyed. If you have handed the tactical station to an officer, they don't ask.
 
-While a boarding party is aboard her, the map says **OUR 125 ABOARD** under her name, and the Target panel shows the fight for her decks: our people against her crew as last scanned, with a bar. Each party is seen going across as a line of transporter glints and a shimmer on her hull.
+While a boarding party is aboard her, the map says **OUR 125 ABOARD** under her name, and the Target panel shows the fight for her decks: our people against her crew as last scanned, with a bar. Each party is seen going across the way a transporter looks: our people dissolve into columns of glittering light on our hull, a faint line of glints crosses, and the columns gather and glow on hers as they materialise, then fade as they become solid. The light is the colour of the transporter that sends them: Starfleet blue-white, Klingon amber-red, Romulan green.
 
 #### Dramatic moments
 

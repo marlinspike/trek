@@ -159,3 +159,31 @@ def test_a_close_fight_is_framed_above_an_officers_card(content) -> None:  # typ
     for _ in range(60):
         sc.update(1 / 30)
     assert sc.cam.lift > 20.0               # our ship sits higher, clear of the card
+
+
+def test_the_transporter_shimmer_gathers_glows_and_fades() -> None:
+    import pygame
+
+    from begin.ui.camera import Camera
+    from begin.ui.effects import SHIMMER, Effects, Shimmer
+
+    sh = Shimmer(0.0, 0.0, 300.0, True, *SHIMMER["federation"], life=1.9)
+    levels = []
+    for _ in range(20):
+        levels.append(sh.envelope())
+        sh.age += 0.1
+    assert levels[0] == 0.0 and max(levels) == 1.0 and levels[-1] < 0.2      # gathers, glows, fades
+    fx = Effects()
+    fx.shimmers.append(Shimmer(0.0, 0.0, 300.0, True, *SHIMMER["klingon"], life=1.9, ship_id=4))
+    fx.shimmers[0].age = 0.9
+    fx.follow(lambda sid: (500.0, 0.0) if sid == 4 else None)
+    assert fx.shimmers[0].x == 500.0                                         # it moves with her
+    surf = pygame.Surface((400, 300))
+    cam = Camera(pygame.Rect(0, 0, 400, 300), cx=500.0, cy=0.0, zoom=0.2)
+    fx.clock = 0.37
+    fx.draw(surf, cam, pygame.Surface((400, 300), pygame.SRCALPHA))
+    lit = sum(1 for x in range(150, 250) for y in range(110, 190) if max(surf.get_at((x, y))[:3]) > 40)
+    assert lit > 30                                                          # light where she stands
+    for _ in range(40):
+        fx.update(0.05)
+    assert not fx.shimmers                                                   # and gone when done

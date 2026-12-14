@@ -32,7 +32,16 @@ from .camera import Camera
 from . import gfx
 
 BEAM_GLINT = (200, 222, 255)      # a transporter beam's glints on the way across [E]
-BEAM_GOLD = (255, 226, 150)       # and its shimmer where the party materialises
+BEAM_GOLD = (255, 226, 150)       # (kept for older callers) a warm glint
+# [E] the transporter's shimmer: columns of glittering light where the party dematerialises and materialises,
+# by race (Starfleet blue-white, Klingon amber-red, Romulan green); anyone else is shown in Starfleet's colours
+SHIMMER: dict[str, tuple[tuple[int, int, int], tuple[int, int, int]]] = {
+    "federation": ((120, 160, 255), (225, 238, 255)),
+    "klingon": ((255, 110, 60), (255, 214, 170)),
+    "romulan": ((90, 220, 150), (210, 255, 225)),
+}
+SHIMMER_FIGURES = 5        # columns: the people going across, as the eye reads them
+SHIMMER_GLITTER = 14       # glittering points in each column
 Body = tuple[float, float, float]     # where a ship is seen: x, y and her hull length, world units
 
 
@@ -154,6 +163,33 @@ class Vent:
 
 
 @dataclass
+class Shimmer:
+    """A transporter at work on one end [E]: a few columns of glittering light. Appearing, the glitter gathers
+    out of a wider swirl into the columns, glows, and fades as the party becomes solid; leaving, the columns
+    brighten and come apart. Drawn in screen pixels within limits, so it reads at any zoom."""
+    x: float
+    y: float
+    length: float          # the ship's length, world units
+    appearing: bool
+    glow: tuple[int, int, int]
+    glitter: tuple[int, int, int]
+    life: float = 1.8
+    age: float = 0.0
+    seed: int = 0
+    ship_id: int | None = None   # the ship it plays on: it moves with her (Effects.follow)
+
+    def envelope(self) -> float:
+        """How bright it is now, 0..1."""
+        if self.age < 0:
+            return 0.0
+        t = self.age / self.life
+        if self.appearing:
+            rise = min(1.0, t / 0.4)
+            return rise * rise * (3 - 2 * rise) * (1.0 if t < 0.7 else max(0.0, (1 - t) / 0.3))
+        return min(1.0, t / 0.12) * max(0.0, 1.0 - t) ** 1.3
+
+
+@dataclass
 class Effects:
     beams: list[Beam] = field(default_factory=list)
     rings: list[Ring] = field(default_factory=list)
@@ -166,6 +202,7 @@ class Effects:
     streaks: list[Streak] = field(default_factory=list)
     flashes: list[Flash] = field(default_factory=list)
     vents: list[Vent] = field(default_factory=list)
+    shimmers: list[Shimmer] = field(default_factory=list)
     rng: random.Random = field(default_factory=lambda: random.Random(7))
     clock: float = 0.0
     landing: dict[tuple[int, int], float] = field(default_factory=dict)   # (shooter, ship hit) -> seconds until the shot lands
@@ -218,7 +255,8 @@ class Effects:
             elif isinstance(ev, Beamed) and (ev.ship_id in visible or ev.target in visible):
                 me, them = body_of(ev.ship_id), body_of(ev.target)
                 if me is not None and them is not None:
-                    self.beam_across(me, them)
+                    f = faction_of(ev.ship_id)
+                    self.beam_across(me, them, f.id if f is not None else "federation", (ev.ship_id, ev.target))
             elif isinstance(ev, ShipStatusChanged) and ev.status == "destroyed":
                 pass  # the breakup Detonation carries the visuals
 
@@ -302,26 +340,84 @@ class Effects:
                 spark.age = -delay
                 self.sparks.append(spark)
 
-    def beam_across(self, me: Body, them: Body) -> None:
-        """A boarding party going across [E]: a soft line of transporter glints from us to her, then a shimmer
-        on her hull where they materialise. Quiet: a few dozen points of light, no flash."""
-        x0, y0, _ = me
+    def beam_across(self, me: Body, them: Body, race: str = "federation",
+                    ids: tuple[int | None, int | None] = (None, None)) -> None:
+        """A boarding party going across [E]: our people dissolve into columns of glittering light, a faint line of
+        glints crosses, and the columns gather and glow on her hull as they materialise. No flash, no sound."""
+        x0, y0, l0 = me
         x1, y1, length = them
-        steps = 14
+        glow, glitter = SHIMMER.get(race, SHIMMER["federation"])
+        self.shimmers.append(Shimmer(x0, y0, l0, False, glow, glitter, life=1.3, seed=self.rng.randrange(1 << 20),
+                                     ship_id=ids[0]))
+        arrive = Shimmer(x1, y1, length, True, glow, glitter, life=2.2, seed=self.rng.randrange(1 << 20),
+                         ship_id=ids[1])
+        arrive.age = -0.45
+        self.shimmers.append(arrive)
+        steps = 10
         for k in range(steps):
             t = (k + 0.5) / steps
-            j = length * 0.04
+            j = length * 0.03
             sp = Spark(x0 + (x1 - x0) * t + self.rng.uniform(-j, j), y0 + (y1 - y0) * t + self.rng.uniform(-j, j),
-                       self.rng.uniform(-6, 6), self.rng.uniform(-6, 6), BEAM_GLINT, self.rng.uniform(0.45, 0.7))
-            sp.age = -0.55 * t
+                       self.rng.uniform(-4, 4), self.rng.uniform(-4, 4), glitter, self.rng.uniform(0.35, 0.55))
+            sp.age = -0.15 - 0.4 * t
             self.sparks.append(sp)
-        for _ in range(12):
-            a = self.rng.uniform(0, math.tau)
-            r = length * self.rng.uniform(0.05, 0.3)
-            sp = Spark(x1 + math.sin(a) * r, y1 + math.cos(a) * r, 0.0, -length * 0.08, BEAM_GOLD,
-                       self.rng.uniform(0.8, 1.2))
-            sp.age = -self.rng.uniform(0.5, 0.8)
-            self.sparks.append(sp)
+
+    def follow(self, where: Callable[[int], tuple[float, float] | None]) -> None:
+        """Keep each transporter shimmer on its ship as she moves (`where`: a ship's drawn position)."""
+        for sh in self.shimmers:
+            if sh.ship_id is not None and (p := where(sh.ship_id)) is not None:
+                sh.x, sh.y = p[0], p[1]
+
+    def _shimmer(self, surf: pygame.Surface, cam: Camera, sh: Shimmer) -> None:
+        """One end of a transport: soft columns on the light layer, and glitter that twinkles in and out."""
+        env = sh.envelope()
+        if env <= 0.02:
+            return
+        wx, wy = cam.to_screen(sh.x, sh.y)
+        px = sh.length * cam.zoom
+        tall = max(12.0, min(46.0, px * 0.6))           # a figure's height, in pixels
+        spread = max(9.0, min(52.0, px * 0.45))         # how far apart the party stands
+        half_w, half_h = int(spread * 1.4 + 14), int(tall * 0.5 + spread * 0.4 + 10)
+        if not surf.get_rect().colliderect(pygame.Rect(wx - half_w, wy - half_h, half_w * 2, half_h * 2)):
+            return
+        # the columns are light: drawn on a small black card that is added onto the map, never painted over it
+        light = gfx.Surface((half_w * 2, half_h * 2))
+        light.fill((0, 0, 0))
+        target, surf = surf, light
+        sx, sy = float(half_w), float(half_h)
+        t = max(0.0, sh.age / sh.life)
+        # appearing, the glitter gathers in from a wider swirl; leaving, it drifts apart as the columns go
+        gather = 1.0 + (1.6 * max(0.0, 1.0 - t / 0.45) ** 2 if sh.appearing else 1.2 * t * t)
+        rnd = random.Random(sh.seed)
+        for f in range(SHIMMER_FIGURES):
+            cx = sx + (f - (SHIMMER_FIGURES - 1) / 2) * spread / (SHIMMER_FIGURES - 1) * 2 + rnd.uniform(-1.5, 1.5)
+            cy = sy + rnd.uniform(-spread * 0.35, spread * 0.35)
+            top = cy - tall / 2
+            # the column itself: a soft vertical glow, brightest down its middle
+            segs = 8                                     # tapered: brightest at the middle, fading top and foot
+            for j in range(segs):
+                v0, v1 = j / segs, (j + 1) / segs
+                taper = math.sin(math.pi * (v0 + v1) / 2) ** 1.5
+                for w, k in ((9, 0.09), (5, 0.2), (3, 0.4), (1, 0.8)):
+                    col = tuple(min(255, int(c * k * env * taper)) for c in sh.glow)
+                    if max(col) > 4:
+                        gfx.draw.line(surf, col, (cx, top + tall * v0), (cx, top + tall * v1), w)
+            for g in range(SHIMMER_GLITTER):
+                phase = rnd.uniform(0, math.tau)
+                rate = rnd.uniform(9.0, 16.0)
+                drift = rnd.random()
+                tw = max(0.0, math.sin(self.clock * rate + phase)) ** 3          # a twinkle, not a steady dot
+                if tw < 0.05:
+                    continue
+                k = env * tw
+                fy = (drift + self.clock * 0.35 * (1 if g % 2 else -1)) % 1.0     # glitter rising and falling
+                fx = math.sin(phase + self.clock * 4.0 + fy * 5.0) * (2.0 + tall * 0.06) * gather
+                gx, gy = cx + fx, top + fy * tall
+                col = tuple(min(255, int(c * k)) for c in sh.glitter)
+                gfx.draw.circle(surf, col, (int(gx), int(gy)), 2 if k > 0.6 and tall > 20 else 1)
+                if k > 0.35:
+                    add_light(surf, gx, gy, 3.0 + tall * 0.08, sh.glitter, (k - 0.35) * 1.3)
+        target.blit(light, (int(wx) - half_w, int(wy) - half_h), special_flags=pygame.BLEND_RGB_ADD)
 
     def _splash(self, b: Beam) -> None:
         """A beam landing: sparks thrown off the shield where it stopped, or off the hull it reached."""
@@ -426,6 +522,9 @@ class Effects:
             g.age += dt
         for rp in self.ripples:
             rp.age += dt
+        for sh in self.shimmers:
+            sh.age += dt
+        self.shimmers = [sh for sh in self.shimmers if sh.age < sh.life]
         for st in self.streaks:
             st.age += dt
         self.streaks = [st for st in self.streaks if st.age < st.life]
@@ -561,6 +660,8 @@ class Effects:
             t = s.age / s.life
             sx, sy = cam.to_screen(s.x, s.y)
             gfx.draw.circle(surf, theme.mix(s.color, theme.BG, t), (int(sx), int(sy)), 1 if t > 0.5 else 2)
+        for sh in self.shimmers:
+            self._shimmer(surf, cam, sh)
 
 
     @staticmethod
