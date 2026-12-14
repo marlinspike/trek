@@ -464,6 +464,45 @@ def open_shields(c: ContactView | None, gap: float) -> list[int]:
     return out
 
 
+def facing_sector(c: ContactView, x: float, y: float) -> int:
+    """Her shield sector that faces the point (x, y): the one a transporter beam from there has to pass."""
+    rel = norm360(bearing(x - c.x, y - c.y) - c.course)
+    return min(range(len(SHIELD_FACINGS)), key=lambda i: abs((rel - SHIELD_FACINGS[i] + 180.0) % 360.0 - 180.0))
+
+
+def _nearest_gap(c: ContactView, ship: Ship, gaps: list[int]) -> int:
+    """The open sector least far round her from where we are now: the shortest way to put a gap toward us."""
+    toward = SHIELD_FACINGS[facing_sector(c, ship.x, ship.y)]
+    return min(gaps, key=lambda i: abs((SHIELD_FACINGS[i % len(SHIELD_FACINGS)] - toward + 180.0) % 360.0 - 180.0))
+
+
+def _learn_kills(p: Planner, c: ContactView, crew: int | None) -> None:
+    """[E] A fresh count of her crew after our volley at her decks: learn how many one bank takes."""
+    if crew is not None and p.thin_from is not None and c.scan is not None and c.scan.tick > p.thinned_on:
+        before, banks = p.thin_from
+        if banks > 0 and before > crew:
+            p.kill_per_bank = max(p.kill_per_bank * 0.5, (before - crew) / banks)
+        p.thin_from = None
+
+
+def _open_toward(c: ContactView, toward: int, gaps: list[int], yielded: bool) -> bool:
+    """Whether a beam from us gets through her shields: the one facing us is open, or she has none to raise."""
+    return yielded or (c.cls is not None and c.cls.shields == 0) or toward in gaps
+
+
+def _knock_down_facing(p: Planner, obs: Observation, ship: Ship, c: ContactView, toward: int, gap: int) -> list[Command]:
+    """[E] Her shield facing us is up and her open one is round the far side. A ship that can still turn keeps her
+    strongest shield toward us, so while the helm comes round the phasers (never torpedoes) aim at her shield
+    generators through the one in the way. Aimed fire does little to her hull or her crew."""
+    p.note(obs, "gap", f"Shield {toward + 1} faces us: firing at it, and coming round to shield {gap + 1}")
+    ready = tuple(i for i, b in enumerate(ship.banks) if bank_ready(ship, b) and b.role.value != "defense"
+                  and bank_bears_point(ship, b, c.x, c.y))
+    if not ready or c.distance_to(ship.x, ship.y) >= ship.cls.banks_range:
+        return []
+    p.count("phasers")
+    return [p._cmd(FirePhasers, ship, banks=ready, target=c.id, subsystem="shields", spread=10.0)]
+
+
 def _gap_station(ship: Ship, c: ContactView, sector: int, standoff: float) -> tuple[float, float]:
     """Where to hold so that her open shield faces us."""
     facing = SHIELD_FACINGS[sector % len(SHIELD_FACINGS)]
@@ -515,24 +554,29 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
     party = ship.boarding_party()
     if primary in yielded:
         gaps = gaps or [0]        # [E] she struck her colours: her shields are down and her crew won't resist
-    if crew is not None and p.thin_from is not None and c.scan is not None and c.scan.tick > p.thinned_on:
-        before, banks = p.thin_from          # [E] a fresh count after our volley: learn what one bank takes
-        if banks > 0 and before > crew:
-            p.kill_per_bank = max(p.kill_per_bank * 0.5, (before - crew) / banks)
-        p.thin_from = None
+    # a beam, phaser or transporter, passes her shield that faces us, so that one must be the gap (a ship that has
+    # struck her colours, or has no shields, is open all round)
+    toward = facing_sector(c, ship.x, ship.y)
+    facing_open = _open_toward(c, toward, gaps, primary in yielded)
+    _learn_kills(p, c, crew)
     volley = _thinning_banks(crew, p.kill_per_bank) if crew is not None else 0
     no_safe_volley = crew is not None and volley == 0 and crew <= party
     if gaps and (primary in yielded or crew is not None and (crew <= BOARD_AT_CREW or crew * 2 <= party
                                                              or no_safe_volley)):
         # board: hold fire, close to transporter range off her open side, and beam parties across
         out: list[Command] = []
-        point = _gap_station(ship, c, gaps[0], rules.beam_range * 0.5)
+        gap = _nearest_gap(c, ship, gaps)
+        point = _gap_station(ship, c, gap, rules.beam_range * 0.5)
         out.append(_hold_station(p, obs, ship, c, point, brain) if d < rules.beam_range * 2
                    else p._cmd(Pursue, ship, target=primary))
         own = ship.shield_for_bearing(norm360(bearing(c.x - ship.x, c.y - ship.y) - ship.course))
         spare = ship.crew - max(6, ship.cls.crew // 3)
         ready = obs.tick - p.last_party >= BEAM_SPACING * tpc
-        if d <= rules.beam_range * 0.95 and spare > 6 and ready:
+        if d <= rules.beam_range * 0.95 and not facing_open:
+            if any(not sh.up and not sh.destroyed for sh in ship.shields):
+                out.append(p._cmd(SetShields, ship, up=True))
+            out.extend(_knock_down_facing(p, obs, ship, c, toward, gap))
+        elif d <= rules.beam_range * 0.95 and spare > 6 and ready:
             if own is not None and own.effective > 0:
                 out.append(p._cmd(SetShields, ship, sectors=(own.index,), up=False))
                 p.note(obs, "board", f"Lowering shield {own.index + 1} to beam aboard {name}")
@@ -552,6 +596,13 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
         out_up: list[Command] = [p._cmd(SetShields, ship, up=True)]
     else:
         out_up = []
+    if gaps and not facing_open:
+        # the gap is on her far side: come round to it, and meanwhile wear down the shield that does face us
+        out = out_up + _knock_down_facing(p, obs, ship, c, toward, _nearest_gap(c, ship, gaps))
+        if d < ship.cls.banks_range * 1.5:
+            out.append(_hold_station(p, obs, ship, c, _gap_station(ship, c, _nearest_gap(c, ship, gaps),
+                                                                   ship.cls.banks_range * GAP_STANDOFF), brain))
+        return out
     if gaps:
         # phasers through the gap at her crew decks; torpedoes would blow her apart. One volley for each fresh
         # scan [E]: a volley can take a hundred of her crew, and a ship whose crew are all dead can't be boarded
@@ -575,7 +626,7 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
             p.thin_from = (crew, min(cap or charged, charged)) if crew is not None else None
         out = out_up + cmds
         if d < ship.cls.banks_range * 1.5:
-            out.append(_hold_station(p, obs, ship, c, _gap_station(ship, c, gaps[0],
+            out.append(_hold_station(p, obs, ship, c, _gap_station(ship, c, _nearest_gap(c, ship, gaps),
                                                                    ship.cls.banks_range * GAP_STANDOFF), brain))
         return out
     # open a shield first

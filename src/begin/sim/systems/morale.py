@@ -90,7 +90,8 @@ def update_morale(world: World, dt: float) -> None:
             for s in ships.values():
                 if not s.alive or s.id == gone.id:
                     continue
-                if s.side == gone.side:
+                # a captured ship is already on her captors' side: the loss is her old side's [E]
+                if s.side == (gone.side if ev.from_side is None else ev.from_side):
                     adjust(world, s, -s.steadiness * r.morale_ally_lost, "loss")
                 else:
                     bonus = r.morale_kill_bonus if s.id == ev.by_ship else 0.0

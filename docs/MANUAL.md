@@ -2353,7 +2353,7 @@ target off
 
 Add a system to aim at part of the target, or say `aim <system>` once she is targeted. You can aim at:
 
-- **shields** (shield generators): a destroyed generator leaves a permanent hole in her shields, which your transporters can beam through.
+- **shields** (shield generators): a destroyed generator leaves a permanent hole in her shields, which your transporters can beam through once it faces you.
 - **warp core** (`power`, reactors and batteries): without power her shields fail, and then her life support.
 - **life support** (`crew`, the crew decks): every aimed hit that lands kills a slice of her crew.
 - **weapons**, **phasers**, **torpedoes**: her phaser banks and torpedo tubes.
@@ -2391,7 +2391,7 @@ When a ship is destroyed, surrenders or is taken, the battle slows to under a th
 
 > **Tip** To toy with her, keep her hobbled: knock her engines out, watch the estimate, and put another aimed volley into them just before her crews finish. A ship that can't run and can't fight is yours to decide: hail her for her surrender, board her, or finish her.
 
-> **Tip** `capture <ship>` hands the whole job to an officer (see [Disabling or taking out enemy ships](#topic-disable)). To do it yourself: aim at her **shields** until a generator is destroyed, then at her **life support** until her crew is gone, and [board](#topic-transport) her. Spare her **engines** if you mean to keep her: warp drives are the slowest system to repair, and a destroyed one has to be rebuilt from nothing.
+> **Tip** `capture <ship>` hands the whole job to an officer (see [Disabling or taking out enemy ships](#topic-disable)). To do it yourself: aim at her **shields** until a generator is destroyed, then at her **life support** until her crew is gone, then turn that hole toward you and [board](#topic-transport) her. Spare her **engines** if you mean to keep her: warp drives are the slowest system to repair, and a destroyed one has to be rebuilt from nothing.
 
 See also: [Lock and turn](#topic-lock), [Scan](#topic-scan), [Fire](#topic-fire), [Split fire: two ships at once](#topic-split-fire).
 
@@ -2922,7 +2922,7 @@ See also: [Cloaking device](#topic-cloak), [Bridge officers](#topic-crew), [Torp
 
 *Beam crew between ships, send boarding parties, or move your command to another ship.*
 
-Transporters reach 3,000 units. Every beam needs a clear path: **your shield facing her must be down** (lower it with `lower`), and **at least one of her shields must be down**, either destroyed or under 5%.
+Transporters reach 3,000 units. Every beam needs a clear path: **your shield facing her must be down** (lower it with `lower`), and **her shield facing you must be down**, either destroyed or under 5%. A hole on her far side is no use until you come round to it.
 
 ```text
 beam excalibur
@@ -2951,7 +2951,7 @@ From the screen: the **Board** button in the Target panel sends the default part
 
 1. `target <ship>`, `spread 10`, and close in. `aim shields` and fire until one of her shield generators is destroyed. That hole stays open; a shield you merely knock down comes back within a few cycles.
 2. `aim life support` and keep firing. Her crew falls quickly, and her hull holds. When it is gone she is adrift (derelict) with her shields down.
-3. `lower`, then `board <ship>`. A derelict falls to your boarders at once. A ship with crew left fights them first.
+3. Bring her open side round to face you, `lower`, then `board <ship>`. A derelict falls to your boarders at once. A ship with crew left fights them first.
 4. She is yours: a prize crew holds her, and a captain from among them takes her helm. `beam <ship> 60` sends her more crew, since repair crews only work once she has a tenth of her complement. `beam <ship>` takes you aboard to command her yourself, and `repair <system>` sets the repair priority.
 
 If the ship you left helpless is the last enemy, the battle stays open for 60 cycles so you can board her. Her crew can rebuild even destroyed systems, but that takes longest, and warp drives are the slowest of all to repair, so choose what you shoot.
@@ -3357,7 +3357,7 @@ Name two systems and both are done in turn: "target their shields and engines". 
 
 1. **Open a shield.** Aimed phasers and torpedoes on her shield generators until one of her shields is down. Torpedoes stop once a third of her hull is gone, so she isn't blown apart.
 2. **Thin her crew.** Phasers only, aimed at her life support, through the open shield. One volley for each fresh scan of her crew. Each count tells the officer how many one bank's shot took, and the next volley is sized from it so that about thirty-five are left for the boarders to take; once fewer than 200 are left it is never more than two banks, and when no volley could be fired without leaving her empty, they board her as she is. They steer to keep that gap toward us when we are close, unless you are flying yourself.
-3. **Board.** Once 60 or fewer of her crew are left (or our party outnumbers hers two to one), they hold fire, close to transporter range off her open side, lower our facing shield just while each boarding party beams across, and raise it again. The job is done when she joins our side.
+3. **Board.** Once 60 or fewer of her crew are left (or our party outnumbers hers two to one), they hold fire, close to transporter range and come round until her open side faces us (the beam can only pass the shield that faces us; a ship that can still turn keeps her best shield toward you, so meanwhile they aim focused phasers at her shields until the one facing us falls), lower our facing shield just while each boarding party beams across, and raise it again. The job is done when she joins our side.
 
 Fly close, or give Spock the helm (`conn spock` or `delegate helm`): the officer working the order only steers once she is close, and won't chase her across the map. Once her engines are out and the torpedoes are held, Spock closes straight to phaser range instead of hanging back at torpedo range, and once she can be boarded he closes to transporter range. A small raider with no shields at all can be boarded at once. A Romulan who cloaks can't be boarded while she is hidden. Klingons are fanatical and may ram or blow themselves up when beaten, so watch the range. `capture off` cancels.
 
