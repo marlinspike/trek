@@ -520,7 +520,7 @@ class BattleSession(ConsoleMixin, OrdersMixin, CommsMixin, CommandMixin, VoicesM
             steps += 1
             self._drain_events(stepped=True)
             if self.world.outcome.over:
-                self._emit(Show("debrief"))
+                self._emit(Show("debrief", ending=True))
                 self._crew_outcome()
                 self._drill_tick()           # the lesson's last word, with the victory
                 break

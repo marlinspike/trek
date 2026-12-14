@@ -101,10 +101,12 @@ class Picture:
     @property
     def engines_out(self) -> bool:
         g = self.group("propulsion")
-        drives = [s for s in self.systems if s.kind == Kind.DRIVE and s.known]
-        if not drives or g is None:
+        drives = [s for s in self.systems if s.kind == Kind.DRIVE]
+        if g is None or not any(s.known for s in drives):
             return False
-        return sum(1.0 - (s.damage or 0.0) / 100.0 for s in drives) / len(drives) < ENGINES_OUT_HEALTH
+        # [E] a drive we haven't seen counts as whole: we never say she can't run on a partial look
+        left = [1.0 - min(100.0, s.damage or 0.0) / 100.0 if s.known else 1.0 for s in drives]
+        return sum(left) / len(left) < ENGINES_OUT_HEALTH
 
     @property
     def weapons_out(self) -> bool:

@@ -410,7 +410,7 @@ class TacticalView:
         if me is not None and cam.follow == me.id:
             p = pose(me.id)
             if p:
-                cam.cx, cam.cy = p[0] + jolt[0], p[1] + jolt[1]
+                cam.cx, cam.cy = p[0] + jolt[0], p[1] + jolt[1] - cam.lift / cam.zoom
 
         self.stars.backdrop(surf, r, cam.cx, cam.cy, theme.BG)
         self._starfield(surf)
