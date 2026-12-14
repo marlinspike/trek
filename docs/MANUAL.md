@@ -3158,7 +3158,7 @@ crew
 - `delegate <station>` hands a station to its officer. `assume <station>` takes it back and ends anything that officer was working on. `all` covers every station.
 - "I have nav", "I have weapons" (or fire, phasers, torps), "I have shields", "I have sensors" or "I have the conn" takes that station (or every station) back. Taking the helm or the weapons back also ends any attack an officer is running, such as Seven disabling their shields.
 - `stand down` takes every station and the bridge back at once and holds fire; `spock, stand down` (or just `spock, stop`) does it for one officer. See [Cease fire and stand down](#topic-ceasefire).
-- The **Crew** tab, beside **Contacts** and **Fleet** under the weapons, shows who runs each station. Click **Captain** / **Officer** to switch, or click an officer's name to speak to them.
+- The **Command** tab, beside **Contacts** and **Fleet** under the weapons, is your bridge at a glance: who has each station (**You** or the officer), and, where there is room, what each officer is doing with it right now. **Hand over** gives a station to its officer and **Take it** takes it back; **Officers take all** and **I have every station** do the whole bridge at once. Click an officer's name to speak to them. The officers' trust in you is shown beside each.
 - `crew` lists your officers, who is running what, and how each of them feels about you.
 - To let one officer command the whole ship, say "Seven, take the bridge". See [Giving an officer the bridge](#topic-conn).
 - To have Seven knock out an enemy's shields, phasers or torpedoes, say "Seven, disable the Klingons' shields". See [Disabling enemy systems](#topic-disable).
@@ -3199,7 +3199,7 @@ conn captain
 
 - **Giving it:** tell an officer to take the bridge (or the conn, or command), or type `conn <officer>`.
 - **Taking it back:** say "I have the bridge" (to anyone, or to nobody in particular), type `conn captain`, or click the banner at the top of the map.
-- While an officer has it, a banner across the top of the map says who, and the **Crew** tab shows them in command of every station.
+- While an officer has it, a banner across the top of the map says who, and the **Command** tab shows them in command of every station, with a **Take bridge** button.
 
 #### Who fights how
 
@@ -3490,7 +3490,7 @@ Morale is the crew's will, not its numbers: losing crew already slows repairs an
 
 #### Seeing it
 
-The Own ship panel shows it beside your crew count ("steady 62"), and the Bridge crew tab shows it with an **Address crew** button. Hover over either to see what it is doing right now. `morale` lists every ship on your side. Spock tells you when the crew's spirits shift sharply, and suggests a word from you when they are low.
+The Own ship panel shows it beside your crew count ("steady 62"), and the Command tab shows it with an **Address crew** button. Hover over either to see what it is doing right now. `morale` lists every ship on your side. Spock tells you when the crew's spirits shift sharply, and suggests a word from you when they are low.
 
 #### Addressing the crew
 
@@ -3960,7 +3960,7 @@ The style shows at the top of the map, and "broken" if it is. Ribbons are kept b
 
 #### Trust
 
-Each officer's trust in you grows as you fight together, and stays with you between battles and tours. It is shown in the Crew tab.
+Each officer's trust in you grows as you fight together, and stays with you between battles and tours. It is shown in the Command tab.
 
 | Level | From | What it changes |
 |---|---|---|

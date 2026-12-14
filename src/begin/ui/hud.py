@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from .battle_scene import BattleScene
     from .tween import Tweens
     from .widgets import UI
+    from ..crew.characters import OfficerProfile
     from ..sim.observation import ContactView
 
 MODE_LETTER = {FireMode.MANUAL: "M", FireMode.ASSISTED: "A", FireMode.AUTOMATIC: "★"}
@@ -755,9 +756,10 @@ def _split_key(surf: pygame.Surface, tags: dict[int, tuple[str, str, theme.Color
 # ------------------------------------------------------------------ contacts
 
 class CrewPanel(Panel):
-    """The bridge officers: who runs each station, with a toggle to hand it over or take it back."""
+    """Command [E]: who has each station and what they are doing with it, a button to hand it over or take it
+    back, and the whole bridge at once. What an officer holds they run as they see fit; what you hold is yours."""
 
-    title = "Bridge crew"
+    title = "Command"
     min_height = 172
     weight = 0.0
 
@@ -765,9 +767,9 @@ class CrewPanel(Panel):
         ship = hud.player
         holder = hud.crew.in_command()
         if holder is not None:
-            return f"Crew · {holder.name.split()[0]} in command"
+            return f"Command · {holder.name.split()[0]}"
         n = len(ship.delegated) if ship is not None else 0
-        return f"Crew · {n} on duty" if n else "Crew"
+        return f"Command · {n} on duty" if n else "Command"
 
     def body(self, surf: pygame.Surface, rect: pygame.Rect, y: int, hud: BattleScene) -> None:
         ship = hud.player
@@ -777,8 +779,8 @@ class CrewPanel(Panel):
             return
         rh = 22
         holder = hud.crew.in_command()
-        theme.text(surf, "Command", (rect.x + 12, y + 3), theme.TEXT_DIM, 12)
-        theme.text(surf, holder.title if holder else "Captain", (rect.x + 100, y + 3),
+        theme.text(surf, "Bridge", (rect.x + 12, y + 3), theme.TEXT_DIM, 12)
+        theme.text(surf, holder.title if holder else "You", (rect.x + 100, y + 3),
                    theme.CREW if holder else theme.TEXT, 12, weight="medium")
         if holder is not None:
             btn = pygame.Rect(rect.right - 106, y, 94, rh - 3)
@@ -794,27 +796,68 @@ class CrewPanel(Panel):
                       if ready else f"The crew heard you {since:.0f} cycles ago", enabled=ready, accent=theme.CREW,
                       size=11)
         y += rh
+        footer = 26
+        room = rect.bottom - 4 - y
+        # a line under each officer for what they are doing, when there is room for it and the footer
+        tall = room >= len(officers) * 32 + footer
+        srh = 32 if tall else rh
+        doing = {a.officer_id: a.doing for a in hud.crew.officer_activity(hud.obs)} if tall else {}
+        shown_rows = 0
         for k, (station, o) in enumerate(officers.items()):
-            ry = y + k * rh
-            if ry + rh > rect.bottom - 2:
+            ry = y + k * srh
+            if ry + srh > rect.bottom - 2:
                 break
-            on = station in ship.delegated
-            theme.text(surf, station.title(), (rect.x + 12, ry + 3), theme.TEXT_DIM, 12)
-            name_r = pygame.Rect(rect.x + 100, ry, rect.width - 214, rh - 2)
-            hover = name_r.collidepoint(hud.ui.mouse)
-            shown = holder if holder is not None and on else o   # the commander runs every station they hold
-            trust = hud.crew.trust(o.id)                          # how far this officer trusts the captain (crew/career.py)
-            room = rect.right - 114 - theme.text_width(trust, 10) - 8 - name_r.x
+            shown_rows += 1
+            self._station_row(surf, rect, ry, srh, hud, ship, station, o, holder, doing)
+        fy = y + shown_rows * srh + 2
+        if shown_rows == len(officers) and fy + footer - 6 <= rect.bottom - 2:
+            self._all_buttons(surf, rect, fy, hud, ship, officers)
+
+    @staticmethod
+    def _station_row(surf: pygame.Surface, rect: pygame.Rect, ry: int, srh: int, hud: BattleScene, ship: Ship,
+                     station: str, o: OfficerProfile, holder: OfficerProfile | None, doing: dict[str, str]) -> None:
+        on = station in ship.delegated
+        theme.text(surf, station.title(), (rect.x + 12, ry + 3), theme.TEXT_DIM, 12)
+        name_r = pygame.Rect(rect.x + 100, ry, rect.width - 214, srh - 2)
+        hover = name_r.collidepoint(hud.ui.mouse)
+        shown = holder if holder is not None and on else o   # the commander runs every station they hold
+        trust = hud.crew.trust(o.id)                          # how far this officer trusts the captain (crew/career.py)
+        room = rect.right - 114 - theme.text_width(trust, 10) - 8 - name_r.x
+        if on:
             label = shown.title if theme.text_width(shown.title, 12) <= room else shown.name   # rank goes first
-            theme.text(surf, theme.fit(label, 12, room), (name_r.x, ry + 3), theme.CREW if on or hover else theme.TEXT, 12)
-            theme.text(surf, trust, (rect.right - 114, ry + 4), theme.TEXT_FAINT, 10, anchor="topright")
-            hud.ui.add(name_r, partial(hud.address, o.aliases[0] if o.aliases else o.id),
-                       f"Talk to {o.name} (type after the comma)")
-            btn = pygame.Rect(rect.right - 106, ry, 94, rh - 3)
-            hud.ui.button(surf, btn, "Officer" if on else "Captain",
-                          partial(hud.issue, DelegateStation(ship_id=ship.id, station=station, on=not on)),
-                          f"{'Take back' if on else 'Hand over'} the {station} station", active=on, accent=theme.CREW,
-                          size=11)
+            theme.text(surf, theme.fit(label, 12, room), (name_r.x, ry + 3), theme.CREW, 12, weight="medium")
+            what = doing.get(shown.id, "")
+            if what:
+                theme.text(surf, theme.fit(what, 10, rect.right - 114 - name_r.x), (name_r.x, ry + 17),
+                           theme.TEXT_DIM, 10)
+        else:
+            theme.text(surf, "You", (name_r.x, ry + 3), theme.CREW if hover else theme.TEXT, 12)
+            if srh > 22:
+                theme.text(surf, theme.fit(f"{o.name} standing by", 10, room), (name_r.x, ry + 17),
+                           theme.TEXT_FAINT, 10)
+        theme.text(surf, trust, (rect.right - 114, ry + 4), theme.TEXT_FAINT, 10, anchor="topright")
+        hud.ui.add(name_r, partial(hud.address, o.aliases[0] if o.aliases else o.id),
+                   f"Talk to {o.name} (type after the comma)")
+        btn = pygame.Rect(rect.right - 106, ry, 94, 19)
+        hud.ui.button(surf, btn, "Take it" if on else "Hand over",
+                      partial(hud.issue, DelegateStation(ship_id=ship.id, station=station, on=not on)),
+                      f"Take the {station} station back from {shown.name}" if on
+                      else f"Hand the {station} station to {o.name}: they run it as they see fit",
+                      active=on, accent=theme.CREW, size=11)
+
+    @staticmethod
+    def _all_buttons(surf: pygame.Surface, rect: pygame.Rect, fy: int, hud: BattleScene, ship: Ship,
+                     officers: dict[str, OfficerProfile]) -> None:
+        held = sum(1 for st in officers if st in ship.delegated)
+        half = (rect.width - 30) // 2
+        hud.ui.button(surf, pygame.Rect(rect.x + 12, fy, half, 20), "Officers take all",
+                      lambda: hud.run_console("delegate all"),
+                      "Hand every station to its officer: you give the orders that matter, they run the ship",
+                      enabled=held < len(officers), accent=theme.CREW, size=11)
+        hud.ui.button(surf, pygame.Rect(rect.x + 18 + half, fy, half, 20), "I have every station",
+                      lambda: hud.run_console("assume all"),
+                      "Take every station back: you run the whole ship yourself",
+                      enabled=held > 0, accent=theme.CREW, size=11)
 
 
 class ContactsPanel(Panel):

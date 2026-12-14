@@ -25,7 +25,7 @@ Morale is the crew's will, not its numbers: losing crew already slows repairs an
 
 ## Seeing it
 
-The Own ship panel shows it beside your crew count ("steady 62"), and the Bridge crew tab shows it with an **Address crew** button. Hover over either to see what it is doing right now. `morale` lists every ship on your side. Spock tells you when the crew's spirits shift sharply, and suggests a word from you when they are low.
+The Own ship panel shows it beside your crew count ("steady 62"), and the Command tab shows it with an **Address crew** button. Hover over either to see what it is doing right now. `morale` lists every ship on your side. Spock tells you when the crew's spirits shift sharply, and suggests a word from you when they are low.
 
 ## Addressing the crew
 
