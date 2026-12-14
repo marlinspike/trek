@@ -1937,6 +1937,8 @@ A torpedo is harmless until it has flown long enough to **arm**, and it self-des
 - **minimum range** = arming time × closing speed. Fire closer than this and the torpedo passes the target before it arms.
 - **maximum range** = (arming time + time fuse) × closing speed.
 
+If you order a volley when every target is inside the minimum range, the ship refuses it and keeps the tubes loaded: the reply names the range to open to. Open the range, or close in with phasers instead (a narrow spread such as `fp all s 10` hits much harder up close). Officers holding the weapons station make their own call.
+
 The closing speed includes the target's own motion. A ship charging at you shrinks the minimum and stretches the maximum; a ship running away does the opposite. The [Coach](#topic-coach) works this out for your current target.
 
 > **Tip** Torpedoes miss more often the farther they fly, because the target has longer to change course. The nearer half of the envelope gives the best hit rate.
@@ -3712,7 +3714,7 @@ Every change is saved the moment you make it, to the same plain text files the g
 
 - **Display**: the renderer (automatic, graphics card or software), the *Interface size* and *Light and glow*. **D** on the main menu opens this section. See [Display and sharpness](#topic-display).
 - **Sound**: sound on or off, the volume and the engine hum (drag the slider; **Hear it** plays a sample), and which version of the phaser and torpedo launch you hear: each letter plays it as you pick it. See [Sound](#topic-sound).
-- **Battle**: the [Difficulty](#topic-difficulty) (Ensign, Captain or Admiral), the speed a battle starts at, your officers' chatter, and the map's jolt when the ship takes a heavy blow.
+- **Battle**: the [Difficulty](#topic-difficulty) (Ensign, Captain or Admiral), the speed a battle starts at, your officers' chatter, the map's jolt when the ship takes a heavy blow, and **Close-up fights**: when an enemy comes within 3,000 the map eases in so both ships stay clear, and eases back out once the fight opens past 4,200. Zoom yourself and the camera leaves it to you until the fight opens.
 - **Bridge**: the bridge style (full, quiet or classic) and each of its parts. The same choices as `hud bridge` in battle. See [The bridge](#topic-bridge).
 - **Speaking orders**: on or off, what hears you (Mac speech, Whisper on this computer, a Whisper server or a cloud service, each with what it still needs), the push-to-talk key, the Whisper model and its download, and the server's address. Test the microphone in battle with `voice`. See [Speaking orders](#topic-voice-orders).
 - **Language model**: the provider (or Off), the model, an address for Ollama on another machine, thinking, plain English at the console, and the debug logs. **Test it** asks the model one question and shows its answer. Cloud keys are never kept in the config folder: the page says whether the environment has one. See [Officers and language models](#topic-llm).

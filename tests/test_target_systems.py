@@ -231,3 +231,61 @@ def test_the_tactical_officer_calls_her_engines_out_once(content) -> None:  # ty
     said = [u.text for u in bridge.react([], ctx)]
     assert any("engines are down" in t for t in said), said
     assert not any("engines are down" in t for t in (u.text for u in bridge.react([], ctx)))   # once
+
+
+# ------------------------------------------------------------------ close range
+
+
+def test_the_map_closes_in_on_a_knife_fight_and_steps_back_out() -> None:
+    from begin.ui.closeup import CloseUp
+
+    cu = CloseUp()
+    z = 0.05
+    for _ in range(120):                     # an enemy 600 units off: the map eases in
+        z = cu.step(z, 1 / 30, 500, 300, (0.0, 0.0), [(600.0, 0.0)])
+    assert cu.active and z > 0.2
+    for _ in range(240):                     # she is 9,000 off again: back to the captain's own zoom
+        z = cu.step(z, 1 / 30, 500, 300, (0.0, 0.0), [(9000.0, 0.0)])
+    assert not cu.active and z == pytest.approx(0.05)
+
+
+def test_the_captain_zooming_takes_the_camera_back() -> None:
+    from begin.ui.closeup import CloseUp
+
+    cu = CloseUp()
+    z = 0.05
+    for _ in range(30):
+        z = cu.step(z, 1 / 30, 500, 300, (0.0, 0.0), [(600.0, 0.0)])
+    cu.captain_zoomed(0.08)
+    assert cu.step(0.08, 1 / 30, 500, 300, (0.0, 0.0), [(600.0, 0.0)]) == 0.08     # left alone for this fight
+    for _ in range(3):
+        cu.step(0.08, 1 / 30, 500, 300, (0.0, 0.0), [(9000.0, 0.0)])         # it opens out
+    assert cu.step(0.08, 1 / 30, 500, 300, (0.0, 0.0), [(600.0, 0.0)]) > 0.08   # the next one closes in again
+
+
+def test_close_up_can_be_turned_off() -> None:
+    from begin.ui.closeup import CloseUp
+
+    cu = CloseUp(enabled=False)
+    assert cu.step(0.05, 1 / 30, 500, 300, (0.0, 0.0), [(600.0, 0.0)]) == 0.05
+
+
+def test_a_captains_volley_too_close_to_arm_is_refused_with_the_range_to_open(content) -> None:  # type: ignore[no-untyped-def]
+    from begin.sim.commands import Authority, FireTorpedoes
+    from begin.sim.ship import LoadedTorpedo
+
+    w = World(content, seed=3)
+    fed = w.add_ship("federation.dn", 0, 0, 0, name="Enterprise")
+    kl = w.add_ship("klingon.bc", 1, 0, 500, name="Votek")
+    for t in fed.tubes:
+        t.loaded = LoadedTorpedo(ordnance="mk7", prox=200.0)
+    w.step()
+    err = w.execute(FireTorpedoes(ship_id=fed.id, target=kl.id))
+    assert err is not None and "Too close for torpedoes" in err and "1,200" in err
+    assert all(t.loaded is not None for t in fed.tubes)                  # nothing wasted
+    assert w.execute(FireTorpedoes(ship_id=fed.id, target=kl.id, issuer=Authority.OFFICER)) is None  # officers judge it
+    for t in fed.tubes:
+        t.loaded = LoadedTorpedo(ordnance="mk7", prox=200.0)
+    kl.y = 2500
+    w.step()
+    assert w.execute(FireTorpedoes(ship_id=fed.id, target=kl.id)) is None

@@ -66,6 +66,7 @@ class InputMixin(SceneState):
                 self.log_scroll = max(0, min(len(self.log) - 1, self.log_scroll + ev.y * 3))
             elif self.map_rect.collidepoint(self.ui.mouse):
                 self.cam.zoom_at(1.15 ** ev.y, *self.ui.mouse)
+                self.closeup.captain_zoomed(self.cam.zoom)
 
     def _mouse_down(self: BattleScene, ev: pygame.event.Event) -> None:
         if self.overlay in ("debrief", "debrief_details", "menu", "manual", "voice", "speech"):
@@ -274,10 +275,12 @@ def _slower(s: BattleScene, k: int, shift: bool) -> None:
 
 def _zoom_in(s: BattleScene, k: int, shift: bool) -> None:
     s.cam.zoom_at(1.25, *s.map_rect.center)
+    s.closeup.captain_zoomed(s.cam.zoom)
 
 
 def _zoom_out(s: BattleScene, k: int, shift: bool) -> None:
     s.cam.zoom_at(0.8, *s.map_rect.center)
+    s.closeup.captain_zoomed(s.cam.zoom)
 
 
 def _arcs(s: BattleScene, k: int, shift: bool) -> None:

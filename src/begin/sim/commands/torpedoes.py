@@ -13,6 +13,27 @@ if TYPE_CHECKING:
     from ..world import World
 
 
+def _too_close(world: World, ship: Ship, plan: list[tuple[int, int | None]]) -> None:
+    """[E] A captain's volley at a ship inside the rounds' arming distance would fly past her unarmed and be lost:
+    say so instead, and how far off she has to be. Officers and the computer already hold fire that close."""
+    gaps: list[tuple[float, float]] = []
+    for i, tgt in plan:
+        loaded = ship.tubes[i].loaded
+        pos = world.apparent_position(ship.side, tgt) if tgt is not None else None
+        if loaded is None or pos is None:
+            return
+        spec = world.content.torpedoes[loaded.ordnance]
+        arm = spec.velocity * world.rules.units_per_warp * spec.arm_time
+        d = math.hypot(pos[0] - ship.x, pos[1] - ship.y)
+        if spec.homing or d >= arm:
+            return
+        gaps.append((d, arm))
+    if gaps:
+        d, arm = min(gaps)
+        raise Rejected(f"Too close for torpedoes: at {d:,.0f} they would pass her before they arm. "
+                       f"Open the range past {arm:,.0f}, or use phasers.")
+
+
 @dataclass(kw_only=True)
 class FireTorpedoes(Command):
     tubes: tuple[int, ...] | None = None
@@ -66,7 +87,9 @@ class FireTorpedoes(Command):
     def validate(self, world: World, ship: Ship) -> None:
         if self.target is not None:
             _require_target(world, ship, self.target)
-        self._plan(world, ship)
+        plan = self._plan(world, ship)
+        if self.issuer >= Authority.CAPTAIN:
+            _too_close(world, ship, plan)
 
     def apply(self, world: World, ship: Ship) -> None:
         from ..systems.ordnance import launch_torpedoes

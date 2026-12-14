@@ -46,6 +46,7 @@ from .hud import ContactsPanel, CrewPanel, FleetPanel, OwnShipPanel, Panel, Tabb
 from .manual import ManualView
 from .orders_panel import OrdersPanel
 from .subtitles import Subtitles
+from .closeup import CloseUp
 from .tactical import Snapshot, TacticalView
 from .tween import Tweens
 from .wheel import load_wheels
@@ -65,7 +66,7 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
                  muted: bool = False, sounds: dict[str, str] | None = None, hum: float = 0.35,
                  jolt: bool = True, bridge: dict[str, object] | None = None,
                  career: dict[str, object] | None = None, voice: dict[str, object] | None = None,
-                 speaker: Speaker | None = None) -> None:
+                 speaker: Speaker | None = None, closeup: bool = True) -> None:
         # the Bridge setting (full, quiet, classic and its parts), kept in settings.json's "bridge"
         self.bridge_store: dict[str, object] = bridge if bridge is not None else {}
         self.session: Session
@@ -128,6 +129,7 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         self.manual: ManualView = ManualView(self._help_context, self._try_command, self._close_manual)
         self.audio: Audio = Audio(volume, muted, sounds, config_dir() / "sounds", hum=hum)
         self.view.jolt = jolt
+        self.closeup = CloseUp(enabled=closeup)   # a knife fight drawn close in, then the captain's zoom again [E]
         self._channels: dict[int, str] = {}     # how each hail channel stood last frame, to hear it open and close
         self._was_alert: bool = False
         self._alert_since: float = 0.0
@@ -175,6 +177,7 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         return min(r.width, r.height) / 2.0 / self.cam.zoom
 
     def set_display_range(self, units: float) -> None:
+        self.closeup.captain_zoomed(self.cam.zoom)
         r = self.map_rect
         self.cam.zoom = max(self.cam.min_zoom, min(self.cam.max_zoom, min(r.width, r.height) / 2.0 / units))
         if self.player_id is not None:
@@ -403,12 +406,22 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         self._focus_update(dt)
         self._voice_poll()
         self.view.update(dt)
+        self._close_in(dt)
         if self.printout is None:
             chart = s.live_chart()
             if chart is not None:
                 self.printout, self.printout_cmd, self.printout_tick = chart, CHART, self.obs.tick
         self._refresh_printout()
         s.update(dt, self.effective_speed())
+
+    def _close_in(self, dt: float) -> None:
+        """Ease the map in on a knife fight, and back out to the captain's zoom when it opens (ui/closeup.py)."""
+        me = self.now.ships.get(self.player_id) if self.player_id is not None else None
+        following = me is not None and self.cam.follow == self.player_id
+        foes = [(p[0], p[1]) for c in self.obs.hostile_contacts() if c.visible and (p := self.now.ships.get(c.id))]
+        r = self.map_rect
+        self.cam.zoom = self.closeup.step(self.cam.zoom, dt, r.width / 2 - 60, r.height / 2 - 60,
+                                          (me[0], me[1]) if me is not None and following else None, foes)
 
     def _refresh_printout(self) -> None:
         if self.printout is None or self.obs.tick - self.printout_tick < 5:

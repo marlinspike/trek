@@ -64,7 +64,7 @@ _SIZE_TIPS = {
 SECTIONS = (
     Section("display", "Display", "How the game is drawn: interface size, sharpness on Retina and 4K screens, light and glow.", "D"),
     Section("sound", "Sound", "How loud, which phaser and torpedo you hear, and the ship's hum."),
-    Section("battle", "Battle", "How hard the enemy fights, the speed battles start at, chatter, and the map's jolt."),
+    Section("battle", "Battle", "How hard the enemy fights, the speed battles start at, chatter, the map's jolt and close-ups."),
     Section("bridge", "Bridge", "How the bridge talks to you: subtitles, read-backs, the command wheel, proposals."),
     Section("speech", "Officers' voices", "Your officers speak aloud: what they say, how loud, and who sounds like whom."),
     Section("voice", "Speaking orders", "Hold a key and say the order: what hears you, and which key."),
@@ -501,7 +501,13 @@ class SettingsHub:
         cx = self._label(surf, x, y, "Map jolt")
         self.ui.toggle(surf, (cx, y), bool(st.jolt), partial(flip, "jolt"),
                        "The map jolts when our ship takes a heavy blow")
-        y = self._hint(surf, cx, y + 42, "The map shakes a little when our ship takes a heavy blow.", width - LABEL_W)
+        y = self._hint(surf, cx, y + 42, "The map shakes a little when our ship takes a heavy blow.", width - LABEL_W) + 10
+        cx = self._label(surf, x, y, "Close-up fights")
+        self.ui.toggle(surf, (cx, y), bool(st.closeup), partial(flip, "closeup"),
+                       "The map eases in on a knife fight and back out when it opens")
+        y = self._hint(surf, cx, y + 42, "When an enemy comes within 3,000 units, the map eases in so you can see "
+                       "both ships, then goes back to your own zoom. Zooming by hand takes the camera back.",
+                       width - LABEL_W)
         return y + 6
 
     # ------------------------------------------------------------ Officers' voices

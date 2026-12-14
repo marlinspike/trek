@@ -103,6 +103,8 @@ def test_the_hold_binds_officers_and_computer_until_the_captain_fires(content) -
     # point defense still shoots: it is never held
     pd = FirePhasers(ship_id=me.id, banks=(0,), at_bearing=0.0, defensive=True, issuer=Authority.COMPUTER)
     assert w._held(pd) is None
+    enemy.x, enemy.y = me.x + 2500, me.y + 2500      # past arming distance (a closer volley is refused as too close)
+    w.step()
     assert w.execute(FireTorpedoes(ship_id=me.id, target=enemy.id)) is None   # the captain fires: weapons free
     assert not me.hold_fire
     w.execute(CeaseFire(ship_id=me.id))
