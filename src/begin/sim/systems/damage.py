@@ -19,7 +19,7 @@ from ...content.schema import CollectiveRules
 from ..events import HullHit, ShieldHit, SubsystemDamaged
 from .. import collective
 from ..rules import DamageModel
-from .sensors import assess
+from .sensors import Assessment, assess
 from ..ship import CREW_DECKS, DAMAGE_WEIGHT, TARGETABLE_GROUPS, Kind, Ship, ShipStatus, Subsystem
 
 if TYPE_CHECKING:
@@ -128,6 +128,8 @@ def apply_damage(
     if remaining <= 0.0:
         return 0.0
 
+    before = {sub.sid: sub.damage for sub in target.subsystems()} if seen is not None else None
+    aimed_at = {sub.sid for sub in subsystems_for(target, aim.selector)} if seen is not None and aim is not None else set()
     if rules.damage_model == DamageModel.CLASSIC_165:
         _hull_classic(world, target, remaining, attacker)
     else:
@@ -138,7 +140,18 @@ def apply_damage(
         _hull_remake(world, target, remaining, rel, attacker, aim, strike)
     if seen is not None:
         seen.hull = max(0.0, target.structure / max(1.0, target.structure_max))
+        if before is not None:
+            _note_systems(world, target, seen, before, aimed_at)
     return remaining
+
+
+def _note_systems(world: World, ship: Ship, seen: Assessment, before: dict[str, int], aimed: set[str]) -> None:
+    """What our gunners saw their blow do inside her: each system it damaged, and whether it was aimed at [E].
+    The picture holds until she repairs it out of our sight; a fresh scan tells us more."""
+    for sub in ship.subsystems():
+        if sub.kind != Kind.SHIELD and sub.damage > before.get(sub.sid, 0):
+            was = seen.systems.get(sub.sid)
+            seen.systems[sub.sid] = (sub.damage, world.tick, sub.sid in aimed or (was is not None and was[2]))
 
 
 def _hull_classic(world: World, ship: Ship, dmg: float, attacker: int | None) -> None:

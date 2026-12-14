@@ -170,7 +170,8 @@ class Effects:
 
     def ingest(self, events: list[Event], player_side: int, visible: set[int], friendly: set[int],
                faction_of: Callable[[int | None], Faction | None] = lambda sid: None,
-               body_of: Callable[[int | None], Body | None] = lambda sid: None) -> None:
+               body_of: Callable[[int | None], Body | None] = lambda sid: None,
+               spot_of: Callable[[int, str], tuple[float, float] | None] = lambda sid, sub: None) -> None:
         self.landing = {}
         # how each blow this batch landed: did it stop on the shield, or get through to the hull?
         got_through: dict[tuple[int, int], bool] = {}
@@ -211,7 +212,7 @@ class Effects:
             elif isinstance(ev, SubsystemDamaged) and ev.ship_id in visible and ev.damage > 0:
                 me = body_of(ev.ship_id)
                 if me is not None:
-                    self._secondary(me, ev.destroyed)
+                    self._secondary(me, ev.destroyed, spot_of(ev.ship_id, ev.sid))
             elif isinstance(ev, ShipStatusChanged) and ev.status == "destroyed":
                 pass  # the breakup Detonation carries the visuals
 
@@ -274,13 +275,26 @@ class Effects:
             self.vents.append(Vent(wx, wy, math.sin(b) * sp, math.cos(b) * sp, self.rng.uniform(0.9, 1.8),
                                    delay=delay + self.rng.uniform(0.0, 0.25), size=self.rng.uniform(2.0, 4.0)))
 
-    def _secondary(self, me: Body, destroyed: bool) -> None:
-        """A system hit inside her: a small blast somewhere on the hull, a moment after the blow."""
+    def _secondary(self, me: Body, destroyed: bool, spot: tuple[float, float] | None = None) -> None:
+        """A system hit inside her: a small blast where that system sits in her hull (somewhere on it when we can't
+        tell), a moment after the blow. A system wrecked outright throws sparks as well [E]."""
         x, y, length = me
-        a = self.rng.uniform(0, math.tau)
-        r = length * self.rng.uniform(0.05, 0.3)
-        self.flashes.append(Flash(x + math.sin(a) * r, y + math.cos(a) * r, 16.0 if destroyed else 10.0,
-                                  (255, 200, 120), life=0.4 if destroyed else 0.3, delay=self.rng.uniform(0.2, 0.45)))
+        if spot is not None:
+            hx, hy = spot
+        else:
+            a = self.rng.uniform(0, math.tau)
+            r = length * self.rng.uniform(0.05, 0.3)
+            hx, hy = x + math.sin(a) * r, y + math.cos(a) * r
+        delay = self.rng.uniform(0.2, 0.45)
+        self.flashes.append(Flash(hx, hy, 16.0 if destroyed else 10.0, (255, 200, 120),
+                                  life=0.4 if destroyed else 0.3, delay=delay))
+        if destroyed and spot is not None:
+            for _ in range(7):
+                b = self.rng.uniform(0, math.tau)
+                sp = length * self.rng.uniform(0.2, 0.6)
+                spark = Spark(hx, hy, math.sin(b) * sp, math.cos(b) * sp, (255, 196, 120), self.rng.uniform(0.35, 0.8))
+                spark.age = -delay
+                self.sparks.append(spark)
 
     def _splash(self, b: Beam) -> None:
         """A beam landing: sparks thrown off the shield where it stopped, or off the hull it reached."""

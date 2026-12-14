@@ -24,6 +24,7 @@ from ..sim.events import CloakFlash, Detonation, Event, HullHit, SeekerLock, Shi
 from ..sim.ship import SHIELD_FACINGS
 from ..sim.observation import ContactView, Observation, OrdnanceView
 from ..sim.ship import Ship
+from ..sim.condition import layout, picture
 from . import theme
 from .camera import Camera
 from .blast import SHIELD as SHIELD_GLOW, Blast, HullHit as HitFlash, ShieldFlare
@@ -31,7 +32,7 @@ from .effects import Effects, Light, Spark
 from .torpedo_art import draw_round, round_size
 from .fleet_art import art_px, fleet_image, has_art
 from .showpiece import SPRITE_CENTRE_Y, SPRITE_PX, ship_image, ship_lights
-from .hulls import MIN_HULL_PX, draw_hull, hull_pixel_scale
+from .hulls import MIN_HULL_PX, draw_hull, hull_pixel_scale, transform
 from .starfield import Starfield
 from . import gfx, stealth
 from .hive_marks import HiveMark, adaptation_rings, critical_ring, dormant_veil, hive_mark
@@ -130,6 +131,17 @@ class Snapshot:
 
 
 
+def crippled_tag(obs: Observation, c: ContactView) -> tuple[str, theme.Color] | None:
+    """[E] The words under an enemy's name once we know she is hobbled: 'ENGINES OUT · BLIND', in the colour of the
+    worst of it. Only what our scans and hits have shown (sim/condition.py)."""
+    pic = picture(obs, c) if c.identified and c.cls is not None else None
+    marks = pic.badges() if pic is not None else []
+    if not marks:
+        return None
+    col = theme.ALERT if any(level == "alert" for _, level in marks) else theme.CAUTION
+    return " · ".join(words for words, _ in marks), theme.dim(col, 0.9)
+
+
 def faction_seen(obs: Observation, sid: int | None) -> Faction | None:
     """The race of a ship as our side can see it: our own, or a contact we have identified."""
     if sid is None:
@@ -165,6 +177,7 @@ class TacticalView:
     _label_more: dict[int, int] = field(default_factory=dict)      # a group's named ship: how many more fly with her
     _label_quiet: set[int] = field(default_factory=set)            # ships named by their group's label this frame
     _label_reach: dict[int, float] = field(default_factory=dict)   # a group's named ship: screen x of its right-most ship
+    _crippled: dict[int, tuple[str, theme.Color]] = field(default_factory=dict)   # [E] what we know is out on her
     labels: Placer = field(default_factory=Placer)                  # where every name goes (see `labels`)
     keep_out: list[pygame.Rect] = field(default_factory=list)       # the map's own writing: names keep off it
     _asks: list[tuple[Ask, Callable[[Spot, float], None]]] = field(default_factory=list)   # names asking for a place
@@ -190,7 +203,7 @@ class TacticalView:
         visible = {s.id for s in obs.own_ships(alive_only=False)} | {c.id for c in obs.contacts().values() if c.visible}
         friendly = {s.id for s in obs.own_ships(alive_only=False)}
         self.effects.ingest(events, obs.side, visible, friendly, lambda sid: faction_seen(obs, sid),
-                            lambda sid: self._body(obs, sid))
+                            lambda sid: self._body(obs, sid), lambda sid, sub: self._spot(obs, sid, sub))
         fresh: list[Wreck] = []
         for ev in events:
             if isinstance(ev, ShieldHit) and ev.ship_id in visible:
@@ -241,6 +254,22 @@ class TacticalView:
         if me is None:
             return None
         return me[0], me[1], me[3].length if me[3] is not None else 200.0
+
+    def _spot(self, obs: Observation, ship_id: int, sub: str) -> tuple[float, float] | None:
+        """[E] Where one of a ship's systems sits in the world, as her art is drawn: a hit on it flares there."""
+        own = obs.own(ship_id)
+        c = obs.contact(ship_id) if own is None else None
+        cls = own.cls if own is not None else c.cls if c is not None else None
+        me = self._seen(obs, ship_id)
+        if cls is None or me is None:
+            return None
+        pos = next((lay.pos for lay in layout(cls) if lay.sid == sub), None)
+        if pos is None:
+            return None
+        zoom = max(1e-6, self.cam.zoom)
+        kw = hull_pixel_scale(cls.hull, zoom) / zoom
+        (tx, ty), = transform([pos], 0.0, 0.0, me[2], 1.0)
+        return me[0] + tx * kw, me[1] - ty * kw
 
     def _collapse(self, obs: Observation, sid: int, sector: int, wait: float) -> None:
         """A shield facing giving way: its arc bursts into sparks that scatter outward."""
@@ -474,6 +503,7 @@ class TacticalView:
         self._group_labels([(c.id, p) for c, p in contacts if c.visible], {target_id})
         me = obs.own(player_id) if player_id is not None else None
         also = set(split_locks(me)) - {target_id} if me is not None else set()    # the other ship of a split [E]
+        self._crippled = {c.id: tag for c, _ in contacts if c.visible and (tag := crippled_tag(obs, c)) is not None}
         for c, p in contacts:
             mark = hive_mark(obs, c.id, player_id) if c.identified else None
             self._contact(surf, c, p, c.id == target_id, selected_sub, overlay, mark, c.id in also)
@@ -1218,6 +1248,9 @@ class TacticalView:
             return None
         if not c.visible:
             return f"lost {c.age:.0f}s", theme.TEXT_FAINT, "regular"
+        if c.id in self._crippled:
+            words, col = self._crippled[c.id]
+            return words, col, "semibold"
         return None
 
     def _contact_label_at(self, surf: pygame.Surface, label: str, lw: int, sx: float, sy: float, rad: float, art: bool,

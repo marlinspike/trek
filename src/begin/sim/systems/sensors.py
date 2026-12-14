@@ -41,6 +41,8 @@ class Assessment:
     shields: list[float | None]          # % per sector from the last hit on it (None = not hit yet)
     hull: float | None = None            # structure fraction, once a hit has got through
     power_out: bool = False              # her life support is failing: the crew has moments left
+    # [E] systems our own hits have been seen to damage: sid -> (damage, tick, hit by our aimed fire)
+    systems: dict[str, tuple[int, int, bool]] = field(default_factory=dict)
 
 
 @dataclass(slots=True)

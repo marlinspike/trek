@@ -91,6 +91,7 @@ class Bridge(Chatter):
         self._last_any: int = -999
         self._hull_band: int = 3                        # quarter of the hull last remarked on (chatter.hull_band)
         self._cloaked: dict[int, int] = {}       # ship -> tick the science officer said she cloaked [E]
+        self._crippled: dict[int, frozenset[str]] = {}   # enemy ship -> what we last said was out on her [E]
         self._hive = HiveTalk()                  # what has been said about the Borg [E]
         self._repair_seen: set[str] = set()        # damaged systems already reported
         self._repair_band: int = 3                      # quarter of the hull last reported (chatter.hull_band)

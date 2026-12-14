@@ -50,9 +50,7 @@ def build_ship(
     warp: float = 0.0,
 ) -> Ship:
     cls: ShipClass = content.classes[class_id]
-    hull = cls.hull
     faction = content.factions[cls.faction]
-    core, aft, nose, bridge = hull.core, hull.aft, hull.nose, hull.bridge
 
     ship = Ship(
         id=ship_id, name=name, cls=cls, side=side, faction=cls.faction, captain=captain,
@@ -65,12 +63,29 @@ def build_ship(
         morale=faction.morale_start, morale_base=faction.morale_start, steadiness=faction.morale_steadiness,
     )
 
+    _fit(ship, cls, rules.temp_floor)
+    # a fresh ship starts with charged weapons only if the scenario asks; Begin starts empty
+    return ship
+
+
+def layout_of(cls: ShipClass) -> list[Subsystem]:
+    """A class's systems where they sit in her hull, as every ship of the class is built: for drawing her and for
+    what a side knows of her (sim/condition.py). A bare fit, not a ship in any battle."""
+    ship = Ship(id=-1, name="", cls=cls, side=-1, faction=cls.faction, captain="")
+    _fit(ship, cls, 0.0)
+    return list(ship.subsystems())
+
+
+def _fit(ship: Ship, cls: ShipClass, temp_floor: float) -> None:
+    """Every system of the class, in its place in the hull."""
+    hull = cls.hull
+    core, aft, nose, bridge = hull.core, hull.aft, hull.nose, hull.bridge
     ship.reactors = [Reactor(_sid(Kind.REACTOR, i), Kind.REACTOR, i, p)
                      for i, p in enumerate(_ring(core, cls.reactors, 5.0))]
     ship.batteries = [Battery(_sid(Kind.BATTERY, i), Kind.BATTERY, i, p, charge=cls.battery_capacity)
                       for i, p in enumerate(_ring(_lerp(core, aft, 0.4), cls.batteries, 7.0, 45.0))]
     drive_spots = list(hull.nacelles) or [aft]
-    ship.drives = [Drive(_sid(Kind.DRIVE, i), Kind.DRIVE, i, drive_spots[i % len(drive_spots)], temp=rules.temp_floor)
+    ship.drives = [Drive(_sid(Kind.DRIVE, i), Kind.DRIVE, i, drive_spots[i % len(drive_spots)], temp=temp_floor)
                    for i in range(cls.drives)]
     ship.shields = []
     for i in range(cls.shields):
@@ -97,8 +112,5 @@ def build_ship(
     if cls.can_cloak:
         ship.cloak = Subsystem(_sid(Kind.CLOAK, 0, True), Kind.CLOAK, 0, _lerp(core, aft, 0.25))
 
-    # a fresh ship starts with charged weapons only if the scenario asks; Begin starts empty
-    return ship
 
-
-__all__ = ["SHIELD_FACINGS", "build_ship"]
+__all__ = ["SHIELD_FACINGS", "build_ship", "layout_of"]
