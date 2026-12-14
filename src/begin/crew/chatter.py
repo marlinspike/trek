@@ -395,7 +395,8 @@ class Chatter:
                            or self._say(o, f"{names}: destroyed, Captain."))
             elif ev.outcome == "done":
                 out.append(self._line(o, "objective_done", targets=names, systems=systems)
-                           or self._say(o, f"Done, Captain: {names} have lost their {systems}."))
+                           or self._say(o, f"Done, Captain: {names} has lost her {systems}." if len(ev.targets) == 1
+                                        else f"Done, Captain: {names} have lost their {systems}."))
                 if ev.goal == "disable":
                     out.append(self._say(o, "Holding fire on her now. Fire on her yourself, or say 'target her hull' "
                                             "or 'destroy her', to finish her.", "dim"))
@@ -424,10 +425,10 @@ class Chatter:
             gone = obs.gone()
             for t in o.targets:
                 key = (o.group, t)
-                if key in self._disabled_seen or not disabled(obs.contact(t), o.group):
+                if key in self._disabled_seen or not disabled(obs.contact(t), o.group, obs):
                     continue
                 self._disabled_seen.add(key)
-                left = [x for x in o.targets if x not in gone and not disabled(obs.contact(x), o.group)]
+                left = [x for x in o.targets if x not in gone and not disabled(obs.contact(x), o.group, obs)]
                 if not left:
                     continue   # the closing report says it
                 more = f"{len(left)} to go."

@@ -55,6 +55,8 @@ from .widgets import UI
 
 FRAME_MARGIN = 3000.0       # world units round the farthest ship when the map frames the battle at the start
 FRAME_FARTHEST = 32000.0    # world units: the start never zooms out further than this from the centre to the edge
+LIFT_EASE = 3.0            # [E] how quickly the map makes room above the readout and cards (per second)
+END_PAUSE = 2.5            # [E] seconds the last blast plays before Starfleet's assessment opens over it
 
 if TYPE_CHECKING:
     from ..crew.counsel import Plan
@@ -133,6 +135,7 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         self.view.jolt = jolt
         self.closeup = CloseUp(enabled=closeup)   # a knife fight drawn close in, then the captain's zoom again [E]
         self.moments = Moments(enabled=moments)   # a decisive moment slows the battle for a breath [E]
+        self._debrief_wait: float | None = None   # seconds until Starfleet's assessment opens, once the battle ends
         self._channels: dict[int, str] = {}     # how each hail channel stood last frame, to hear it open and close
         self._was_alert: bool = False
         self._alert_since: float = 0.0
@@ -332,6 +335,9 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
             self.console_focus = True
             pygame.key.start_text_input()
         elif isinstance(item, Show):
+            if item.ending and END_PAUSE > 0:
+                self._debrief_wait = END_PAUSE      # [E] the last ship's end is seen before the assessment covers it
+                return
             self.overlay = item.overlay
         elif isinstance(item, Commanding):
             self.cam.follow = item.ship_id
@@ -392,6 +398,12 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
 
     def update(self, dt: float) -> None:
         self.tweens.update(dt)
+        if self._debrief_wait is not None:
+            self._debrief_wait -= dt
+            if self._debrief_wait <= 0.0 or self.overlay is not None:
+                self._debrief_wait = None
+                if self.overlay is None:
+                    self.overlay = "debrief"
         self.ui.mouse = gfx.mouse_pos()
         s = self.session
         s.captain_typing = self.console_focus
@@ -443,8 +455,20 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         following = me is not None and self.cam.follow == self.player_id
         foes = [(p[0], p[1]) for c in self.obs.hostile_contacts() if c.visible and (p := self.now.ships.get(c.id))]
         r = self.map_rect
-        self.cam.zoom = self.closeup.step(self.cam.zoom, dt, r.width / 2 - 60, r.height / 2 - 60,
+        # [E] a knife fight is framed in the part of the map that the scan readout and an officer's card leave clear
+        cover = self._bottom_cover() if self.closeup.active else 0.0
+        self.cam.zoom = self.closeup.step(self.cam.zoom, dt, r.width / 2 - 60, (r.height - cover) / 2 - 60,
                                           (me[0], me[1]) if me is not None and following else None, foes)
+        want = cover / 2 if self.closeup.active and following else 0.0
+        self.cam.lift += (want - self.cam.lift) * min(1.0, dt * LIFT_EASE)
+
+    def _bottom_cover(self) -> float:
+        """Pixels at the foot of the map under the scan readout or an officer's card."""
+        cover = float(self._proposal_height() + 18) if self._proposal_height() else 0.0
+        if self.printout:
+            rows = max(1, min(30, (self.map_rect.height - 54) // 15, len(self.printout)))
+            cover = max(cover, 15.0 * rows + 42.0)
+        return min(cover, self.map_rect.height * 0.45)
 
     def _refresh_printout(self) -> None:
         if self.printout is None or self.obs.tick - self.printout_tick < 5:

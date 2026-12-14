@@ -797,6 +797,25 @@ class World:
             c = intel.contacts.get(ship.id)
             if c is not None:
                 c.assessed = None
+        mine = self.intel.get(side)
+        if mine is not None:
+            mine.contacts.pop(ship.id, None)          # [E] she is ours now: one of our own, not a contact as well
+        for other in self.ships.values():
+            if other.side != side or other is ship:
+                continue
+            # [E] her new side stops fighting her: aim, locks, the helm's chase and any job on her end with her
+            if other.target == ship.id:
+                other.target = None
+                other.target_subsystem = None
+            if other.helm_target == ship.id:
+                other.helm_target = None
+                other.helm_mode = HelmMode.COURSE
+            for b in other.banks:
+                if b.lock == ship.id:
+                    b.lock = other.target
+            for t in other.tubes:
+                if t.lock == ship.id:
+                    t.lock = other.target
         self.emit(ShipStatusChanged(self.tick, ship.id, ShipStatus.CAPTURED.value, f"captured from side {old}", None))
         if held:
             self.emit(Message(self.tick, f"{ship.name} has been taken without a fight by the "

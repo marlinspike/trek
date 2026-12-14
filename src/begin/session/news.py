@@ -76,6 +76,7 @@ class Prompt:
 class Show:
     """Open a screen over the battle: 'debrief' when it ends."""
     overlay: str
+    ending: bool = False      # [E] the battle has just ended: the screen may wait a moment for the last blast
 
 
 @dataclass(frozen=True, slots=True)

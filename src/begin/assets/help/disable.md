@@ -28,6 +28,8 @@ disable off
 
 Disabling means just the system you named. "Target their shields", "target her shields", "take out their shields", "hit their shields", "bring down their shields" and "disable their shields" all mean the same: focus fire on the shields until they are out, then stop. A slip of the keyboard is fine ("target thier sheilds"). "Target all their shields" does it to every enemy, one after another, and "target the other ship's shields" to the enemy you haven't targeted.
 
+Her **engines** count as out only when she really can't run: her warp drives, together, at less than a quarter of their strength. A scratch on each drive still leaves her able to run, so the officer keeps at it.
+
 Name two systems and both are done in turn: "target their shields and engines". The ship is spared only once the last of them is out.
 
 - Torpedoes tear the hull as well as the systems, so once a third of her hull is gone the officer uses aimed phasers only. If her hull is down to a quarter and the systems you named still aren't out, the officer stops and tells you: more fire would break her up, and a wreck has no systems left to spare. Finish her or board her instead.
@@ -55,10 +57,10 @@ Name two systems and both are done in turn: "target their shields and engines". 
 "Capture the Votek", "seize her" or "take her intact" (or `capture votek`) asks the officer to take the ship and keep her. They go about it in three stages, and say which one they are on:
 
 1. **Open a shield.** Aimed phasers and torpedoes on her shield generators until one of her shields is down. Torpedoes stop once a third of her hull is gone, so she isn't blown apart.
-2. **Thin her crew.** Phasers only, aimed at her life support, through the open shield. One volley for each fresh scan of her crew, and only two banks at a time once fewer than 200 are left, so there is someone left aboard to take. They steer to keep that gap toward us when we are close, unless you are flying yourself.
-3. **Board.** Once 60 or fewer of her crew are left, they hold fire, close to transporter range off her open side, lower our facing shield just while each boarding party beams across, and raise it again. The job is done when she joins our side.
+2. **Thin her crew.** Phasers only, aimed at her life support, through the open shield. One volley for each fresh scan of her crew. Each count tells the officer how many one bank's shot took, and the next volley is sized from it so that about thirty-five are left for the boarders to take; once fewer than 200 are left it is never more than two banks, and when no volley could be fired without leaving her empty, they board her as she is. They steer to keep that gap toward us when we are close, unless you are flying yourself.
+3. **Board.** Once 60 or fewer of her crew are left (or our party outnumbers hers two to one), they hold fire, close to transporter range off her open side, lower our facing shield just while each boarding party beams across, and raise it again. The job is done when she joins our side.
 
-Fly close, or give Spock the helm (`conn spock` or `delegate helm`): the officer working the order only steers once she is close, and won't chase her across the map. Once her engines are out and the torpedoes are held, Spock closes straight to phaser range instead of hanging back at torpedo range. Klingons are fanatical and may ram or blow themselves up when beaten, so watch the range. `capture off` cancels.
+Fly close, or give Spock the helm (`conn spock` or `delegate helm`): the officer working the order only steers once she is close, and won't chase her across the map. Once her engines are out and the torpedoes are held, Spock closes straight to phaser range instead of hanging back at torpedo range, and once she can be boarded he closes to transporter range. A small raider with no shields at all can be boarded at once. A Romulan who cloaks can't be boarded while she is hidden. Klingons are fanatical and may ram or blow themselves up when beaten, so watch the range. `capture off` cancels.
 
 ## Baiting yourself
 

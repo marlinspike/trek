@@ -45,6 +45,7 @@ from ..sim.commands import (
 from ..sim.factory import SHIELD_FACINGS
 from ..sim.objectives import Objective, baitable
 from ..sim.observation import ContactView, Observation
+from ..sim.condition import picture
 from ..sim.ship import TARGETABLE_GROUPS, Ship
 from ..sim.systems.ordnance import blast_radius
 from ..sim.ship import bank_ready
@@ -68,6 +69,8 @@ DISABLE_TORPEDO_HULL = 0.65  # and the same when disabling: below it (as low as 
                              # a Dreadnought's full salvo can take a third of a cruiser's hull at once
 GAP_STANDOFF = 0.55       # × phaser range: where the helm holds us, off her open shield
 THIN_GENTLY = 200         # capture: her crew at or under this, the volleys at her decks are two banks [E]
+THIN_LEAVE = 35           # capture: the crew we mean to leave alive for the boarders to take [E]
+THIN_MARGIN = 1.4         # capture: a bank may hit this much harder than last time (we close as we fire) [E]
 BEAM_SPACING = 1.0        # cycles between boarding parties
 # sweep and strike [E]
 STRIKE_STANDOFF = 5000.0  # where the helm holds us off her trail: torpedo range, outside most disruptors' reach
@@ -86,7 +89,11 @@ def group_state(c: ContactView | None, group: str) -> tuple[int, int] | None:
     return len(hits), sum(1 for d in hits if d > 0)   # a damaged system is off line until repaired
 
 
-def disabled(c: ContactView | None, group: str) -> bool:
+def disabled(c: ContactView | None, group: str, obs: Observation | None = None) -> bool:
+    if group == "propulsion" and obs is not None and c is not None:
+        # [E] her engines are out as the map and the captain's card judge it: a hurt drive still drives her
+        pic = picture(obs, c)
+        return pic is not None and pic.engines_out
     st = group_state(c, group)
     return st is not None and st[0] > 0 and st[1] >= math.ceil(st[0] * DISABLED_SHARE.get(group, 1.0) - 1e-9)
 
@@ -101,6 +108,8 @@ class Planner:
     last_volley: int = -10 ** 9
     last_party: int = -10 ** 9      # when the last boarding party went across
     thinned_on: int = -10 ** 9      # capture: the scan tick our last volley at her crew decks went on [E]
+    thin_from: tuple[int, int] | None = None   # capture: (her crew before our last volley, banks in it) [E]
+    kill_per_bank: float = 0.0      # capture: how many of her crew one bank's shot took, as last counted [E]
     # what the officer is doing, for the activity panel, the map and her callouts
     step: str = ""                 # "Salvo of 6 on a ring around the Wraith"
     step_kind: str = ""            # scan | phasers | bait | salvo | between | load | range | hunt | confirm | seeker | strike
@@ -168,7 +177,7 @@ def plan_disable(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
                        reason="none of them are left to disable")]
     if not ship.weapons_operational():
         return [p._cmd(EndObjective, ship, group=o.group, outcome="impossible", reason="we have no working weapons")]
-    remaining = alive if destroy else [t for t in alive if not disabled(contacts[t], o.group)]
+    remaining = alive if destroy else [t for t in alive if not disabled(contacts[t], o.group, obs)]
     fresh = all(contacts[t] is not None and contacts[t].scan is not None  # type: ignore[union-attr]
                 and obs.tick - contacts[t].scan.tick <= DONE_SCAN_AGE * tpc for t in alive)  # type: ignore[union-attr]
     if not remaining and fresh:
@@ -300,7 +309,7 @@ def progress(obs: Observation, o: Objective, names: dict[int, str] | None = None
             up = [x for x in c.scan.shields if x > 0]
             if up:
                 text += f" (weakest up {min(up):.0f}%)"
-        if disabled(c, o.group):
+        if disabled(c, o.group, obs):
             text += ", done"
         parts.append(text + stale)
     return "; ".join(parts)
@@ -493,6 +502,8 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
     assert c is not None
     name = label(obs, primary)
     gaps = open_shields(c, rules.shield_gap)
+    if c.cls is not None and c.cls.shields == 0:
+        gaps = [0]                # [E] a ship with no shields at all (a small raider) is open from every side
     crew = c.scan.crew if c.scan is not None else None
     d = c.distance_to(ship.x, ship.y)
 
@@ -504,7 +515,15 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
     party = ship.boarding_party()
     if primary in yielded:
         gaps = gaps or [0]        # [E] she struck her colours: her shields are down and her crew won't resist
-    if gaps and (primary in yielded or crew is not None and (crew <= BOARD_AT_CREW or crew * 2 <= party)):
+    if crew is not None and p.thin_from is not None and c.scan is not None and c.scan.tick > p.thinned_on:
+        before, banks = p.thin_from          # [E] a fresh count after our volley: learn what one bank takes
+        if banks > 0 and before > crew:
+            p.kill_per_bank = max(p.kill_per_bank * 0.5, (before - crew) / banks)
+        p.thin_from = None
+    volley = _thinning_banks(crew, p.kill_per_bank) if crew is not None else 0
+    no_safe_volley = crew is not None and volley == 0 and crew <= party
+    if gaps and (primary in yielded or crew is not None and (crew <= BOARD_AT_CREW or crew * 2 <= party
+                                                             or no_safe_volley)):
         # board: hold fire, close to transporter range off her open side, and beam parties across
         out: list[Command] = []
         point = _gap_station(ship, c, gaps[0], rules.beam_range * 0.5)
@@ -546,10 +565,14 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
             p.note(obs, "scan", f"Counting {name}'s crew before the next volley")
         elif any(isinstance(x, FirePhasers) for x in cmds):
             p.thinned_on = scan_t
+            cap = None if crew is None or crew > THIN_GENTLY and not p.kill_per_bank else max(1, volley)
             if crew is not None and crew <= THIN_GENTLY:
-                # few enough left that a full volley could leave no one to take her: two banks at a time
-                cmds = [dataclasses.replace(x, max_banks=min(x.max_banks or 2, 2)) if isinstance(x, FirePhasers) else x
-                        for x in cmds]
+                cap = min(cap or 2, 2)       # few enough left that a full volley could leave no one to take her
+            if cap is not None:
+                cmds = [dataclasses.replace(x, max_banks=min(x.max_banks or cap, cap)) if isinstance(x, FirePhasers)
+                        else x for x in cmds]
+            charged = sum(1 for b in ship.banks if bank_ready(ship, b))
+            p.thin_from = (crew, min(cap or charged, charged)) if crew is not None else None
         out = out_up + cmds
         if d < ship.cls.banks_range * 1.5:
             out.append(_hold_station(p, obs, ship, c, _gap_station(ship, c, gaps[0],
@@ -558,6 +581,29 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
     # open a shield first
     hull_ok = (hull := hull_seen(c)) is None or hull > CAPTURE_TORPEDO_HULL
     return out_up + work("shields", torpedoes=hull_ok)
+
+
+def boarding_ready(obs: Observation, ship: Ship, c: ContactView) -> bool:
+    """[E] We hold a capture order on her and her crew is few enough to board: the helm must close to transporter
+    range, whatever her guns, or the parties can never go across."""
+    if not any(o.goal == "capture" and c.id in o.targets for o in ship.objectives):
+        return False
+    crew = c.scan.crew if c.scan is not None else None
+    if crew is None:
+        return False
+    open_side = bool(open_shields(c, obs.rules.shield_gap)) or (c.cls is not None and c.cls.shields == 0)
+    return open_side and (crew <= BOARD_AT_CREW or crew * 2 <= ship.boarding_party())
+
+
+def _thinning_banks(crew: int, kill_per_bank: float) -> int:
+    """[E] How many banks to put into her crew decks so that enough are left alive to take her: about
+    THIN_LEAVE of her crew, with room for our shots hitting harder as we close. 0: no volley is safe."""
+    if kill_per_bank <= 0.0:
+        return 99                    # nothing counted yet: the first volley teaches us
+    room = crew - THIN_LEAVE
+    if room <= kill_per_bank * THIN_MARGIN:
+        return 0
+    return max(1, int(room / (kill_per_bank * THIN_MARGIN)))
 
 
 Plan = Callable[[Planner, Observation, Ship, Objective, "OfficerBrain | None"], list[Command]]
@@ -587,7 +633,7 @@ def plan_strike(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: O
     if not ship.weapons_operational():
         return [p._cmd(EndObjective, ship, group=o.group, outcome="impossible", reason="we have no working weapons")]
     c = obs.contact(t)
-    if not hull and c is not None and disabled(c, o.group) and c.scan is not None \
+    if not hull and c is not None and disabled(c, o.group, obs) and c.scan is not None \
             and obs.tick - c.scan.tick <= DONE_SCAN_AGE * tpc:
         return [p._cmd(EndObjective, ship, group=o.group, outcome="done")]
     out: list[Command] = []
@@ -811,7 +857,7 @@ PLANNERS: dict[str, Plan] = {"disable": plan_disable, "destroy": plan_disable, "
 
 
 __all__ = [
-    "PLANNERS", "Planner", "baitable", "disabled", "group_state", "label", "open_shields", "plan_capture", "plan_disable",
+    "PLANNERS", "Planner", "baitable", "boarding_ready", "disabled", "group_state", "label", "open_shields", "plan_capture", "plan_disable",
     "plan_engage", "plan_hunt", "plan_strike",
     "progress", "summary",
 ]

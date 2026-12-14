@@ -16,6 +16,7 @@ class Camera:
     min_zoom: float = 0.0005
     max_zoom: float = 1.2
     follow: int | None = None   # ship id to keep centred
+    lift: float = 0.0           # [E] pixels the followed ship sits above the centre, clear of panels low on the map
 
     def to_screen(self, x: float, y: float) -> tuple[float, float]:
         return (self.rect.centerx + (x - self.cx) * self.zoom, self.rect.centery - (y - self.cy) * self.zoom)

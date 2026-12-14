@@ -45,6 +45,7 @@ from ..sim.ship import HULL, HelmMode, Kind, RepairTarget, Ship
 from ..sim.systems.ordnance import suggested_prox
 from .characters import STATIONS, OfficerProfile
 from .helm import HelmPlan, incoming, plan_helm, support_range, threatened
+from .objectives import boarding_ready
 from .objectives import Planner, label, progress
 
 STATION_COMMANDS: dict[str, tuple[type[Command], ...]] = {
@@ -192,9 +193,11 @@ class OfficerBrain(AICaptain):
         want = None
         if attacking(ship.objectives) and c is not None and c.visible:
             want = support_range(obs, ship, c)
-            if want is not None and c.distance_to(ship.x, ship.y) > want + APPROACH_SLACK and not _cannot_run(obs, c):
+            if want is not None and c.distance_to(ship.x, ship.y) > want + APPROACH_SLACK and not _cannot_run(obs, c) \
+                    and not boarding_ready(obs, ship, c):
                 want = None   # still on the way in: the captain's approach (weaving at combat speed) is fine
-            # [E] but a ship that can't run is closed on directly: weaving at her, she limps out of reach forever
+            # [E] but a ship that can't run, or one ready to be boarded, is closed on directly: weaving at her,
+            # she limps out of reach forever
         threats = incoming(obs, ship)
         if want is None:
             # the captain's usual helm, unless it would fly into a torpedo

@@ -266,6 +266,10 @@ def support_range(obs: Observation, ship: Ship, c: ContactView) -> float | None:
     reach and outside the enemy's phasers. None when there is no salvo to set up (then the captain's usual
     helm does the rest), or in a knife fight with a faster ship, which can't be held off."""
     rules = obs.rules
+    from .objectives import boarding_ready
+
+    if boarding_ready(obs, ship, c):
+        return rules.beam_range * 0.5       # [E] her crew is few enough: in to transporter range to board her
     loaded = [t for t in ship.tubes if t.intact and t.enabled and t.loaded is not None]
     usable = [t for t in ship.tubes if t.intact and t.enabled]
     if not usable or ship.torps_remaining <= 0 or len(loaded) < max(1, len(usable) // 2):
@@ -296,10 +300,14 @@ def _torpedoes_held(obs: Observation, ship: Ship, c: ContactView) -> bool:
     from .objectives import DISABLE_TORPEDO_HULL, hull_seen
     from .officers import _cannot_run
 
-    if not any(o.goal in ("disable", "capture") and c.id in o.targets for o in ship.objectives):
+    jobs = [o for o in ship.objectives if o.goal in ("disable", "capture") and c.id in o.targets]
+    if not jobs:
         return False
-    if not _cannot_run(obs, c):
+    hobbling = any(o.goal == "disable" and o.group == "propulsion" for o in jobs)
+    if not hobbling and not _cannot_run(obs, c):
         return False        # she can still fight and run: closing to phaser range on her is how ships are lost
+    # [E] taking out her engines is the exception: with torpedoes held, only phasers can finish the job, and
+    # standing off at torpedo range would leave her to limp on forever
     hull = hull_seen(c)
     return hull is not None and hull <= DISABLE_TORPEDO_HULL
 

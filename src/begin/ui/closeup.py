@@ -3,7 +3,7 @@
 At the zoom a battle starts at, ships a few hundred units apart sit on the same few pixels: their art, names and
 fire pile up, and a captain can't tell bow from stern. When an enemy comes inside `CLOSE_RANGE` of our ship, the map
 eases in until every enemy that close is framed with room to spare, and eases back to the captain's own zoom once
-the fight opens out past `OPEN_RANGE`. It never zooms out further than the captain chose.
+the fight opens out past `OPEN_RANGE`, after a few seconds' pause so a ship's end is seen close in. It never zooms out further than the captain chose.
 
 The captain's hand always wins: zooming with the wheel or the keys during a close-up hands the camera back to them
 until the fight has opened out. It only acts while the map follows our ship, and it can be turned off in Settings.
@@ -20,6 +20,7 @@ FRAME_MARGIN = 450.0      # world units of room kept round the farthest enemy fr
 MAX_CLOSE_ZOOM = 0.25     # pixels per unit: closer than this the ships' art swamps the gap between them
 EASE = 1.6                # how quickly the zoom settles (per second, in log terms)
 ZOOM_GAIN = 1.15          # the fight must need at least this much more zoom before the map moves at all
+LINGER = 3.0              # seconds the map stays close after the last close enemy is gone: her end is worth seeing
 
 
 @dataclass
@@ -28,6 +29,7 @@ class CloseUp:
     active: bool = False            # the map is drawn close in for a knife fight
     base: float | None = None       # the zoom the captain had, to go back to
     released: bool = False          # the captain took the camera during this fight: leave it alone until it opens
+    quiet: float = 0.0              # seconds since an enemy was last inside OPEN_RANGE
 
     def want(self, half_w: float, half_h: float, me: tuple[float, float],
              foes: list[tuple[float, float]]) -> tuple[float | None, float]:
@@ -49,6 +51,7 @@ class CloseUp:
         if not self.enabled or me is None:
             return self._ease_home(zoom, dt)
         want, nearest = self.want(half_w, half_h, me, foes)
+        self.quiet = self.quiet + dt if nearest > OPEN_RANGE else 0.0
         if nearest > OPEN_RANGE:
             self.released = False
         if self.released:
@@ -58,6 +61,8 @@ class CloseUp:
                 return zoom
             self.active, self.base = True, zoom
         if want is None and nearest > OPEN_RANGE:
+            if self.quiet < LINGER:
+                return zoom                 # [E] she has just died (or broken away): hold the view on the moment
             return self._ease_home(zoom, dt)
         target = max(self.base or zoom, want if want is not None else zoom)
         return _ease(zoom, target, dt)
