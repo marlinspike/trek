@@ -151,7 +151,7 @@ def test_capture_counts_her_crew_before_each_volley_and_takes_her_alive(content)
 
 
 def test_a_boarding_party_is_seen_going_across(content) -> None:  # type: ignore[no-untyped-def]
-    from begin.ui.effects import BEAM_GLINT, Effects
+    from begin.ui.effects import Effects
 
     w, fed, kl = _beaten(content)
     w.take_events()
@@ -161,7 +161,12 @@ def test_a_boarding_party_is_seen_going_across(content) -> None:  # type: ignore
     bodies = {fed.id: (0.0, 0.0, 300.0), kl.id: (1200.0, 1600.0, 260.0)}
     fx = Effects()
     fx.ingest(evs, 0, {kl.id}, {fed.id}, body_of=bodies.get)
-    assert len([s for s in fx.sparks if s.color == BEAM_GLINT]) >= 10
+    leave = [sh for sh in fx.shimmers if not sh.appearing]
+    arrive = [sh for sh in fx.shimmers if sh.appearing]
+    # the transporter's shimmer at both ends, on the ships themselves, and a line of glints between
+    assert [sh.ship_id for sh in leave] == [fed.id] and [sh.ship_id for sh in arrive] == [kl.id]
+    assert arrive[0].envelope() == 0.0                 # she materialises a moment after we dematerialise
+    assert len(fx.sparks) >= 8
 
 
 def test_the_choice_card_takes_keys_one_to_four(content) -> None:  # type: ignore[no-untyped-def]

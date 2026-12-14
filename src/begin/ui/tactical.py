@@ -436,6 +436,8 @@ class TacticalView:
                 self._dashed(surf, theme.dim(theme.HOSTILE, 0.75), cam.to_screen(pm[0], pm[1]), cam.to_screen(pt[0], pt[1]), 6, 6)
 
         self._ripples(obs, pose)
+        if self.effects.shimmers:
+            self.effects.follow(lambda sid: (p := pose(sid)) and (p[0], p[1]))
         self._shots(surf, r, overlay)
         self._fire(surf, pose)
         self._overlay_used = used = gfx.take_dirty(overlay)
