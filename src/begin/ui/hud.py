@@ -25,6 +25,7 @@ from ..sim.ship import BankRole, FireMode, Kind, PDDoctrine, Ship, repair_words
 from ..sim.ship import bank_bears, bank_ready
 from . import theme
 from .hulls import draw_hull, transform
+from .target_view import draw_systems
 from . import gfx
 
 if TYPE_CHECKING:
@@ -37,17 +38,6 @@ MODE_LETTER = {FireMode.MANUAL: "M", FireMode.ASSISTED: "A", FireMode.AUTOMATIC:
 MODE_CYCLE = [FireMode.MANUAL, FireMode.ASSISTED, FireMode.AUTOMATIC]
 PD_CYCLE = [PDDoctrine.OFF, PDDoctrine.CONSERVATIVE, PDDoctrine.BALANCED, PDDoctrine.AGGRESSIVE]
 SUB_GROUPS = [None, "shields", "power", "crew", "weapons", "propulsion", "sensors"]
-SUB_LABELS = {None: "hull", "power": "warp core", "crew": "life support", "propulsion": "engines"}
-SUB_SHORT = {None: "hull", "power": "core", "crew": "crew", "propulsion": "drives", "weapons": "arms"}   # a narrow panel
-SUB_TIPS = {
-    None: "Fire at the hull: the fastest way to destroy her",
-    "shields": "Precision fire at her shield generators: a destroyed one leaves a hole to beam through",
-    "power": "Precision fire at her reactors and batteries: without power her life support fails",
-    "crew": "Precision fire at life support and the crew decks: heavy casualties, little damage to the hull",
-    "weapons": "Precision fire at her phasers and torpedo tubes",
-    "propulsion": "Precision fire at her warp drives and impulse engine (slow to repair if you mean to keep her)",
-    "sensors": "Precision fire at her sensors and computer",
-}
 
 
 class Panel:
@@ -427,102 +417,37 @@ class TargetPanel(Panel):
             line = f"{c.cls.name} · " + line
         theme.text(surf, line, (rect.x + 12, y + 20), theme.TEXT_DIM, 12)
         if c.solution > 0:
-            theme.text(surf, theme.fit(f"Firing solution from our seeker: {c.solution:.0f}s left", 12, rect.width - 24),
+            theme.text(surf, theme.fit(f"Firing solution from our seeker: {c.solution:.0f}s left", 12, rect.width // 2 - 24),
                        (rect.x + 12, y + 36), theme.mix(theme.EXHAUST, (255, 255, 255), 0.45), 12)
         elif c.exhaust:
             theme.text(surf, theme.fit("Cloaked: placed by her plasma trail, give or take "
-                                       f"{c.uncertainty:,.0f}", 12, rect.width - 24), (rect.x + 12, y + 36), theme.EXHAUST, 12)
+                                       f"{c.uncertainty:,.0f}", 12, rect.width // 2 - 24), (rect.x + 12, y + 36), theme.EXHAUST, 12)
         elif not c.visible:
-            theme.text(surf, f"Contact lost {c.age:.0f} cycles ago — position estimated", (rect.x + 12, y + 36),
-                       theme.CAUTION, 12)
-        # their shield facing us
-        if c.cls is not None:
+            theme.text(surf, theme.fit(f"Lost {c.age:.0f} cycles ago: position estimated", 12, rect.width // 2 - 24),
+                       (rect.x + 12, y + 36), theme.CAUTION, 12)
+        # their shield facing us, and what of ours bears on her
+        if c.cls is not None and c.solution <= 0 and not c.exhaust and c.visible:
             aspect = norm360(bearing(ship.x - c.x, ship.y - c.y) - c.course)
             k = min(range(6), key=lambda i: abs(((aspect - SHIELD_FACINGS[i]) + 180) % 360 - 180))
             opening = obs.opening(c.id)        # [E] her harmonics are ours: a strike goes straight through
             if opening:
                 hits = obs.insight().harmonics
                 how = f"{hits} hits" if opening == "stolen" else "harmonics"
-                theme.text(surf, f"Shields open · {how}", (rect.x + 12, y + 52), theme.GOOD, 12)
+                theme.text(surf, f"Shields open · {how}", (rect.x + 12, y + 36), theme.GOOD, 12)
             else:
-                theme.text(surf, f"Their shield {k + 1} faces us", (rect.x + 12, y + 52), theme.TEXT_DIM, 12)
-        # in-arc summary
+                theme.text(surf, f"Her shield {k + 1} faces us", (rect.x + 12, y + 36), theme.TEXT_DIM, 12)
         bears = sum(1 for b in ship.banks if bank_bears(ship, b, brg))
         ready = sum(1 for b in ship.banks if bank_bears(ship, b, brg) and bank_ready(ship, b))
         in_range = d <= ship.cls.banks_range
-        rng_col = theme.GOOD if in_range else theme.TEXT_DIM
-        theme.text(surf, f"Banks bearing {bears}/{len(ship.banks)} · charged {ready} · "
-                         f"{'in range' if in_range else 'out of range'}",
-                   (rect.right - 12, y + 52), rng_col, 12, anchor="topright")
-        # subsystem targeting
-        yy = y + 74
-        theme.text(surf, "Aim", (rect.x + 12, yy + 4), theme.TEXT_DIM, 12)
-        x = rect.x + 42
-        cur = ship.target_subsystem
-        relay = obs.weak_point(c.id)
-        groups = SUB_GROUPS + (["relay"] if relay else [])     # [E] a Borg ship once Seven has found her relay
-        labels, size = self._aim_labels(groups, rect.right - 12 - x)
-        for g, label in zip(groups, labels):
-            w = theme.text_width(label, size, "display") + 10
-            tip = (f"Precision fire at her vinculum relay (in her {relay}): cut it and her drones go dormant"
-                   if g == "relay" else SUB_TIPS.get(g, "Precision fire at a subsystem group"))
-            hud.ui.button(surf, pygame.Rect(x, yy, w, 22), label,
-                          partial(hud.issue, SelectTarget(ship_id=ship.id, target=c.id, subsystem=g)),
-                          tip + " (R cycles)", active=cur == g, accent=theme.HIVE if g == "relay" else theme.CAUTION,
-                          size=size)
-            x += w + 3
-        # scan
-        yy += 30
-        pend = hud.obs.pending_scan(ship.id)
-        label = "Scanning…" if pend else "Scan (X)"
-        hud.ui.button(surf, pygame.Rect(rect.x + 12, yy, 92, 22), label,
-                      lambda: hud.issue(Scan(ship_id=ship.id, target=c.id)), "Detailed sensor scan", enabled=pend is None)
-        self._close_actions(surf, rect, yy + 50, hud, ship, c.id, d)
+        arc = (f"Banks bearing {bears}/{len(ship.banks)} · charged {ready} · "
+               f"{'in range' if in_range else 'out of range'}")
+        theme.text(surf, theme.fit(arc, 12, rect.width // 2 + 20), (rect.right - 12, y + 36),
+                   theme.GOOD if in_range else theme.TEXT_DIM, 12, anchor="topright")
+        # her systems: click one to aim at it
+        bottom = rect.bottom - 30
+        draw_systems(surf, pygame.Rect(rect.x + 10, y + 56, rect.width - 20, bottom - 6 - (y + 56)), hud, ship, c)
+        self._actions(surf, rect, bottom, hud, ship, c, d)
         self._switch_row(surf, rect, hud, c.id, y - 4)
-        sc = c.scan
-        seen = c.assessed
-        if sc is None and seen is None:
-            theme.text(surf, "No scan data.", (rect.x + 114, yy + 4), theme.TEXT_FAINT, 12)
-            return
-        # our own hits keep the picture current between scans: each one shows that facing and the hull
-        fresh = seen is not None and (sc is None or seen.tick >= sc.tick)
-        n = len(sc.shields) if sc is not None else len(seen.shields) if seen is not None else 0
-        x = rect.x + 114
-        for i in range(n):
-            v: float | None = sc.shields[i] if sc is not None else None
-            if fresh and seen is not None and i < len(seen.shields) and seen.shields[i] is not None:
-                v = seen.shields[i]
-            r = pygame.Rect(x + i * 30, yy + 2, 26, 8)
-            if v is None:
-                gfx.draw.rect(surf, theme.TEXT_FAINT, r, 1)
-            else:
-                theme.bar(surf, r, max(0.0, v) / 100.0, theme.mix(theme.ALERT, theme.SHIELD, max(0.0, v) / 100.0)
-                          if v > 0 else theme.ALERT)
-            theme.text(surf, str(i + 1), (r.centerx, r.bottom + 2), theme.TEXT_FAINT, 10, anchor="midtop")
-        hull = seen.hull if fresh and seen is not None and seen.hull is not None else sc.structure_frac if sc else None
-        if seen is not None and seen.power_out:
-            theme.text(surf, "Power out: her life support is failing, the crew has moments left",
-                       (rect.x + 12, yy + 28), theme.ALERT, 11)
-        elif sc is not None:
-            age = (obs.tick - sc.tick) * obs.rules.dt
-            hull_txt = f"hull {hull * 100:.0f}%" if hull is not None else ""
-            theme.text(surf, f"crew ~{sc.crew}  {hull_txt}  banks {sc.charged_banks}  tubes {sc.loaded_tubes}  "
-                             f"(scan {age:.0f}s old, {sc.confidence * 100:.0f}% conf.)",
-                       (rect.x + 12, yy + 28), theme.TEXT_DIM, 11)
-        else:
-            hull_txt = f"hull {hull * 100:.0f}%" if hull is not None else "hull not reached yet"
-            theme.text(surf, f"From our hits: {hull_txt}. Scan for her crew and weapons.",
-                       (rect.x + 12, yy + 28), theme.TEXT_DIM, 11)
-        hud.ui.add(pygame.Rect(rect.x, yy - 2, rect.width, 44), lambda: hud.toggle_overlay("scan"), "Open scan view")
-
-    @staticmethod
-    def _aim_labels(groups: list[str | None], room: int) -> tuple[list[str], int]:
-        """The aim buttons' words and size: in full when they fit the row, else shorter, else smaller."""
-        for names, size in ((SUB_LABELS, 10), (SUB_SHORT, 10), (SUB_SHORT, 9)):
-            labels = [names.get(g, g or "hull") for g in groups]
-            if sum(theme.text_width(t, size, "display") + 13 for t in labels) - 3 <= room:
-                break
-        return labels, size
 
     @staticmethod
     def _sensed(hud: BattleScene) -> list[ContactView]:
@@ -578,43 +503,55 @@ class TargetPanel(Panel):
             x -= 4
 
     @staticmethod
-    def _close_actions(surf: pygame.Surface, rect: pygame.Rect, yy: int, hud: BattleScene, ship: Ship, tid: int,
-                       d: float) -> None:
-        """Tractor and boarding (Begin 2.0): buttons plus how close we are to each range."""
+    def _actions(surf: pygame.Surface, rect: pygame.Rect, yy: int, hud: BattleScene, ship: Ship, c: ContactView,
+                 d: float) -> None:
+        """Scan, tractor, boarding (Begin 2.0) and hailing, in a row, with how close we are to each range."""
         rules = hud.obs.rules
+        tid = c.id
         x = rect.x + 12
+        pend = hud.obs.pending_scan(ship.id)
+        age = (hud.obs.tick - c.scan.tick) * rules.dt if c.scan is not None else None
+        hud.ui.button(surf, pygame.Rect(x, yy, 66, 22), "Scanning" if pend else "Scan (X)",
+                      lambda: hud.issue(Scan(ship_id=ship.id, target=tid)),
+                      "A detailed sensor scan: her systems, crew and weapons" +
+                      (f" (last one {age:.0f}s old; right-click opens it)" if age is not None else ""),
+                      enabled=pend is None, right=(lambda: hud.toggle_overlay("scan")) if age is not None else None)
+        x += 70
         reach = ship.cls.tractor_reach(rules.tractor_range)
         has_tractor = ship.cls.has_tractor and ship.tractor is not None
         holding = ship.tractor_target == tid
         tractor_ok = has_tractor and ship.tractor is not None and ship.tractor.intact
-        hud.ui.button(surf, pygame.Rect(x, yy, 92, 22), "Release" if holding else "Tractor",
+        hud.ui.button(surf, pygame.Rect(x, yy, 70, 22), "Release" if holding else "Tractor",
                       (lambda: hud.issue(Tractor(ship_id=ship.id, target=None if holding else tid))),
                       f"Tractor beam: holds and drags the target (range {reach:,.0f}). Console: 'tractor'"
                       if has_tractor else "This ship has no tractor beam.",
                       active=holding, enabled=tractor_ok or holding, accent=theme.SHIELD)
+        x += 74
         n = ship.boarding_party()
         transporters = any(not t.destroyed for t in ship.transporters)
-        hud.ui.button(surf, pygame.Rect(x + 98, yy, 92, 22), f"Board ×{n}",
+        hud.ui.button(surf, pygame.Rect(x, yy, 80, 22), f"Board ×{n}",
                       (lambda: hud.issue(Transport(ship_id=ship.id, target=tid, count=n))),
                       f"Beam {n} crew across as a boarding party (range {rules.beam_range:,.0f}). One of her shields "
                       "must be down, and ours facing her. Console: 'board <ship> <crew>'",
                       enabled=transporters, accent=theme.CREW)
+        x += 84
         # [E] open a channel: they answer at once, and the console is ready for your words to them
-        hud.ui.button(surf, pygame.Rect(x + 196, yy, 70, 22), "Hail", (lambda: hud.open_channel(tid)),
+        hud.ui.button(surf, pygame.Rect(x, yy, 56, 22), "Hail", (lambda: hud.open_channel(tid)),
                       "Open a channel to her captain: they answer, and the console is ready for what you want to "
                       "say (demand surrender, order them off, threaten...). Console: 'hail <ship> <words>'",
                       accent=theme.HAIL)
-        yy += 26
+        x += 64
         if d <= reach:
             note, col = "in tractor and transporter range", theme.GOOD
         elif d <= rules.beam_range:
-            note, col = f"in transporter range · tractor at {reach:,.0f}", theme.GOOD
+            note, col = "in transporter range", theme.GOOD
         else:
-            note, col = f"close to {rules.beam_range:,.0f} to board", theme.TEXT_FAINT
+            note, col = f"board inside {rules.beam_range:,.0f}", theme.TEXT_FAINT
         aboard = hud.obs.our_boarders(tid)
         if aboard:
             note, col = f"our boarders aboard: {aboard}", theme.CREW
-        theme.text(surf, note, (rect.x + 12, yy), col, 11)
+        if rect.right - 10 - x > 40:
+            theme.para(surf, note, (x, yy - 1), rect.right - 10 - x, col, 10, 12)
 
 
 # ------------------------------------------------------------------ weapons

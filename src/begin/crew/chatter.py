@@ -12,6 +12,7 @@ from ..sim.events import (
     ContactChanged, Event, HullHit, MoraleShift, ObjectiveEnded, PhaserFired, ProjectCompleted, ScanCompleted, ShipStatusChanged,
     SubsystemRepaired, TorpedoLaunched,
 )
+from ..sim.condition import picture
 from ..sim.objectives import DISABLE_GROUPS
 from ..sim.observation import Observation
 from ..sim.ship import HULL, KIND_LABEL, Kind, Ship, Subsystem
@@ -78,6 +79,7 @@ class Chatter:
         out = self._objective_reports(events, s, obs)   # asked-for work is always reported
         out.extend(self._callouts(s, obs))
         out.extend(self._repair_reports(s, obs))
+        out.extend(self._cripple_reports(s, obs))
         out.extend(self._morale_remarks(events, s, obs))
         out.extend(hive_remarks(self, events, s, obs))     # the Borg: what the captain needs to decide [E]
         if not self.chatter:
@@ -165,6 +167,50 @@ class Chatter:
             self._maybe(out, obs, "science", "scan", 0.7, target=contact_name(obs, ev.target_id))
         elif isinstance(ev, SubsystemRepaired) and ev.ship_id == s.id:
             self._maybe(out, obs, "engineering", "repaired", 0.3, n=ev.label)
+
+    def _cripple_reports(self: Bridge, s: Ship, obs: Observation) -> list[Utterance]:
+        """[E] The moment we knock out what matters on an enemy, the officer who cares says so, once: her engines
+        (she can't run), her weapons (she can't fight), both (she is ours to decide), her sensors (blind). And the
+        science officer warns when her crews bring her engines back. One remark at a time."""
+        out: list[Utterance] = []
+        for c in obs.hostile_contacts():
+            if not (c.visible and c.identified and c.cls is not None):
+                continue
+            pic = picture(obs, c)
+            if pic is None:
+                continue
+            now = frozenset(k for k, on in (("engines", pic.engines_out), ("weapons", pic.weapons_out),
+                                            ("blind", pic.blind), ("dead", pic.dead_in_water)) if on)
+            before = self._crippled.get(c.id, frozenset())
+            if now == before or out:
+                continue                       # one remark at a time: the next ship's waits for the next look
+            self._crippled[c.id] = now
+            name = contact_name(obs, c.id)
+            short = name.split(" (")[0]
+            fresh = now - before
+            if "dead" in fresh:
+                station, event, text = ("tactical", "dead_in_water",
+                                        f"{short} is dead in the water, Captain: no engines, no weapons. Hail her, "
+                                        "board her, or finish her.")
+            elif "engines" in fresh:
+                station, event, text = "tactical", "engines_out", f"{short}'s engines are down, Captain. She cannot run."
+            elif "weapons" in fresh:
+                station, event, text = "tactical", "weapons_out", f"{short}'s weapons are silent."
+            elif "blind" in fresh:
+                station, event, text = "science", "blind", f"{short} is blind: her sensors are gone."
+            elif "engines" in before - now:
+                station, event, text = "science", "engines_back", (f"{short} has her engines back, Captain. "
+                                                                    "She can run again.")
+            else:
+                continue
+            o = self.crew.officer(station)
+            if o is None:
+                continue
+            u = self._line(o, event, target=name, short=short) or self._say(o, text)
+            self._last_line[o.id] = self._last_any = obs.tick
+            if not self._voice(o, u.text, obs):
+                out.append(u)
+        return out
 
     @staticmethod
     def _is_cloaked(obs: Observation, ship_id: int) -> bool:
