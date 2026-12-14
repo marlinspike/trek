@@ -2372,6 +2372,19 @@ The picture is only what your side has seen. A **scan** shows everything at once
 
 Once you know she is hobbled, the map says so under her name, in red: **ENGINES OUT** (she can't run), **WEAPONS OUT** (she can't fight back), **BLIND** (her sensors are gone), and **DEAD IN THE WATER** when she can neither run nor fight. Your tactical officer calls each of those the moment it happens, and your science officer warns you when she gets her engines back. Every system you wreck flares where it sits on her hull.
 
+#### When she is dead in the water
+
+The moment you know she can neither run nor fight, your tactical officer asks what becomes of her, low on the map, with four choices:
+
+1. **Demand her surrender**: a [hail](#topic-hailing) demanding she strike her colours. A captain whose ship is dead in the water is more afraid than her damage alone would make her, but a proud captain with most of her hull still whole may refuse; your officer reads her answer for you.
+2. **Board her**: the `capture` order, handed to your tactical officer (see [Disabling or taking out enemy ships](#topic-disable)). The number is the boarding party your transporters would send.
+3. **Finish her**: the `destroy` order, handed to your tactical officer.
+4. **Leave her**: turn to the nearest other enemy, or hold fire if she was the last.
+
+Press **1** to **4** (or click one); **Y** takes the first, **N** belays all four, and you won't be asked about her again for a while. The choice waits longer than an ordinary proposal, and it goes away by itself if she surrenders, is taken, or is destroyed. If you have handed the tactical station to an officer, they don't ask.
+
+While a boarding party is aboard her, the map says **OUR 125 ABOARD** under her name, and the Target panel shows the fight for her decks: our people against her crew as last scanned, with a bar. Each party is seen going across as a line of transporter glints and a shimmer on her hull.
+
 > **Tip** To toy with her, keep her hobbled: knock her engines out, watch the estimate, and put another aimed volley into them just before her crews finish. A ship that can't run and can't fight is yours to decide: hail her for her surrender, board her, or finish her.
 
 > **Tip** `capture <ship>` hands the whole job to an officer (see [Disabling or taking out enemy ships](#topic-disable)). To do it yourself: aim at her **shields** until a generator is destroyed, then at her **life support** until her crew is gone, and [board](#topic-transport) her. Spare her **engines** if you mean to keep her: warp drives are the slowest system to repair, and a destroyed one has to be rebuilt from nothing.
@@ -3337,7 +3350,7 @@ Name two systems and both are done in turn: "target their shields and engines". 
 "Capture the Votek", "seize her" or "take her intact" (or `capture votek`) asks the officer to take the ship and keep her. They go about it in three stages, and say which one they are on:
 
 1. **Open a shield.** Aimed phasers and torpedoes on her shield generators until one of her shields is down. Torpedoes stop once her hull is half gone, so she isn't blown apart.
-2. **Thin her crew.** Phasers only, aimed at her life support, through the open shield. They steer to keep that gap toward us when we are close, unless you are flying yourself.
+2. **Thin her crew.** Phasers only, aimed at her life support, through the open shield. One volley for each fresh scan of her crew, and only two banks at a time once fewer than 200 are left, so there is someone left aboard to take. They steer to keep that gap toward us when we are close, unless you are flying yourself.
 3. **Board.** Once 60 or fewer of her crew are left, they hold fire, close to transporter range off her open side, lower our facing shield just while each boarding party beams across, and raise it again. The job is done when she joins our side.
 
 Fly close, or give Spock the helm (`conn spock` or `delegate helm`): the officer working the order only steers once she is close, and won't chase her across the map. Klingons are fanatical and may ram or blow themselves up when beaten, so watch the range. `capture off` cancels.

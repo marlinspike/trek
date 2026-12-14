@@ -136,6 +136,9 @@ def crippled_tag(obs: Observation, c: ContactView) -> tuple[str, theme.Color] | 
     worst of it. Only what our scans and hits have shown (sim/condition.py)."""
     pic = picture(obs, c) if c.identified and c.cls is not None else None
     marks = pic.badges() if pic is not None else []
+    aboard = obs.our_boarders(c.id)
+    if aboard:      # our people are fighting for her decks: that leads, with the worst of her state after it
+        return " · ".join([f"OUR {aboard} ABOARD"] + [words for words, _ in marks[:1]]), theme.CREW
     if not marks:
         return None
     col = theme.ALERT if any(level == "alert" for _, level in marks) else theme.CAUTION

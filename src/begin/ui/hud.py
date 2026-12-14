@@ -391,6 +391,17 @@ def _drives_row(surf: pygame.Surface, hud: BattleScene, ship: Ship, x: int, y: i
 
 # ------------------------------------------------------------------ target
 
+def _boarding_line(surf: pygame.Surface, r: pygame.Rect, aboard: int, c: ContactView) -> None:
+    """[E] Our boarding party's fight for her decks: our people against her crew as last scanned, and a bar."""
+    theirs = c.scan.crew if c.scan is not None else None
+    words = f"Boarding: our {aboard} vs her ~{theirs}" if theirs is not None else f"Boarding: our {aboard} aboard"
+    theme.text(surf, theme.fit(words, 12, r.width), r.topleft, theme.CREW, 12, weight="semibold")
+    if theirs is not None:
+        bar = pygame.Rect(r.x, r.y + 15, r.width, 2)
+        gfx.draw.rect(surf, theme.dim(theme.CREW, 0.3), bar)
+        gfx.draw.rect(surf, theme.CREW, (bar.x, bar.y, int(bar.width * aboard / max(1, aboard + theirs)), 2))
+
+
 class TargetPanel(Panel):
     title = "Target"
     min_height = 236
@@ -425,8 +436,11 @@ class TargetPanel(Panel):
         elif not c.visible:
             theme.text(surf, theme.fit(f"Lost {c.age:.0f} cycles ago: position estimated", 12, rect.width // 2 - 24),
                        (rect.x + 12, y + 36), theme.CAUTION, 12)
+        aboard = obs.our_boarders(c.id) if c.visible else 0
+        if aboard:
+            _boarding_line(surf, pygame.Rect(rect.x + 12, y + 36, rect.width // 2 - 24, 18), aboard, c)
         # their shield facing us, and what of ours bears on her
-        if c.cls is not None and c.solution <= 0 and not c.exhaust and c.visible:
+        elif c.cls is not None and c.solution <= 0 and not c.exhaust and c.visible:
             aspect = norm360(bearing(ship.x - c.x, ship.y - c.y) - c.course)
             k = min(range(6), key=lambda i: abs(((aspect - SHIELD_FACINGS[i]) + 180) % 360 - 180))
             opening = obs.opening(c.id)        # [E] her harmonics are ours: a strike goes straight through

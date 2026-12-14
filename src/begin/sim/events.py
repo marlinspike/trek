@@ -122,6 +122,14 @@ class SubsystemDamaged(Event):
 
 
 @dataclass(slots=True)
+class Beamed(Event):
+    """A boarding party beamed across to an enemy ship [E] (drones have HiveEvent 'beamed')."""
+    ship_id: int
+    target: int
+    count: int
+
+
+@dataclass(slots=True)
 class SubsystemRepaired(Event):
     ship_id: int
     sid: str

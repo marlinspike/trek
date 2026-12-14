@@ -24,7 +24,8 @@ from dataclasses import dataclass, field
 
 from ..core.words import the
 from ..core.angles import bearing
-from ..sim.observation import Observation
+from ..sim.condition import picture
+from ..sim.observation import ContactView, Observation
 from ..sim.ship import Ship
 from ..sim.ship import bank_bears, bank_ready
 from .characters import OfficerProfile
@@ -34,6 +35,7 @@ from .split_fire import worth_splitting
 
 LIFE = 8.0                  # seconds a proposal waits for Y or N
 URGENT_LIFE = 6.0
+CHOICE_LIFE = 16.0          # a choice of what to do with a beaten ship waits longer: it is the captain's moment
 COOLDOWN = {"often": 30.0, "rarely": 60.0}     # cycles between one officer's proposals
 GAP = {"often": 10.0, "rarely": 20.0}          # cycles between any two proposals
 BELAY_MEMORY = 120.0        # cycles a belayed line is not proposed again
@@ -43,20 +45,38 @@ SCAN_REACH = 20000.0
 HOT_SHARE = 0.7             # drives this close to their limit (and still heating) are worth a team [E]
 
 
+@dataclass(frozen=True)
+class Choice:
+    """One of the ways an officer offers to deal with something: keys 1 to 4 pick it [E]."""
+
+    label: str              # "board her"
+    line: str               # the console line it runs
+
+
 @dataclass
 class Proposal:
     officer: str            # officer id
     name: str               # "Worf"
     station: str
     text: str               # what they say
-    line: str               # the console line Y runs
+    line: str               # the console line Y runs (with choices: the first choice's)
     urgent: bool = False
     age: float = 0.0        # seconds shown
     bonus: float = 0.0      # extra seconds it waits (a Steady officer's, see crew/career.py)
+    choices: tuple[Choice, ...] = ()
+    about: int | None = None    # the ship a choice is about: the choice is withdrawn once she is out of it
 
     @property
     def life(self) -> float:
+        if self.choices:
+            return CHOICE_LIFE + self.bonus
         return (URGENT_LIFE if self.urgent else LIFE) + self.bonus
+
+    def pick(self, i: int) -> str | None:
+        """The console line for choice `i` (0 for Y), or None when there is no such choice."""
+        if not self.choices:
+            return self.line if i == 0 else None
+        return self.choices[i].line if 0 <= i < len(self.choices) else None
 
 
 ADVANCE_OFFERS = {      # what Seven says when she offers one of her advancements [E] (sim/projects.py)
@@ -75,15 +95,44 @@ def _name(obs: Observation, sid: int) -> str:
     return f"#{sid}"
 
 
+def beaten(obs: Observation, ship: Ship, hostile: list[ContactView]) -> ContactView | None:
+    """The nearest enemy we can see is dead in the water (no engines, no weapons, by our own picture of her)."""
+    for c in sorted(hostile, key=lambda c: c.distance_to(ship.x, ship.y)):
+        pic = picture(obs, c)
+        if pic is not None and pic.dead_in_water:
+            return c
+    return None
+
+
+def choices_for(obs: Observation, ship: Ship, c: ContactView, hostile: list[ContactView]) -> tuple[Choice, ...]:
+    """What the captain may do with a ship that can neither run nor fight [E]: demand her surrender, take her
+    (the capture objective: open a shield, thin her crew, board), finish her (the destroy objective), or leave
+    her and fight on. Taking her and finishing her are the tactical officer's work once given."""
+    name = _name(obs, c.id)
+    out = [Choice("demand her surrender", f"hail {name} surrender")]
+    if any(not t.destroyed for t in ship.transporters):
+        out.append(Choice(f"board her ({ship.boarding_party()})", f"capture {name}"))
+    out.append(Choice("finish her", f"destroy {name}"))
+    others = [o for o in hostile if o.id != c.id]
+    if others:
+        nxt = min(others, key=lambda o: o.distance_to(ship.x, ship.y))
+        out.append(Choice(f"leave her: target {the(_name(obs, nxt.id))}", f"target {_name(obs, nxt.id)}"))
+    else:
+        out.append(Choice("leave her", "hold fire"))
+    return tuple(out)
+
+
 def candidates(obs: Observation, ship: Ship, officers: dict[str, OfficerProfile]) -> list[Proposal]:
     """Everything worth proposing right now, most pressing first."""
     out: list[Proposal] = []
     free = set(officers) - set(ship.delegated) if not ship.conn else set()
 
-    def say(station: str, text: str, line: str, urgent: bool = False) -> None:
+    def say(station: str, text: str, line: str, urgent: bool = False, choices: tuple[Choice, ...] = (),
+            about: int | None = None) -> None:
         o = officers.get(station)
         if o is not None and station in free:
-            out.append(Proposal(o.id, o.name, station, text, line, urgent))
+            out.append(Proposal(o.id, o.name, station, text, choices[0].line if choices else line, urgent,
+                                choices=choices, about=about))
 
     hostile = [c for c in obs.hostile_contacts() if c.visible and c.id not in obs.gone()]
     nearest = min(hostile, key=lambda c: c.distance_to(ship.x, ship.y), default=None)
@@ -94,6 +143,12 @@ def candidates(obs: Observation, ship: Ship, officers: dict[str, OfficerProfile]
         name = _name(obs, holder)
         say("tactical", f"{the(name, cap=True)} has us in her tractor beam! Fire down it at her emitter?",
             f"target {name} tractor", True)
+    # tactical: she can neither run nor fight; what becomes of her is the captain's call [E]
+    if (down := beaten(obs, ship, hostile)) is not None and \
+            not any(o.goal in ("capture", "destroy") and down.id in o.targets for o in ship.objectives):
+        name = _name(obs, down.id)
+        say("tactical", f"Your orders for {the(name)}, Captain?", "",
+            choices=choices_for(obs, ship, down, hostile), about=down.id)
     # helm: torpedoes on the way in
     threats = incoming(obs, ship)
     if threats and not ship.evasive:
@@ -153,6 +208,13 @@ def candidates(obs: Observation, ship: Ship, officers: dict[str, OfficerProfile]
     return out
 
 
+def still_open(obs: Observation, p: Proposal) -> bool:
+    """A choice about a ship stands while she is still a fight to decide: not gone, surrendered or taken."""
+    if p.about is None:
+        return True
+    return p.about not in obs.gone() and any(h.id == p.about for h in obs.hostile_contacts())
+
+
 @dataclass
 class Proposer:
     """Paces proposals: one at a time, an officer at most once a minute, belayed lines kept quiet."""
@@ -187,7 +249,9 @@ class Proposer:
 
 def _belay_key(line: str) -> str:
     """What a belay silences: the line, or every split of fire however the pair of ships changes."""
+    if line.startswith("hail ") and line.endswith(" surrender"):
+        return "beaten " + line[len("hail "):-len(" surrender")]     # every choice about one beaten ship
     return "engage" if line.startswith("engage ") else line
 
 
-__all__ = ["Proposal", "Proposer", "candidates"]
+__all__ = ["Choice", "Proposal", "Proposer", "beaten", "candidates", "choices_for", "still_open"]

@@ -31,6 +31,7 @@ and register it in `PLANNERS`.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -64,6 +65,7 @@ BOARD_AT_CREW = 60        # board once her crew is down to this many (or our par
 CAPTURE_TORPEDO_HULL = 0.5   # torpedoes only while more than this share of her hull is left
 DISABLE_TORPEDO_HULL = 0.5   # and the same when disabling: below it, aimed phasers only [E]
 GAP_STANDOFF = 0.55       # × phaser range: where the helm holds us, off her open shield
+THIN_GENTLY = 200         # capture: her crew at or under this, the volleys at her decks are two banks [E]
 BEAM_SPACING = 1.0        # cycles between boarding parties
 # sweep and strike [E]
 STRIKE_STANDOFF = 5000.0  # where the helm holds us off her trail: torpedo range, outside most disruptors' reach
@@ -96,6 +98,7 @@ class Planner:
     last_scan: dict[int, int] = field(default_factory=dict)
     last_volley: int = -10 ** 9
     last_party: int = -10 ** 9      # when the last boarding party went across
+    thinned_on: int = -10 ** 9      # capture: the scan tick our last volley at her crew decks went on [E]
     # what the officer is doing, for the activity panel, the map and her callouts
     step: str = ""                 # "Salvo of 6 on a ring around the Wraith"
     step_kind: str = ""            # scan | phasers | bait | salvo | between | load | range | hunt | confirm | seeker | strike
@@ -516,8 +519,23 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
     else:
         out_up = []
     if gaps:
-        # phasers through the gap at her crew decks; torpedoes would blow her apart
-        out = out_up + [x for x in work("crew", torpedoes=False) if not isinstance(x, (SetHelm, Pursue))]
+        # phasers through the gap at her crew decks; torpedoes would blow her apart. One volley for each fresh
+        # scan [E]: a volley can take a hundred of her crew, and a ship whose crew are all dead can't be boarded
+        cmds = [x for x in work("crew", torpedoes=False) if not isinstance(x, (SetHelm, Pursue))]
+        scan_t = c.scan.tick if c.scan is not None else -10 ** 9
+        if p.thinned_on >= scan_t:
+            cmds = [x for x in cmds if not isinstance(x, (FirePhasers, FireTorpedoes))]
+            if obs.tick - p.last_scan.get(primary, -10 ** 9) >= 3 * tpc and not any(isinstance(x, Scan) for x in cmds):
+                p.last_scan[primary] = obs.tick
+                cmds.append(p._cmd(Scan, ship, target=primary))
+            p.note(obs, "scan", f"Counting {name}'s crew before the next volley")
+        elif any(isinstance(x, FirePhasers) for x in cmds):
+            p.thinned_on = scan_t
+            if crew is not None and crew <= THIN_GENTLY:
+                # few enough left that a full volley could leave no one to take her: two banks at a time
+                cmds = [dataclasses.replace(x, max_banks=min(x.max_banks or 2, 2)) if isinstance(x, FirePhasers) else x
+                        for x in cmds]
+        out = out_up + cmds
         if d < ship.cls.banks_range * 1.5:
             out.append(_hold_station(p, obs, ship, c, _gap_station(ship, c, gaps[0],
                                                                    ship.cls.banks_range * GAP_STANDOFF), brain))

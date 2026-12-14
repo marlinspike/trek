@@ -222,8 +222,8 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
     def nearest_base(self, ally: Ship) -> Ship | None:
         return self.readout.nearest_base(ally)
 
-    def accept_proposal(self) -> bool:
-        return self.orders.accept_proposal()
+    def accept_proposal(self, choice: int = 0) -> bool:
+        return self.orders.accept_proposal(choice)
 
     def belay_proposal(self) -> bool:
         return self.orders.belay_proposal()

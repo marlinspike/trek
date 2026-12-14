@@ -110,7 +110,9 @@ def draw_intent(surf: pygame.Surface, cam: Camera, obs: Observation, ship: Ship 
                 sx, sy = cam.to_screen(c.x, c.y)
                 _brackets(surf, theme.CREW, (sx, sy), 20)
                 what = a.role.split(" on ")[0].lower() if " on " in a.role else a.role.lower()
-                theme.text(surf, f"{name_of(a.officer_id)}: {what}", (sx + 24, sy + 12), theme.CREW, 11, weight="medium")
+                # under her brackets, clear of the name and the state line beside her
+                theme.text(surf, f"{name_of(a.officer_id)}: {what}", (sx, sy + 24), theme.CREW, 11, weight="medium",
+                           anchor="midtop")
         if a.aim is not None:
             ax, ay, spread, tick = a.aim
             age = (obs.tick - tick) / obs.rules.ticks_per_cycle
