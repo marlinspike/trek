@@ -161,6 +161,7 @@ class ShipStatusChanged(Event):
     status: str
     cause: str
     by_ship: int | None = None
+    from_side: int | None = None   # [E] a captured ship's old side: she is already on her new one
 
 
 @dataclass(slots=True)

@@ -67,13 +67,16 @@ def test_fire_on_the_crew_decks_kills_crew_and_spares_the_hull(content) -> None:
     assert k2.structure > k1.structure                               # and her hull mostly whole
 
 
-def test_boarders_beam_through_any_shield_that_is_down(content) -> None:  # type: ignore[no-untyped-def]
+def test_boarders_beam_only_through_her_shield_that_faces_us(content) -> None:  # type: ignore[no-untyped-def]
     w, fed, kl = _pair(content)
     for sh in fed.shields:
         sh.up, sh.effective = False, 0.0
     assert w.execute(Transport(ship_id=fed.id, target=kl.id, count=20)) is not None   # all of hers are up
     kl.shields[3].effective = 0.0                     # one down, though not the one facing us
     kl.shields[3].up = False
+    why = w.execute(Transport(ship_id=fed.id, target=kl.id, count=20))
+    assert why is not None and "aft shield (6) faces us" in why and kl.boarders == 0
+    kl.shields[5].effective = 3.0                     # the one facing us, under 5%: the beam gets through
     assert w.execute(Transport(ship_id=fed.id, target=kl.id, count=20)) is None
     assert kl.boarders == 20
 
@@ -203,3 +206,42 @@ def test_an_officer_boards_a_helpless_ship_and_takes_her(content) -> None:  # ty
             break
     assert kl.side == fed.side                                     # she's ours
     assert p.tally.get("parties", 0) >= 1 and all(sh.up for sh in fed.shields if not sh.destroyed)
+
+
+def test_an_officer_wont_beam_past_her_raised_shield_and_shoots_at_it(content) -> None:  # type: ignore[no-untyped-def]
+    from begin.crew.objectives import Planner, facing_sector, plan_capture
+    from begin.sim.commands import FirePhasers, Scan, SetObjective
+
+    w, fed, kl = _pair(content)
+    kl.crew = 30
+    kl.shields[0].damage = 100                     # her bow is open, but we sit off her stern
+    kl.shields[0].up = False
+    kl.shields[0].effective = 0.0
+    assert w.execute(Scan(ship_id=fed.id, target=kl.id)) is None
+    w.run(3.0)
+    assert w.execute(SetObjective(ship_id=fed.id, goal="capture", group="crew", targets=(kl.id,))) is None
+    obs = w.observe(0)
+    c = obs.contact(kl.id)
+    assert c is not None and facing_sector(c, fed.x, fed.y) == 5      # shield 6 faces us
+    cmds = plan_capture(Planner("worf", "Lt. Worf"), obs, fed, fed.objectives[0], None)
+    assert not any(isinstance(x, Transport) for x in cmds)
+    assert any(isinstance(x, FirePhasers) and x.subsystem == "shields" for x in cmds)
+
+
+def test_taking_her_cheers_our_crew_rather_than_mourning_her(content) -> None:  # type: ignore[no-untyped-def]
+    w, fed, kl = _pair(content)
+    w.lose_all_hands(kl, "casualties", fed.id)
+    for sh in fed.shields:
+        sh.up, sh.effective = False, 0.0
+    from begin.sim.systems import morale
+
+    causes: list[str] = []
+    real = morale.adjust
+    morale.adjust = lambda world, ship, delta, cause="": (causes.append(cause) if ship is fed else None,  # type: ignore[assignment]
+                                                         real(world, ship, delta, cause))[1]
+    try:
+        assert w.execute(Transport(ship_id=fed.id, target=kl.id, count=30)) is None
+        w.run(2.0)
+    finally:
+        morale.adjust = real  # type: ignore[assignment]
+    assert kl.side == fed.side and "loss" not in causes and "kill" in causes

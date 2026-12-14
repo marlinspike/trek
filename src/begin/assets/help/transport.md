@@ -6,7 +6,7 @@ aliases: transport, beam, board, boarding, transporter, change ships, transfer c
 summary: Beam crew between ships, send boarding parties, or move your command to another ship.
 see: shields, tell, tractor
 ---
-Transporters reach 3,000 units. Every beam needs a clear path: **your shield facing her must be down** (lower it with `lower`), and **at least one of her shields must be down**, either destroyed or under 5%.
+Transporters reach 3,000 units. Every beam needs a clear path: **your shield facing her must be down** (lower it with `lower`), and **her shield facing you must be down**, either destroyed or under 5%. A hole on her far side is no use until you come round to it.
 
 ```console
 beam excalibur
@@ -35,7 +35,7 @@ From the screen: the **Board** button in the Target panel sends the default part
 
 1. `target <ship>`, `spread 10`, and close in. `aim shields` and fire until one of her shield generators is destroyed. That hole stays open; a shield you merely knock down comes back within a few cycles.
 2. `aim life support` and keep firing. Her crew falls quickly, and her hull holds. When it is gone she is adrift (derelict) with her shields down.
-3. `lower`, then `board <ship>`. A derelict falls to your boarders at once. A ship with crew left fights them first.
+3. Bring her open side round to face you, `lower`, then `board <ship>`. A derelict falls to your boarders at once. A ship with crew left fights them first.
 4. She is yours: a prize crew holds her, and a captain from among them takes her helm. `beam <ship> 60` sends her more crew, since repair crews only work once she has a tenth of her complement. `beam <ship>` takes you aboard to command her yourself, and `repair <system>` sets the repair priority.
 
 If the ship you left helpless is the last enemy, the battle stays open for 60 cycles so you can board her. Her crew can rebuild even destroyed systems, but that takes longest, and warp drives are the slowest of all to repair, so choose what you shoot.

@@ -21,7 +21,7 @@ target off
 
 Add a system to aim at part of the target, or say `aim <system>` once she is targeted. You can aim at:
 
-- **shields** (shield generators): a destroyed generator leaves a permanent hole in her shields, which your transporters can beam through.
+- **shields** (shield generators): a destroyed generator leaves a permanent hole in her shields, which your transporters can beam through once it faces you.
 - **warp core** (`power`, reactors and batteries): without power her shields fail, and then her life support.
 - **life support** (`crew`, the crew decks): every aimed hit that lands kills a slice of her crew.
 - **weapons**, **phasers**, **torpedoes**: her phaser banks and torpedo tubes.
@@ -59,4 +59,4 @@ When a ship is destroyed, surrenders or is taken, the battle slows to under a th
 
 > **Tip** To toy with her, keep her hobbled: knock her engines out, watch the estimate, and put another aimed volley into them just before her crews finish. A ship that can't run and can't fight is yours to decide: hail her for her surrender, board her, or finish her.
 
-> **Tip** `capture <ship>` hands the whole job to an officer (see [[disable]]). To do it yourself: aim at her **shields** until a generator is destroyed, then at her **life support** until her crew is gone, and [[transport|board]] her. Spare her **engines** if you mean to keep her: warp drives are the slowest system to repair, and a destroyed one has to be rebuilt from nothing.
+> **Tip** `capture <ship>` hands the whole job to an officer (see [[disable]]). To do it yourself: aim at her **shields** until a generator is destroyed, then at her **life support** until her crew is gone, then turn that hole toward you and [[transport|board]] her. Spare her **engines** if you mean to keep her: warp drives are the slowest system to repair, and a destroyed one has to be rebuilt from nothing.

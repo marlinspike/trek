@@ -816,7 +816,7 @@ class World:
             for t in other.tubes:
                 if t.lock == ship.id:
                     t.lock = other.target
-        self.emit(ShipStatusChanged(self.tick, ship.id, ShipStatus.CAPTURED.value, f"captured from side {old}", None))
+        self.emit(ShipStatusChanged(self.tick, ship.id, ShipStatus.CAPTURED.value, f"captured from side {old}", None, old))
         if held:
             self.emit(Message(self.tick, f"{ship.name} has been taken without a fight by the "
                               f"{self.side_names.get(side, 'boarders')}. Her crew of {held} are prisoners of war, held "

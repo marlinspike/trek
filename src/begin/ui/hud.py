@@ -546,8 +546,8 @@ class TargetPanel(Panel):
         transporters = any(not t.destroyed for t in ship.transporters)
         hud.ui.button(surf, pygame.Rect(x, yy, 80, 22), f"Board ×{n}",
                       (lambda: hud.issue(Transport(ship_id=ship.id, target=tid, count=n))),
-                      f"Beam {n} crew across as a boarding party (range {rules.beam_range:,.0f}). One of her shields "
-                      "must be down, and ours facing her. Console: 'board <ship> <crew>'",
+                      f"Beam {n} crew across as a boarding party (range {rules.beam_range:,.0f}). Her shield facing "
+                      "us must be down, and ours facing her. Console: 'board <ship> <crew>'",
                       enabled=transporters, accent=theme.CREW)
         x += 84
         # [E] open a channel: they answer at once, and the console is ready for your words to them

@@ -238,6 +238,9 @@ class Dock(Command):
             world.say(ship, "Undocked.", "info")
 
 
+SHIELD_SIDES = ("fore", "fore-starboard", "fore-port", "aft-starboard", "aft-port", "aft")   # Begin's shields 1-6
+
+
 @dataclass(kw_only=True)
 class Transport(Command):
     """Beam crew to an ally, or boarding parties onto an enemy (shields facing must be down)."""
@@ -265,9 +268,12 @@ class Transport(Command):
             if ship.crew - self.count < 6:
                 raise Rejected("Not enough drones to spare.")
             return
-        # Begin beamed through the facing shield only; we beam through any of hers that is fully down [E]
-        if t.shields and all(x.effective >= world.rules.shield_gap for x in t.shields):
-            raise Rejected(f"All of {t.name}'s shields are up: one must be down to beam through.")
+        # as in Begin, the beam passes through her shield that faces us: it must be destroyed or under 5%
+        hers = t.shield_for_bearing(relative_bearing_from(t, ship.x, ship.y))
+        if hers is not None and hers.effective >= world.rules.shield_gap:
+            side = SHIELD_SIDES[hers.index] if hers.index < len(SHIELD_SIDES) else "facing"
+            raise Rejected(f"{t.name}'s {side} shield ({hers.index + 1}) faces us at {hers.effective:.0f}%: "
+                           "knock it out, or come round to a side that is down.")
         own = ship.shield_for_bearing(relative_bearing_from(ship, t.x, t.y))
         if own is not None and own.effective > 0:
             raise Rejected("Our facing shield must be lowered to transport.")
