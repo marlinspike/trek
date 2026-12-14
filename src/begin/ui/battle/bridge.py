@@ -247,7 +247,10 @@ class BridgeMixin(SceneState):
     # ------------------------------------------------------------ officers' proposals
 
     def _proposal_height(self: BattleScene) -> int:
-        return 66 if isinstance(self.proposal, Proposal) and not self.console_focus else 0
+        p = self.proposal
+        if not isinstance(p, Proposal) or self.console_focus:
+            return 0
+        return 84 if p.choices else 66
 
     def _draw_proposal(self: BattleScene, surf: pygame.Surface) -> pygame.Rect | None:
         """An officer's proposal, low on the map (or a chip above the console while the captain types). Returns
@@ -274,8 +277,10 @@ class BridgeMixin(SceneState):
         if cb is not None and r.right - cb.right > 300:        # the open part of the map, beside the counsel
             r = pygame.Rect(cb.right + 8, r.y, r.right - cb.right - 8, r.height)
         text_w = theme.text_width(p.text, 15) + theme.text_width(p.name.upper(), 11, weight="semibold")
+        if p.choices:
+            text_w = max(text_w, sum(theme.text_width(c.label, 13) + 52 for c in p.choices) + 60)
         w = min(r.width - 16, max(420, min(int(r.width * 0.86), text_w + 76)))
-        box = pygame.Rect(0, 0, w, 56)
+        box = pygame.Rect(0, 0, w, 74 if p.choices else 56)
         box.midbottom = (r.centerx, r.bottom - 18)
         theme.shadow(surf, box, 6)
         glass = gfx.Surface(box.size, pygame.SRCALPHA)
@@ -286,21 +291,42 @@ class BridgeMixin(SceneState):
         theme.text(surf, p.name.upper(), (box.x + 32, box.y + 11), col, 11, weight="semibold")
         tx = box.x + 32 + theme.text_width(p.name.upper(), 11, weight="semibold") + 12
         theme.text(surf, theme.fit(p.text, 15, box.right - tx - 10), (tx, box.y + 8), theme.TEXT, 15)
-        choices = [("Y", "make it so"), ("N", "belay")]
+        if p.choices:
+            self._draw_choices(surf, box, p)
+        else:
+            self._draw_yes_no(surf, box, p)
+        bar = pygame.Rect(box.x + 6, box.bottom - 3, int((box.width - 12) * left), 2)
+        gfx.draw.rect(surf, theme.dim(col, 0.8), bar)
+        return box
+
+    def _draw_yes_no(self: BattleScene, surf: pygame.Surface, box: pygame.Rect, p: Proposal) -> None:
         x = box.x + 32
-        for k, label in choices:
+        for k, label in (("Y", "make it so"), ("N", "belay")):
             kr = pygame.Rect(x, box.y + 31, 20, 18)
-            gfx.draw.rect(surf, theme.BG_INPUT, kr, border_radius=3)
-            gfx.draw.rect(surf, theme.BORDER_HI, kr, 1, border_radius=3)
-            theme.text(surf, k, kr.center, theme.TEXT, 11, "mono", anchor="center")
+            _key_cap(surf, kr, k)
             theme.text(surf, label, (kr.right + 6, kr.y + 2), theme.TEXT_DIM, 12)
             self.ui.add(pygame.Rect(kr.x, kr.y, 28 + theme.text_width(label, 12), 18),
                         self.accept_proposal if k == "Y" else self.belay_proposal, f"{label} ({k})")
             x = kr.right + 16 + theme.text_width(label, 12)
         theme.text(surf, f"→ {p.line}", (box.right - 14, box.y + 33), theme.TEXT_FAINT, 11, "mono", anchor="topright")
-        bar = pygame.Rect(box.x + 6, box.bottom - 3, int((box.width - 12) * left), 2)
-        gfx.draw.rect(surf, theme.dim(col, 0.8), bar)
-        return box
+
+    def _draw_choices(self: BattleScene, surf: pygame.Surface, box: pygame.Rect, p: Proposal) -> None:
+        """A beaten ship's fate, one key each [E]: the choices spread across the box, N belays all of them."""
+        x = box.x + 32
+        right = box.right - 12 - theme.text_width("belay", 12) - 34
+        for i, c in enumerate(p.choices):
+            kr = pygame.Rect(x, box.y + 36, 20, 20)
+            _key_cap(surf, kr, str(i + 1))
+            room = max(40, right - kr.right - 10) if i == len(p.choices) - 1 else theme.text_width(c.label, 13) + 2
+            label = theme.fit(c.label, 13, room)
+            theme.text(surf, label, (kr.right + 7, kr.y + 2), theme.TEXT, 13)
+            hit = pygame.Rect(kr.x, kr.y, 30 + theme.text_width(label, 13), 20)
+            self.ui.add(hit, lambda i=i: self.accept_proposal(i), f"{c.label} ({i + 1}): {c.line}")
+            x = hit.right + 18
+        nr = pygame.Rect(box.right - 12 - theme.text_width("belay", 12) - 28, box.y + 37, 20, 18)
+        _key_cap(surf, nr, "N")
+        theme.text(surf, "belay", (nr.right + 6, nr.y + 2), theme.TEXT_DIM, 12)
+        self.ui.add(pygame.Rect(nr.x, nr.y, 28 + theme.text_width("belay", 12), 18), self.belay_proposal, "belay (N)")
 
     # ------------------------------------------------------------ the Bridge setting
 
@@ -335,3 +361,9 @@ class BridgeMixin(SceneState):
 
 
 __all__ = ["BridgeMixin", "FOCUS_LAPSE", "FOCUS_SPEED"]
+
+
+def _key_cap(surf: pygame.Surface, r: pygame.Rect, k: str) -> None:
+    gfx.draw.rect(surf, theme.BG_INPUT, r, border_radius=3)
+    gfx.draw.rect(surf, theme.BORDER_HI, r, 1, border_radius=3)
+    theme.text(surf, k, r.center, theme.TEXT, 11, "mono", anchor="center")

@@ -32,7 +32,7 @@ from .mission import Mission, battle_over, update_mission
 from .away import AwayOp, update_away
 from .allies import MOVEMENT_ORDERS, WEAPON_ORDERS, AllyStanding
 from .commands import AllyOrder, Authority, Command, Rejected, fire_target, offensive_fire
-from .events import CommandRejected, Event, HiveEvent, Message, ShipStatusChanged, SubsystemDamaged, Tone
+from .events import Beamed, CommandRejected, Event, HiveEvent, Message, ShipStatusChanged, SubsystemDamaged, Tone
 from .factory import build_ship
 from .ordnance import Probe, Torpedo
 from .projects import update_projects
@@ -580,6 +580,7 @@ class World:
                 self.say(ship, f"{n} drones beamed aboard {target.name}.", "alert", public=False)
             else:
                 self.say(ship, f"Boarding party of {n} beamed aboard {target.name}.", "alert", public=True)
+                self.emit(Beamed(self.tick, ship.id, target.id, n))
 
     def _decks(self) -> str:
         """Where the drones came aboard: colour for the alert (a fixed rng stream, so battles replay the same)."""

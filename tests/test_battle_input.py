@@ -265,7 +265,7 @@ def test_resizing_lays_the_screen_out_again(sc) -> None:  # type: ignore[no-unty
 
 def test_y_and_n_answer_an_officers_proposal(sc, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     said: list[str] = []
-    monkeypatch.setattr(sc.session, "accept_proposal", lambda: said.append("yes") or True)
+    monkeypatch.setattr(sc.session, "accept_proposal", lambda choice=0: said.append("yes") or True)
     monkeypatch.setattr(sc.session, "belay_proposal", lambda: said.append("no") or True)
     _key(sc, pygame.K_y)
     _key(sc, pygame.K_n)

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Callable
 import pygame
 
 from ...core.angles import bearing, norm360
+from ...crew.proposals import Proposal
 from ...sim.commands import Pursue, Scan, SelectTarget, SetHelm, SetPointDefense, SetShields
 from ...sim.ship import Ship
 from .. import theme
@@ -150,6 +151,8 @@ class InputMixin(SceneState):
             return
         if self.counsel_open and pygame.K_1 <= k <= pygame.K_4 and self.follow_plan(k - pygame.K_1):
             return          # counsel open: 1 to 4 go all in on that officer's plan
+        if pygame.K_1 <= k <= pygame.K_4 and self._choice_open() and self.accept_proposal(k - pygame.K_1):
+            return          # an officer offers a choice: 1 to 4 pick it
         scene_action = SCENE_KEYS.get(k)
         if scene_action is not None:
             scene_action(self, k, shift)
@@ -158,6 +161,11 @@ class InputMixin(SceneState):
         ship_action = SHIP_KEYS.get(k)
         if p is not None and ship_action is not None:
             ship_action(self, p, shift)
+
+    def _choice_open(self: BattleScene) -> bool:
+        """An officer is offering a choice (keys 1 to 4), and the map shows it."""
+        p = self.proposal
+        return isinstance(p, Proposal) and bool(p.choices) and not self.console_focus
 
     def _escape(self: BattleScene) -> None:
         """Esc closes the printout, then the overlay; with nothing open it brings up the battle menu."""

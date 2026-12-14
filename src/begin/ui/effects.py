@@ -23,7 +23,7 @@ import pygame
 from collections.abc import Callable
 
 from ..content.schema import Faction
-from ..sim.events import (DeflectorPulsed, Detonation, Event, HullHit, OrdnanceDestroyed, PhaserFired, ShieldHit,
+from ..sim.events import (Beamed, DeflectorPulsed, Detonation, Event, HullHit, OrdnanceDestroyed, PhaserFired, ShieldHit,
                           ShipStatusChanged, SubsystemDamaged, TorpedoLaunched)
 from . import theme
 from .beams import Beam, Stop
@@ -31,6 +31,8 @@ from .blast import add_light
 from .camera import Camera
 from . import gfx
 
+BEAM_GLINT = (200, 222, 255)      # a transporter beam's glints on the way across [E]
+BEAM_GOLD = (255, 226, 150)       # and its shimmer where the party materialises
 Body = tuple[float, float, float]     # where a ship is seen: x, y and her hull length, world units
 
 
@@ -213,6 +215,10 @@ class Effects:
                 me = body_of(ev.ship_id)
                 if me is not None:
                     self._secondary(me, ev.destroyed, spot_of(ev.ship_id, ev.sid))
+            elif isinstance(ev, Beamed) and (ev.ship_id in visible or ev.target in visible):
+                me, them = body_of(ev.ship_id), body_of(ev.target)
+                if me is not None and them is not None:
+                    self.beam_across(me, them)
             elif isinstance(ev, ShipStatusChanged) and ev.status == "destroyed":
                 pass  # the breakup Detonation carries the visuals
 
@@ -295,6 +301,27 @@ class Effects:
                 spark = Spark(hx, hy, math.sin(b) * sp, math.cos(b) * sp, (255, 196, 120), self.rng.uniform(0.35, 0.8))
                 spark.age = -delay
                 self.sparks.append(spark)
+
+    def beam_across(self, me: Body, them: Body) -> None:
+        """A boarding party going across [E]: a soft line of transporter glints from us to her, then a shimmer
+        on her hull where they materialise. Quiet: a few dozen points of light, no flash."""
+        x0, y0, _ = me
+        x1, y1, length = them
+        steps = 14
+        for k in range(steps):
+            t = (k + 0.5) / steps
+            j = length * 0.04
+            sp = Spark(x0 + (x1 - x0) * t + self.rng.uniform(-j, j), y0 + (y1 - y0) * t + self.rng.uniform(-j, j),
+                       self.rng.uniform(-6, 6), self.rng.uniform(-6, 6), BEAM_GLINT, self.rng.uniform(0.45, 0.7))
+            sp.age = -0.55 * t
+            self.sparks.append(sp)
+        for _ in range(12):
+            a = self.rng.uniform(0, math.tau)
+            r = length * self.rng.uniform(0.05, 0.3)
+            sp = Spark(x1 + math.sin(a) * r, y1 + math.cos(a) * r, 0.0, -length * 0.08, BEAM_GOLD,
+                       self.rng.uniform(0.8, 1.2))
+            sp.age = -self.rng.uniform(0.5, 0.8)
+            self.sparks.append(sp)
 
     def _splash(self, b: Beam) -> None:
         """A beam landing: sparks thrown off the shield where it stopped, or off the hull it reached."""

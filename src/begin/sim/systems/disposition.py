@@ -57,6 +57,7 @@ MOOD_AT = 0.45              # fear or anger above this shows (they say so)
 WAVER_AT = 0.2              # resolve below this: they are wavering
 HAIL_GAP_CYCLES = 6.0       # a captain answers the same enemy once in this many cycles
 PESTER_CYCLES = 20.0        # hailed again inside this, they grow irritated
+HELPLESS_FEAR = 0.2        # [E] fear a captain feels on top of the parts when her ship is dead in the water
 TREACHERY_DISTRUST = 0.45   # firing on a ship that surrendered: every witness trusts you this much less
 TREACHERY_ANGER = 0.35
 
@@ -247,6 +248,12 @@ def side_strength(world: World, side: int) -> float:
                for s in world.ships.values() if s.alive and s.side == side)
 
 
+def helpless(s: Ship) -> bool:
+    """Dead in the water [E]: no warp drive and no weapon left. Her captain knows she can neither run nor fight."""
+    mounts = list(s.banks) + list(s.tubes)
+    return all(x.destroyed for x in mounts) and all(d.destroyed for d in s.drives)
+
+
 def weapons_left(s: Ship) -> float:
     mounts = list(s.banks) + list(s.tubes)
     return sum(1 for x in mounts if x.intact) / len(mounts) if mounts else 0.0
@@ -258,7 +265,8 @@ def reading(world: World, hailer: Ship, target: Ship) -> Reading:
     ours, theirs = side_strength(world, hailer.side), side_strength(world, target.side)
     odds = ours / max(1.0, ours + theirs)
     fear = _clamp(m.fear + 0.45 * hull_lost + 0.25 * (1.0 - weapons_left(target)) + 0.5 * (odds - 0.5)
-                  + 0.25 * max(0.0, -target.morale_factor) + (0.15 if not target.can_move() else 0.0))
+                  + 0.25 * max(0.0, -target.morale_factor) + (0.15 if not target.can_move() else 0.0)
+                  + (HELPLESS_FEAR if helpless(target) else 0.0))
     pliancy = fear - 0.55 * m.resolve - 0.5 * m.anger - 0.3 * m.fanaticism + 0.15 * max(0.0, m.trust)
     return Reading(fear, m.anger, m.resolve, m.distrust, hull_lost, odds, pliancy)
 
@@ -408,6 +416,7 @@ def captain_odds(world: World, hailer: Ship, target: Ship, intent: str, persuasi
 
 
 __all__ = [
-    "DEMANDS", "HAIL_GAP_CYCLES", "INTENTS", "Reading", "answer", "captain_odds", "mood_word", "reading", "seat",
+    "DEMANDS", "HAIL_GAP_CYCLES", "HELPLESS_FEAR", "INTENTS", "Reading", "answer", "captain_odds", "helpless", "mood_word",
+    "reading", "seat",
     "seen_through", "shows", "update_disposition",
 ]

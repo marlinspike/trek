@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from ..console.readback import STATION_TITLES, readback
 from ..crew.officers import station_of
-from ..crew.proposals import Proposal
+from ..crew.proposals import Proposal, still_open
 from ..sim.commands import Command, SetObjective
 from .news import Voice
 from .state import SessionState
@@ -73,6 +73,9 @@ class VoicesMixin(SessionState):
         if isinstance(p, Proposal):
             if not self.paused:
                 p.age += dt
+            if not still_open(self.obs, p):
+                self.proposal = None            # she surrendered, was taken or is gone: nothing left to decide
+                return
             if p.age >= p.life:
                 self.proposal = None            # it lapses quietly: the captain was busy
                 if p.urgent and self.career.acts_alone(p.officer) and p.line in VETERAN_LINES:
@@ -101,17 +104,25 @@ class VoicesMixin(SessionState):
             new.bonus = self.career.proposal_bonus(new.officer)
             self.proposal = new
             keys = "Ctrl+Y makes it so" if self.captain_typing else "Y makes it so, N belays"
+            if new.choices and not self.captain_typing:
+                keys = f"1 to {len(new.choices)} to choose, N belays"
             self._log(f"{new.name}: {new.text}  ({keys})", "crew", channel="bridge")
             self._cue("lock", 0.3)
 
-    def accept_proposal(self: BattleSession) -> bool:
+    def accept_proposal(self: BattleSession, choice: int = 0) -> bool:
+        """Y makes it so; with a choice offered, 1 to 4 pick one (Y is the first)."""
         p = self.proposal
         if not isinstance(p, Proposal):
             return False
+        line = p.pick(choice)
+        if line is None:
+            return False
         self.proposal = None
+        if p.choices:
+            self.proposer.belay(p, self.world.time)     # decided: not offered again for a while, whatever was picked
         self._drill_seen.add("accepted")
         self.career.proposal(p.officer, accepted=True)
-        self.run_console(p.line)
+        self.run_console(line)
         return True
 
     def belay_proposal(self: BattleSession) -> bool:
