@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "BEGIN : TREK game server protocol",
- "version": 1,
+ "version": 2,
  "picture": {
   "$ref": "#/$defs/Picture"
  },
@@ -1919,8 +1919,8 @@
     "ship_id": {
      "type": "integer"
     },
-    "kind": {
-     "const": "HiveEvent"
+    "what": {
+     "type": "string"
     },
     "target": {
      "anyOf": [
@@ -1934,12 +1934,15 @@
     },
     "detail": {
      "type": "string"
+    },
+    "kind": {
+     "const": "HiveEvent"
     }
    },
    "required": [
     "tick",
     "ship_id",
-    "kind",
+    "what",
     "detail",
     "kind"
    ],
@@ -2729,8 +2732,8 @@
       "null"
      ]
     },
-    "kind": {
-     "const": "OrdnanceDestroyed"
+    "what": {
+     "type": "string"
     },
     "by_ship": {
      "anyOf": [
@@ -2741,13 +2744,16 @@
        "type": "null"
       }
      ]
+    },
+    "kind": {
+     "const": "OrdnanceDestroyed"
     }
    },
    "required": [
     "tick",
     "x",
     "y",
-    "kind",
+    "what",
     "by_ship",
     "kind"
    ],
@@ -5005,8 +5011,8 @@
     "ship_id": {
      "type": "integer"
     },
-    "kind": {
-     "const": "ShipArrived"
+    "what": {
+     "type": "string"
     },
     "origin": {
      "type": "array",
@@ -5026,12 +5032,15 @@
      ],
      "minItems": 2,
      "maxItems": 2
+    },
+    "kind": {
+     "const": "ShipArrived"
     }
    },
    "required": [
     "tick",
     "ship_id",
-    "kind",
+    "what",
     "origin",
     "kind"
    ],
@@ -6484,8 +6493,8 @@
     "urgent": {
      "type": "boolean"
     },
-    "kind": {
-     "const": "Voice"
+    "what": {
+     "type": "string"
     },
     "faction": {
      "anyOf": [
@@ -6496,6 +6505,9 @@
        "type": "null"
       }
      ]
+    },
+    "kind": {
+     "const": "Voice"
     }
    },
    "required": [
@@ -6503,7 +6515,7 @@
     "text",
     "tone",
     "urgent",
-    "kind",
+    "what",
     "kind"
    ],
    "additionalProperties": false

@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..console.complete import Completer
+from ..console.readback import readback
 from ..session.interface import Session
 from ..session.wire import WireError, decode, encode
 from . import feed
@@ -191,8 +192,10 @@ def _preview(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
     res = s.preview(_get(p, "text", str))
     if res is None:
         return None
+    # `readback` is the line as the Pygame console previews it: the first three orders in words
+    words = " ".join(readback(c, s.ship_name) for c in res.commands[:3])
     return {"orders": [encode(c) for c in res.commands], "actions": plain(res.actions), "info": list(res.info),
-            "display": list(res.display), "error": res.error, "echo": res.echo}
+            "display": list(res.display), "error": res.error, "echo": res.echo, "readback": words}
 
 
 def _understood(s: Session, d: Desk, p: dict[str, Any]) -> JSON:

@@ -31,6 +31,21 @@ func test_a_caller_without_the_password_is_refused() -> void:
 	assert_str(why[0]).contains("password")
 
 
+func test_a_game_speaking_another_protocol_is_refused() -> void:
+	var link: GameLink = auto_free(GameLink.new())
+	add_child(link)
+	var why := []
+	link.closed.connect(func(w: String) -> void: why.append(w))
+	link.listen()
+	var token: String = link.game_env()["BEGIN_TOKEN"]
+	var peer := _connect(link)
+	await _pump(link, peer)
+	peer.put_data(Framing.encode({"jsonrpc": "2.0", "method": "server.hello", "params": {"token": token, "protocol": 1}}))
+	await _pump(link, peer)
+	assert_str(link.state).is_equal("closed")
+	assert_str(why[0]).contains("protocol")
+
+
 func test_the_game_s_call_is_taken_and_its_picture_rebuilt_and_its_end_heard() -> void:
 	var link: GameLink = auto_free(GameLink.new())
 	add_child(link)
@@ -40,7 +55,7 @@ func test_the_game_s_call_is_taken_and_its_picture_rebuilt_and_its_end_heard() -
 	var token: String = link.game_env()["BEGIN_TOKEN"]
 	var peer := _connect(link)
 	await _pump(link, peer)
-	peer.put_data(Framing.encode({"jsonrpc": "2.0", "method": "server.hello", "params": {"token": token}}))
+	peer.put_data(Framing.encode({"jsonrpc": "2.0", "method": "server.hello", "params": {"token": token, "protocol": GameLink.PROTOCOL}}))
 	peer.put_data(Framing.encode({"jsonrpc": "2.0", "method": "battle.picture",
 		"params": {"tick": 1, "full": {"tick": 1, "own": {"1": {"x": 0.0}}}}}))
 	peer.put_data(Framing.encode({"jsonrpc": "2.0", "method": "battle.picture",

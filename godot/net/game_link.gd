@@ -18,6 +18,7 @@ signal closed(why: String)
 
 const ALIVE_EVERY := 1.0        # seconds between `screen.alive` in real time; the game waits 3 before giving up
 const CONNECT_WAIT := 60.0      # seconds the game may take to start and call back
+const PROTOCOL := 2              # the protocol this screen speaks (remote/schema.py PROTOCOL_VERSION)
 const QUIT_WAIT := 3.0          # seconds the game may take to end after we close, before it is stopped
 
 ## Set by `start`, read by anyone.
@@ -95,6 +96,19 @@ func step(seconds: float, done: Callable = Callable()) -> void:
 	request("clock.step", {"seconds": seconds}, done)
 
 
+## Lockstep only: run the battle `seconds` further and wait here until it has been played and sent (up to
+## `timeout` seconds). For filming, where every frame must show exactly its own moment of the battle.
+func step_now(seconds: float, timeout := 10.0) -> bool:
+	var done := [false]
+	step(seconds, func(_r: Variant, _e: Variant) -> void: done[0] = true)
+	var until := Time.get_ticks_msec() + int(timeout * 1000.0)
+	while not done[0] and state == "connected" and Time.get_ticks_msec() < until:
+		_process(0.0)
+		if not done[0]:
+			OS.delay_usec(200)
+	return done[0]
+
+
 func stop() -> void:
 	_close("the screen closed")
 
@@ -145,6 +159,9 @@ func _hear(message: Variant) -> void:
 		var params: Dictionary = m.get("params", {})
 		if m.get("method") != "server.hello" or params.get("token") != _token:
 			_close("whatever called back didn't know the password")
+			return
+		if int(params.get("protocol", 0)) != PROTOCOL:
+			_close("the game speaks protocol %s and this screen %d: update one of them" % [params.get("protocol"), PROTOCOL])
 			return
 		hello_params = params
 		hello.emit(params)

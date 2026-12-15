@@ -64,7 +64,9 @@ their hulls, the layout of each class's systems, torpedoes, probes, faction colo
   `server.picture` sends a whole one.
 - `battle.news`: what happened, in order: log lines (with a tone such as `warn` or `good`, which the screen maps
   to a colour), officers speaking, sounds to play, printouts, prompts, and each tick's events (hits, launches,
-  explosions) for the screen to animate.
+  explosions) for the screen to animate. Each item's `kind` is its class (`Line`, `Voice`, `PhaserFired`); the
+  few with a kind of their own carry it as `what` (a `Voice` is a `readback`, `proposal`, `report` or `hail`;
+  `OrdnanceDestroyed` says `torpedo` or `probe`). Protocol 1 dropped those, so screens need protocol 2.
 
 The screen commands with the battle methods: `orders.say {text: "red alert"}` is a line typed at the console,
 exactly as the Pygame console takes it, and the officers answer in the news. `orders.fire_phasers`,

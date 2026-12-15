@@ -26,7 +26,7 @@ from .catalogue import Catalogue
 from .feed import Picture
 from .values import JSON
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 
 NUMBER: JSON = {"type": ["number", "null"]}       # null: not a finite number (an unbounded range)
 
@@ -81,9 +81,10 @@ class _Builder:
             for f in dataclasses.fields(cls):
                 if f.name.startswith("_"):
                     continue
-                props[f.name] = self.of(hints[f.name], whole_classes)
+                key = "what" if kind and f.name == "kind" else f.name     # as remote/news.py tags them
+                props[key] = self.of(hints[f.name], whole_classes)
                 if f.default is not None:
-                    required.append(f.name)
+                    required.append(key)
             if kind:
                 props["kind"] = {"const": cls.__name__}
                 required.append("kind")
