@@ -34,6 +34,28 @@ The battle screen keeps the Pygame screen's keys: Space pauses, `[` and `]` chan
 order line (Tab completes, Up and Down recall), Y and N answer a proposal, 1 to 4 pick an officer's choice, the
 wheel zooms, M mutes.
 
+`python -m begin --screen` opens the same screen from the game's side (GODOT naming the Godot program), with the
+same home-folder rule; whatever follows `--screen` goes to the screen (`--screen --preset=fleet-action`).
+
+## If the game stops
+
+Should the game's Python side stop in the middle of a battle (a crash, or the process killed), the screen starts it
+again with `--resume`, up to three times a battle. The game marks its journal (`config/logs/journal-*.jsonl`) every
+second of play, so it replays the battle to where it was and carries on, at most a second behind; the log says
+"The game stopped unexpectedly. Picking the battle up where it left off…". `--script="10:crash"` stops it on purpose
+for the pressure test.
+
+## The downloadable build
+
+`python packaging/build_screen.py --godot GODOT --templates TEMPLATES` builds the game with this screen inside it:
+`dist/Begin Godot/` (Windows and Linux) or `dist/Begin Godot.app` (macOS). It exports the screen's pack
+(`export_presets.cfg`; only the pack, which needs no export templates), takes Godot's program for the computer it
+runs on from the export templates (Godot's `.tpz`, or a folder of its files), writes the sounds, and runs PyInstaller
+on `packaging/screen.spec`. Opened, the game program opens the screen (`begin --screen`), which starts the same
+program again as its game server (BEGIN_SERVER); the ship art and fonts come from the game's own files
+(BEGIN_ASSETS, BEGIN_SOUNDS). Godot's logs and caches go to `godot-home` in the `Begin config` folder beside the
+program, and the game's settings and journals sit beside them, so nothing lands in the home folder.
+
 ## Speaking orders
 
 Hold Right Alt (Option on a Mac; `voice key` changes it), say the order and let go: the pill by the log shows the
@@ -64,7 +86,7 @@ a flash and a ripple round the bubble, not a fireball.
 | `net/framing.gd` | Messages on the socket: `Content-Length` header, then JSON |
 | `net/changes.gd` | Rebuilds the picture from the changes the game sends, step for step as `remote/changes.py` |
 | `net/game_link.gd` | Listens, starts the game with a one-time password, checks it, keeps the picture, sends requests |
-| `net/launcher.gd` | Finds Python, starts it with the real home folder, makes sure it ends |
+| `net/launcher.gd` | Finds the game (the downloadable game's program, or Python), starts it with the real home folders, makes sure it ends |
 | `world/motion.gd` | Smooth movement: draws one tick behind, blending the last two pictures |
 | `world/view.gd` | Where the map looks: follows our ship, frames the nearest enemy, eases in for a knife fight |
 | `world/map.gd` | The tactical map: grid, ships (baked art close up, hull silhouettes far off), wakes, shields, names, ordnance |
@@ -77,6 +99,7 @@ a flash and a ripple round the bubble, not a fireball.
 | `voice/` | Push to talk: the mic (`mic.gd`), 16 kHz WAVs (`wav.gd`), and the game's voice notices (`voice_link.gd`) |
 | `shaders/` | The nebula, the shield bubble, the blast ring |
 | `scenes/battle.tscn` | The battle screen, putting the rest together |
+| `export_presets.cfg` | How the screen's pack is exported for the downloadable build |
 | `tools/feed_dump.gd` | Headless: plays a battle in lockstep and writes every rebuilt picture, for `godot_check` |
 | `tests/` | gdUnit4 tests of the pieces above |
 

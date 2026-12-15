@@ -100,7 +100,7 @@ func _ready() -> void:
 	if args.has("difficulty"):
 		battle.append_array(["--difficulty", args["difficulty"]])
 	_battle_args = battle
-	link.start(str(args.get("python", Launcher.python())), battle, args.has("lockstep"))
+	link.start(str(args.get("python", "")), battle, args.has("lockstep"))
 	if args.has("lockstep"):
 		link.wait_for_picture()             # filming: the first frame shows the battle, not a wait
 
@@ -255,7 +255,7 @@ func _on_closed(why: String) -> void:
 			"tone": "caution", "channel": "bridge"})
 		print("link lost (%s): restarting the game (%d)" % [why, _restarts])
 		var again := PackedStringArray(["--resume"])
-		if link.restart(str(args.get("python", Launcher.python())), again, args.has("lockstep")):
+		if link.restart(str(args.get("python", "")), again, args.has("lockstep")):
 			if args.has("lockstep"):
 				link.wait_for_picture()
 			return

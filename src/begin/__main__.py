@@ -16,6 +16,8 @@ Extra options exist for development and testing:
                          remote/server.py): the menus, or the battle --preset, --quick or --patrol names;
                          --lockstep: the screen keeps time; --resume: pick up the battle a stopped server
                          was playing, from its journal
+  --screen [ARGS ...]    open the Godot screen (the one inside the downloadable build, or the checkout's godot/
+                         with GODOT naming the Godot program); ARGS go to the screen (--quick=3, --preset=...)
 """
 
 from __future__ import annotations
@@ -53,6 +55,8 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--resume", nargs="?", const="latest", default=None, metavar="JOURNAL",
                     help="with --serve: pick up the battle a stopped server was playing (its journal; the newest "
                          "unfinished one if none is named)")
+    ap.add_argument("--screen", nargs=argparse.REMAINDER, default=None, metavar="ARGS",
+                    help="open the Godot screen; what follows goes to the screen")
     ap.add_argument("--llm", nargs="+", metavar="KEY=VALUE")
     ap.add_argument("--llm-test", nargs="?", const="Spock, what do you recommend?", metavar="QUESTION")
     ap.add_argument("--llm-usage", action="store_true")
@@ -187,6 +191,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.serve:
         return _serve(args)
+    if args.screen is not None:
+        from .remote.screen_app import open_screen
+
+        return open_screen(args.screen)
     done = _llm_tools(args)
     if done is None:
         done = _headless_runs(args)

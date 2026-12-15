@@ -45,20 +45,23 @@ var _waited := 0.0
 
 
 ## Start the game and wait for its call. `args` follow `--serve` (for example ["--preset", "fleet-action"]).
-## Returns false if the screen can't listen or the game can't be started.
+## `python` names the Python to run it with; empty, the launcher chooses (the downloadable game's own program,
+## or the checkout's Python). Returns false if the screen can't listen or the game can't be started.
 func start(python: String, args: PackedStringArray, use_lockstep := false, env: Dictionary = {}) -> bool:
 	lockstep = use_lockstep
 	if not listen():
 		return false
-	var cmd := PackedStringArray(["-m", "begin", "--serve"])
+	var program := Launcher.game_command(python)
+	var cmd := program.slice(1)
+	cmd.append("--serve")
 	cmd.append_array(args)
 	if lockstep:
 		cmd.append("--lockstep")
 	var all_env := env.duplicate()
 	all_env.merge(game_env())
-	pid = Launcher.spawn(python, cmd, all_env)
+	pid = Launcher.spawn(program[0], cmd, all_env)
 	if pid < 0:
-		_close("couldn't start the game with %s" % python)
+		_close("couldn't start the game with %s" % program[0])
 		return false
 	return true
 
