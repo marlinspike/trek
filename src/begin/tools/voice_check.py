@@ -138,10 +138,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, default=None, help="folder for the recordings and the report")
     ap.add_argument("--voice", default="Samantha", help="the macOS voice that speaks the orders")
     ap.add_argument("--wavs", type=Path, default=None, help="recordings made elsewhere (p-N.wav and g-N.wav)")
+    ap.add_argument("--build-helper", action="store_true",
+                    help="on a Mac with no speech helper yet, build it in the captain's config/voice/ first (macOS "
+                         "then asks once whether it may recognise speech), so every run uses that one")
     a = ap.parse_args(argv)
     from ..paths import config_dir
+    from ..voice.engines import MacSpeech
 
     real = config_dir()
+    if a.build_helper and sys.platform == "darwin" and not MacSpeech().helper().is_file():
+        MacSpeech().build()                          # into the captain's config/voice/, kept for the game itself
+        print(f"voice_check: built the speech helper in {MacSpeech().helper().parent}")
     out = a.out or Path(tempfile.mkdtemp(prefix="voice-check-"))
     out.mkdir(parents=True, exist_ok=True)
     if a.wavs is not None:
