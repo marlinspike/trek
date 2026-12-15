@@ -112,6 +112,7 @@ class Server:
         self.session: BattleSession | None = None
         self.start: Start = {}
         self.n = 0                       # session updates this battle: the journal's clock
+        self.carry = 0.0                 # lockstep: seconds asked for but not yet a whole STEP
         self.ticks_sent = -1
         self.news: list[News] = []
         self.catalogue: JSON = None
@@ -132,6 +133,7 @@ class Server:
         if self.session is not None:
             self.end_battle("another battle began")
         self.session, self.start = session, start
+        self.carry = 0.0
         self.n, self.ticks_sent, self._dirty = 0, -1, False
         self.news = []
         session.subscribe(self.news.append)
@@ -359,7 +361,12 @@ class Server:
             seconds = params.get("seconds")
             if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 0 < seconds <= 60:
                 raise ParamError("'seconds' must be a number from 0 to 60")
-            for _ in range(round(seconds / STEP)):
+            # a screen at 60 frames asks for STEP each frame, but a slower or faster one asks for less or more:
+            # what doesn't make a whole update is carried to the next call, or small steps would never move
+            self.carry += seconds
+            due = int(self.carry / STEP + 1e-9)
+            self.carry = max(0.0, self.carry - due * STEP)
+            for _ in range(due):
                 self._update()
                 self._broadcast()
             return {"tick": session.obs.tick if self.session is not None else None, "n": self.n}

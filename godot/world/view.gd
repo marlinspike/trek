@@ -1,0 +1,100 @@
+class_name View
+extends RefCounted
+## Where the map is looking: the world point at its centre and its zoom, in pixels per world unit.
+##
+## The game's world is a compass world, +y north and up the screen, courses clockwise from north. The map
+## follows our ship. At the start it opens at the Pygame map's scale and steps back only as far as the nearest
+## enemy needs (battle_scene._frame_all); in a knife fight it eases in to frame the close enemies and back out
+## when the fight opens (ui/closeup.py), with the same ranges, so both screens show the same fight. It never
+## shakes, and it only moves when the fight needs clearly more or less room, so the picture stays calm.
+
+const START_ZOOM := 0.05
+const MIN_ZOOM := 0.0005
+const MAX_ZOOM := 1.2
+const FRAME_MARGIN := 3000.0       # world units round the nearest enemy at the start
+const FRAME_FARTHEST := 32000.0    # the start never zooms out further than this from centre to edge
+const CLOSE_RANGE := 3000.0
+const OPEN_RANGE := 4200.0
+const CLOSE_MARGIN := 450.0
+const MAX_CLOSE_ZOOM := 0.25
+const EASE := 1.6
+const ZOOM_GAIN := 1.15
+const LINGER := 3.0
+const EDGE := 60.0                 # pixels kept clear round the map's edge when framing
+
+var rect := Rect2(0, 0, 1600, 900) # the map's part of the screen
+var centre := Vector2.ZERO         # world point at the middle of the map
+var zoom := START_ZOOM
+var captain_zoom := START_ZOOM     # the zoom the captain chose (or the start framed): the close-up returns to it
+var close := false
+var released := false              # the captain took the zoom during a close fight: leave it alone until it opens
+var _quiet := 0.0
+var _framed := false
+
+
+## Screen point of world point (x, y).
+func to_screen(x: float, y: float) -> Vector2:
+	return rect.get_center() + Vector2(x - centre.x, centre.y - y) * zoom
+
+
+## World point of a screen point.
+func to_world(p: Vector2) -> Vector2:
+	var d := (p - rect.get_center()) / zoom
+	return Vector2(centre.x + d.x, centre.y - d.y)
+
+
+## World units from the middle of the map to its nearer edge (Begin's display "range").
+func display_range() -> float:
+	return minf(rect.size.x, rect.size.y) / 2.0 / zoom
+
+
+## The captain turned the wheel: zoom by `factor` about the screen point `at`.
+func zoom_by(factor: float, at: Vector2) -> void:
+	var before := to_world(at)
+	zoom = clampf(zoom * factor, MIN_ZOOM, MAX_ZOOM)
+	captain_zoom = zoom
+	if close:
+		released = true
+	var after := to_world(at)
+	centre += before - after
+
+
+## Every frame: follow `me` (world point, or null) and frame the enemies at `foes` (world points).
+func follow(me: Variant, foes: Array, dt: float) -> void:
+	if me == null:
+		return
+	var here: Vector2 = me
+	centre = here
+	if foes.is_empty():
+		return
+	var half := rect.size / 2.0 - Vector2(EDGE, EDGE)
+	if not _framed:
+		_framed = true
+		var near: Vector2 = foes[0]
+		for f: Vector2 in foes:
+			if f.distance_to(here) < near.distance_to(here):
+				near = f
+		var need := minf(half.x / (absf(near.x - here.x) + FRAME_MARGIN), half.y / (absf(near.y - here.y) + FRAME_MARGIN))
+		var floor_zoom := minf(rect.size.x, rect.size.y) / 2.0 / FRAME_FARTHEST
+		zoom = maxf(MIN_ZOOM, maxf(floor_zoom, minf(zoom, need)))
+		captain_zoom = zoom
+	var nearest := INF
+	var reach := Vector2.ZERO
+	for f: Vector2 in foes:
+		var d := f.distance_to(here)
+		nearest = minf(nearest, d)
+		if d <= CLOSE_RANGE:
+			reach = reach.max((f - here).abs())
+	_quiet = _quiet + dt if nearest > OPEN_RANGE else 0.0
+	if nearest <= CLOSE_RANGE:
+		close = true
+	elif close and _quiet >= LINGER:
+		close = false
+		released = false
+	var want := captain_zoom
+	if close and not released and reach != Vector2.ZERO:
+		var fit := minf(half.x / (reach.x + CLOSE_MARGIN), half.y / (reach.y + CLOSE_MARGIN))
+		if fit > captain_zoom * ZOOM_GAIN:
+			want = minf(fit, MAX_CLOSE_ZOOM)
+	if absf(log(want / zoom)) > 0.002:
+		zoom = exp(lerpf(log(zoom), log(want), 1.0 - exp(-EASE * dt)))

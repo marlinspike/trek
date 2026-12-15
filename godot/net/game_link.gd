@@ -109,6 +109,16 @@ func step_now(seconds: float, timeout := 10.0) -> bool:
 	return done[0]
 
 
+## Wait here until the game has called back and sent its first picture (up to `timeout` seconds). For filming,
+## so the first frame already shows the battle.
+func wait_for_picture(timeout := 60.0) -> bool:
+	var until := Time.get_ticks_msec() + int(timeout * 1000.0)
+	while picture.is_empty() and state != "closed" and Time.get_ticks_msec() < until:
+		_process(0.01)
+		OS.delay_msec(10)
+	return not picture.is_empty()
+
+
 func stop() -> void:
 	_close("the screen closed")
 

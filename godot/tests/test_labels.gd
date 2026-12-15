@@ -1,0 +1,34 @@
+extends GdUnitTestSuite
+## Ships' names on the map: never over each other, no hopping about, ours always shown (as tests/test_calm_screens.py
+## checks the Pygame placer).
+
+const AREA := Rect2(0, 0, 400, 300)
+const HULLS := [[1, 200.0, 150.0, 16.0], [2, 205.0, 152.0, 16.0], [3, 203.0, 149.0, 16.0]]
+
+
+func _asks() -> Array:
+	return [Labels.ask(1, Vector2(200, 150), 20, 60, 14, 0.0, true), Labels.ask(2, Vector2(205, 152), 20, 60, 14, 2.5, false),
+		Labels.ask(3, Vector2(203, 149), 20, 60, 14, 2.9, false)]
+
+
+func test_names_never_cover_each_other_and_keep_their_side() -> void:
+	var p := Labels.new()
+	var first := p.place(_asks(), AREA, HULLS)
+	assert_int(first.size()).is_equal(3)
+	var rects: Array = first.values()
+	for i in rects.size():
+		for j in range(i + 1, rects.size()):
+			assert_bool((rects[i] as Rect2).intersects(rects[j])).is_false()
+	var slots := p.last.duplicate()
+	p.place(_asks(), AREA, HULLS)
+	assert_dict(p.last).is_equal(slots)          # no hopping about
+
+
+func test_a_pile_gives_way_but_ours_always_shows_and_off_map_names_dont() -> void:
+	var pile: Array = []
+	for i in 40:
+		pile.append(Labels.ask(i, Vector2(200, 150), 10, 120, 14, 2.0 + i, i == 0))
+	var out := Labels.new().place(pile, AREA, [])
+	assert_bool(out.has(0)).is_true()
+	assert_int(out.size()).is_less(40)
+	assert_int(Labels.new().place([Labels.ask(9, Vector2(900, 150), 10, 60, 14, 2.0, false)], AREA, []).size()).is_equal(0)

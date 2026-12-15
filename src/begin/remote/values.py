@@ -21,6 +21,7 @@ DIGITS = 3          # the default: a thousandth is far below anything a screen d
 MOTION_DIGITS = 1   # positions and speeds in world units, courses in degrees: a battle spans tens of thousands
 #                     of units, so a tenth is still far below a pixel, and motion is most of what changes each tick
 MOTION = frozenset({"x", "y", "vx", "vy", "speed", "course"})
+NOT_MOTION = {"not_motion": True}   # field metadata for a field named like motion that isn't (the clock's speed)
 
 
 class FeedError(TypeError):
@@ -49,7 +50,8 @@ def plain(v: object, digits: int = DIGITS) -> JSON:
         return v.id  # type: ignore[attr-defined]
     fields = _FIELDS.get(t)
     if fields is None and dataclasses.is_dataclass(v) and not isinstance(v, type):
-        fields = _FIELDS[t] = tuple((f.name, f.default is None, f.name in MOTION) for f in dataclasses.fields(v)
+        fields = _FIELDS[t] = tuple((f.name, f.default is None, f.name in MOTION and not f.metadata.get("not_motion"))
+                                    for f in dataclasses.fields(v)
                                     if not f.name.startswith("_"))
     if fields is not None:
         out: dict[str, JSON] = {}
