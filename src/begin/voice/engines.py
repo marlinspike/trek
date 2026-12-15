@@ -40,7 +40,7 @@ from .settings import VoiceSettings
 
 MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-{name}.bin"
 TIMEOUT = 30.0
-HELPER = "begin-transcribe"
+HELPER = "begin-transcribe-2"           # 2: asks macOS for itself, whatever started the game
 INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -246,6 +246,9 @@ class MacSpeech:
                 raise VoiceError(f"Mac speech failed: {e}") from e
         if out.returncode == 2:
             raise VoiceError("Allow Speech Recognition for Begin: System Settings > Privacy & Security.")
+        if out.returncode < 0:
+            raise VoiceError("macOS stopped the speech helper: allow Speech Recognition for Begin in System Settings > "
+                             "Privacy & Security, then try again.")
         if out.returncode not in (0, 1):
             raise VoiceError(out.stderr.strip()[-200:] or f"Mac speech failed ({out.returncode})")
         return clean(out.stdout)

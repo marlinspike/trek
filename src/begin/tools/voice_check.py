@@ -48,7 +48,13 @@ def speak(folder: Path, voice: str) -> None:
     """Each order spoken by the computer, as the Pygame mic records it (p-N) and as Godot's does (g-N)."""
     for i, order in enumerate(ORDERS):
         aiff = folder / f"o-{i}.aiff"
-        subprocess.run(["say", "-v", voice, "-o", str(aiff), order], check=True)
+        for attempt in range(3):              # `say` now and then hangs on its first use: give it a moment, then again
+            try:
+                subprocess.run(["say", "-v", voice, "-o", str(aiff), order], check=True, timeout=30)
+                break
+            except subprocess.TimeoutExpired:
+                if attempt == 2:
+                    raise
         subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(aiff), str(folder / f"p-{i}.wav")],
                        check=True)
         subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@48000", "-c", "2", str(aiff), str(folder / f"g-{i}.wav")],
@@ -73,10 +79,21 @@ def home_for(real: Path, home: Path) -> None:
 
 
 def orders_of(session: Any, text: str) -> list[Any]:
+    """What the words would do: the parser's orders and screen actions, or the report they show. Words the console
+    hands to an officer ("Mr. Sulu, warp 4") have no preview: for those, the words themselves, plainly spelt."""
     from ..remote.values import plain
 
     res = session.preview(text)
-    return [] if res is None or res.error else [plain(c) for c in res.commands]
+    if res is not None and not res.error and (res.commands or res.actions or res.display):
+        return [plain(c) for c in res.commands] + [plain(x) for x in res.actions] + list(res.display)
+    words = ["mr" if w == "mister" else w for w in "".join(ch for ch in text.lower() if ch.isalnum() or ch == " ").split()]
+    return ["words", *words] if session.understood(text) is None and words else []
+
+
+def meant(session: Any, heard: str, order: str) -> bool:
+    """The words heard do what the words spoken do (and something at all: an error or silence never passes)."""
+    want = orders_of(session, order)
+    return bool(heard) and not heard.startswith("(error") and bool(want) and orders_of(session, heard) == want
 
 
 def pygame_way(folder: Path) -> list[dict[str, Any]]:
@@ -100,7 +117,7 @@ def pygame_way(folder: Path) -> list[dict[str, Any]]:
         took = time.monotonic() - began
         problem = session.understood(text) if text else "nothing heard"
         out.append({"order": order, "text": text, "understood": problem is None, "problem": problem,
-                    "seconds": round(took, 2), "meant": orders_of(session, text) == orders_of(session, order)})
+                    "seconds": round(took, 2), "meant": meant(session, text, order)})
     session.close()
     return out
 
@@ -127,7 +144,7 @@ def godot_way(godot: str, folder: Path, env: dict[str, str]) -> tuple[list[dict[
         text = str(e.get("text", "")) if e.get("kind") != "error" else f"(error: {e.get('text')})"
         out.append({"order": order, "text": text, "understood": bool(e.get("understood", False)),
                     "problem": e.get("problem"), "seconds": e.get("engine_s"), "round_trip": e.get("round_trip_s"),
-                    "meant": bool(e) and orders_of(session, text) == orders_of(session, order)})
+                    "meant": bool(e) and meant(session, text, order)})
     session.close()
     return out, {k: data.get(k) for k in ("tick", "ended", "frame_ms_median", "voice_lines")}
 
@@ -178,6 +195,8 @@ def main(argv: list[str] | None = None) -> int:
         "same_words": sum(r["same_words"] for r in rows),
         "godot_run": run,
     }
+    summary["engine_errors"] = sum(r["pygame"]["text"].startswith("(error") for r in rows) + \
+        sum(r["godot"]["text"].startswith("(error") for r in rows)
     (out / "voice-check.json").write_text(json.dumps({"summary": summary, "rows": rows}, indent=2), encoding="utf-8")
     for r in rows:
         print(f"{r['order']!r:36} pygame {r['pygame']['text']!r:36} {'ok' if r['pygame']['meant'] else '--'}  "
@@ -185,6 +204,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"voice_check: the order meant ran {summary['pygame_meant']}/{len(ORDERS)} on the Pygame way and "
           f"{summary['godot_meant']}/{len(ORDERS)} through Godot; same words {summary['same_words']}/{len(ORDERS)}. "
           f"Report: {out / 'voice-check.json'}")
+    if summary["engine_errors"]:
+        print(f"voice_check: the engine failed {summary['engine_errors']} times: no result", file=sys.stderr)
+        return 1
     return 0
 
 
