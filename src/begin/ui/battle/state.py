@@ -49,7 +49,7 @@ if TYPE_CHECKING:
     from ..subtitles import Subtitles
     from ..camera import Camera
     from ..closeup import CloseUp
-    from ..moments import Moments
+    from ...session.moments import Moments
     from ..hud import Panel, TabbedPanel
     from ..manual import ManualView
     from ..tactical import Snapshot, TacticalView

@@ -1,0 +1,7 @@
+# Godot's own working files
+.godot/
+# gdUnit4 is fetched by tools/fetch_gdunit.sh, not kept in the repo
+addons/gdUnit4/
+reports/
+sounds/
+Godot.app/

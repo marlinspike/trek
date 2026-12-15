@@ -4,8 +4,40 @@
 // 3 no recogniser for the language, 64 bad usage.
 // Built by Begin the first time the Mac engine is used (see voice/engines.py), with an Info.plist linked in
 // so macOS can ask the captain's permission.
+import Darwin
 import Foundation
 import Speech
+
+// macOS asks the program that started us (the "responsible" one: Terminal, an editor, a Remote session) for
+// permission to recognise speech, with that program's own reason for asking; if it gives none, macOS kills us
+// without asking. So the helper starts itself again as its own responsible program, with the private but stable
+// `responsibility_spawnattrs_setdisclaim` (as Chromium and LLDB do), and macOS asks with our Info.plist's reason.
+// If that call isn't there, we carry on as we are.
+func disclaimed() {
+    let env = ProcessInfo.processInfo.environment
+    if env["BEGIN_TRANSCRIBE_OWN"] != nil { return }
+    guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_spawnattrs_setdisclaim") else { return }
+    typealias Disclaim = @convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32) -> Int32
+    let disclaim = unsafeBitCast(sym, to: Disclaim.self)
+    var attr: posix_spawnattr_t? = nil
+    posix_spawnattr_init(&attr)
+    defer { posix_spawnattr_destroy(&attr) }
+    if disclaim(&attr, 1) != 0 { return }
+    let path = Bundle.main.executablePath ?? CommandLine.arguments[0]
+    var argv: [UnsafeMutablePointer<CChar>?] = CommandLine.arguments.map { (s: String) -> UnsafeMutablePointer<CChar>? in strdup(s) }
+    argv.append(nil)
+    var envp: [UnsafeMutablePointer<CChar>?] = (env.map { "\($0.key)=\($0.value)" } + ["BEGIN_TRANSCRIBE_OWN=1"])
+        .map { (s: String) -> UnsafeMutablePointer<CChar>? in strdup(s) }
+    envp.append(nil)
+    var pid: pid_t = 0
+    let rc = posix_spawn(&pid, path, nil, &attr, &argv, &envp)
+    if rc != 0 { return }
+    var st: Int32 = 0
+    while waitpid(pid, &st, 0) < 0 && errno == EINTR {}
+    if st & 0x7f == 0 { exit((st >> 8) & 0xff) }
+    exit(128 + (st & 0x7f))
+}
+disclaimed()
 
 func fail(_ msg: String, _ code: Int32) -> Never {
     FileHandle.standardError.write((msg + "\n").data(using: .utf8)!)

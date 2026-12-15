@@ -1,0 +1,146 @@
+class_name Labels
+extends RefCounted
+## Where ships' names go on the map, so a crowded fight stays readable: the Pygame screen's rules
+## (ui/labels.py), ported as they are.
+##
+## Every name asks for a spot beside its ship; once every hull is drawn, the asks are placed in order of how much
+## they matter: our own ship and the target first, then the rest, nearest to us first. Each name tries the places
+## round its ship (right, left, the four corners, then a row further out) and takes the first that covers no
+## other name and no other ship. A name keeps the side it had last frame while that side is still clear, so names
+## don't hop about as ships move. A name with nowhere clear to go is left out, except the ones that matter most,
+## which are pushed down a row at a time until they fit.
+
+const GAP := 2.0            # pixels kept between two names
+const EDGE := 4.0           # pixels kept from the map's edge
+const NAME_ROW := 8.0       # a name sits this far above its ship's centre line
+const HULL_COST := 1.0      # a name over another ship's hull
+const OWN_COST := 3.0       # a name over its own ship (only when pushed in by the map's edge)
+const SLOT_COST := 0.02     # a little for each place further down the list, so the first clear one wins
+const KEEP_BONUS := 0.5     # the place a name had last frame, while it is still clear
+
+var last: Dictionary = {}   # key -> the slot its name had last frame
+
+
+## An ask: {key, x, y, clear, w, h, rank (float), must (bool), reach (float or null)}.
+## `clear`: how far from her centre the name must start to clear her art; `reach`: the screen x of the right-most
+## ship of the group she names.
+static func ask(key: int, at: Vector2, clear: float, w: float, h: float, rank: float, must: bool,
+		reach: Variant = null) -> Dictionary:
+	return {"key": key, "x": at.x, "y": at.y, "clear": clear, "w": w, "h": h, "rank": rank, "must": must,
+		"reach": reach}
+
+
+## The places a name may go, in the order it tries them, each [slot number, x, y] (the slot number stays the
+## same for a place, so a name can keep it).
+static func slots(a: Dictionary) -> Array:
+	var c: float = a["clear"]
+	var w: float = a["w"]
+	var h: float = a["h"]
+	var x: float = a["x"]
+	var y: float = a["y"]
+	var rx := maxf(x, float(a["reach"]) if a["reach"] != null else x) + c    # right of her (and of her group)
+	var lx := x - c - w
+	var top := y - NAME_ROW
+	var d := c * 0.7
+	var step := h + GAP
+	return [[0, rx, top], [1, lx, top],
+		[2, x + d, y - d - h], [3, x + d, y + d], [4, x - d - w, y - d - h], [5, x - d - w, y + d],
+		[6, rx, top + step], [7, rx, top - step], [8, lx, top + step], [9, lx, top - step],
+		[10, rx, top + 2 * step], [11, lx, top + 2 * step]]
+
+
+## Whether a place is on the right of her (so a name there reads left to right away from her).
+static func right_side(slot: int) -> bool:
+	return slot in [0, 2, 3, 6, 7, 10]
+
+
+## A spot (Rect2) for each name that has one, by key; `hulls` holds [key, x, y, radius] of every ship drawn.
+func place(asks: Array, area: Rect2, hulls: Array) -> Dictionary:
+	var placed := {}
+	var slot_of := {}
+	var taken: Array[Rect2] = []
+	var order := asks.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if bool(a["must"]) != bool(b["must"]):
+			return bool(a["must"])
+		if float(a["rank"]) != float(b["rank"]):
+			return float(a["rank"]) < float(b["rank"])
+		return int(a["key"]) < int(b["key"]))
+	for a: Dictionary in order:
+		if not area.has_point(Vector2(a["x"], a["y"])):
+			continue                           # off the map: no half a name cut by its edge
+		var spot: Variant = _best(a, area, hulls, taken)
+		if spot == null and bool(a["must"]):
+			spot = _pushed(a, area, taken)
+		if spot == null:
+			continue
+		placed[a["key"]] = spot[0]
+		slot_of[a["key"]] = spot[1]
+		taken.append((spot[0] as Rect2).grow(GAP / 2.0))
+	last = slot_of
+	return placed
+
+
+func _best(a: Dictionary, area: Rect2, hulls: Array, taken: Array[Rect2]) -> Variant:
+	var best: Variant = null
+	var best_cost := INF
+	var kept: int = last.get(a["key"], -1)
+	var i := 0
+	for s: Array in slots(a):
+		var r := _fit(Rect2(floorf(s[1]), floorf(s[2]), a["w"], a["h"]), area)
+		var clear := true
+		for t in taken:
+			if t.intersects(r):
+				clear = false
+				break
+		if clear:
+			var cost := i * SLOT_COST - (KEEP_BONUS if int(s[0]) == kept else 0.0)
+			for hull: Array in hulls:
+				if _hull_hit(r, hull[1], hull[2], hull[3]):
+					cost += OWN_COST if int(hull[0]) == int(a["key"]) else HULL_COST
+			if cost < best_cost:
+				best_cost = cost
+				best = [r, int(s[0])]
+		i += 1
+	return best
+
+
+## A name that must show: on her right, pushed down past the names in the way (or up, at the map's foot). null
+## when there is no clear line for it at all.
+static func _pushed(a: Dictionary, area: Rect2, taken: Array[Rect2]) -> Variant:
+	var s: Array = slots(a)[0]
+	var r := _fit(Rect2(floorf(s[1]), floorf(s[2]), a["w"], a["h"]), area)
+	for _i in 16:
+		var hit := _hit(r, taken)
+		if hit < 0:
+			break
+		r.position.y = taken[hit].end.y + 1.0
+	if r.end.y > area.end.y - GAP:
+		r.position.y = area.end.y - GAP - r.size.y
+		for _i in 16:
+			var hit := _hit(r, taken)
+			if hit < 0:
+				break
+			r.position.y = taken[hit].position.y - 1.0 - r.size.y
+	if _hit(r, taken) >= 0 or not area.encloses(r):
+		return null
+	return [r, int(s[0])]
+
+
+static func _hit(r: Rect2, taken: Array[Rect2]) -> int:
+	for i in taken.size():
+		if taken[i].intersects(r):
+			return i
+	return -1
+
+
+static func _hull_hit(r: Rect2, x: float, y: float, rad: float) -> bool:
+	var nx := clampf(x, r.position.x, r.end.x)
+	var ny := clampf(y, r.position.y, r.end.y)
+	return (nx - x) * (nx - x) + (ny - y) * (ny - y) < rad * rad
+
+
+static func _fit(r: Rect2, area: Rect2) -> Rect2:
+	r.position.x = maxf(area.position.x + EDGE, minf(r.position.x, area.end.x - EDGE - r.size.x))
+	r.position.y = maxf(area.position.y + GAP, minf(r.position.y, area.end.y - GAP - r.size.y))
+	return r

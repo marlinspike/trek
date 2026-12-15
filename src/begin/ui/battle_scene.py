@@ -25,6 +25,7 @@ from ..paths import config_dir
 from ..session.battle import BattleSession
 from ..session.common import CHART
 from ..session.interface import Campaign, Channels, Clock, Crew, Display, Orders, Session
+from ..session.moments import Moments, fates
 from ..session.news import Commanding, Cue, Line, News, Notice, Printout, Prompt, Request, Show, Ticked, Voice
 from ..session.prefs import BridgePrefs
 from ..sim.commands import Command
@@ -47,7 +48,6 @@ from .manual import ManualView
 from .orders_panel import OrdersPanel
 from .subtitles import Subtitles
 from .closeup import CloseUp
-from .moments import Moments
 from .tactical import Snapshot, TacticalView
 from .tween import Tweens
 from .wheel import load_wheels
@@ -431,23 +431,8 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         s.update(dt, self.effective_speed())
 
     def _watch_moments(self, dt: float) -> None:
-        """How each enemy we have seen stands, for the decisive-moment slow-down (ui/moments.py)."""
-        obs = self.obs
-        ids = set(self.moments.seen) | {c.id for c in obs.hostile_contacts() if c.visible}
-        gone, yielded = obs.destroyed(), obs.surrendered()
-        states: dict[int, str] = {}
-        for sid in ids:
-            if obs.own(sid) is not None:
-                states[sid] = "captured"
-            elif sid in gone:
-                states[sid] = "gone"
-            elif sid in yielded:
-                states[sid] = "surrendered"
-            elif sid in obs.gone():
-                states[sid] = "left"            # escaped or adrift: not a moment
-            else:
-                states[sid] = "alive"
-        self.moments.watch(states, 0.0 if self.paused else dt)
+        """How each enemy we have seen stands, for the decisive-moment slow-down (session/moments.py)."""
+        self.moments.watch(fates(self.obs, set(self.moments.seen)), 0.0 if self.paused else dt)
 
     def _close_in(self, dt: float) -> None:
         """Ease the map in on a knife fight, and back out to the captain's zoom when it opens (ui/closeup.py)."""

@@ -2,15 +2,18 @@
 is taken, then eases back to the captain's speed.
 
 Presentation only: the simulation runs the same ticks either way, only more of them wait for the wall clock.
-`Moments.watch` is told each frame how every hostile ship we have seen stands (from the observation, the same
-for every side that can see it), notices the one that has just gone, surrendered or been captured, and
+`Moments.watch` is told each frame how every hostile ship we have seen stands (`fates`, from the observation, the
+same for every side that can see it), notices the one that has just gone, surrendered or been captured, and
 `factor()` says how much to slow down right now: 1 normally, dipping to `LOW` and easing back over `HOLD` +
-`EASE` seconds. Settings > Battle > Dramatic moments turns it off.
+`EASE` seconds. Settings > Battle > Dramatic moments turns it off. The battle session keeps one, so every screen
+(the Pygame one, and any on the game server) slows for the same moments.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+
+from ..sim.observation import Observation
 
 LOW = 0.3           # the battle's speed at the bottom of the moment, as a share of the captain's
 DIP = 0.25          # seconds to slow down
@@ -51,8 +54,28 @@ class Moments:
         return LOW + (1.0 - LOW) * _smooth(min(1.0, (a - DIP - HOLD) / EASE))
 
 
+def fates(obs: Observation, seen: set[int]) -> dict[int, str]:
+    """How each enemy we have seen (`seen`, plus those in sight now) stands: 'alive', 'gone', 'surrendered',
+    'captured', or 'left' (escaped or adrift, which is not a moment)."""
+    ids = set(seen) | {c.id for c in obs.hostile_contacts() if c.visible}
+    gone, yielded = obs.destroyed(), obs.surrendered()
+    out: dict[int, str] = {}
+    for sid in ids:
+        if obs.own(sid) is not None:
+            out[sid] = "captured"
+        elif sid in gone:
+            out[sid] = "gone"
+        elif sid in yielded:
+            out[sid] = "surrendered"
+        elif sid in obs.gone():
+            out[sid] = "left"
+        else:
+            out[sid] = "alive"
+    return out
+
+
 def _smooth(t: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
-__all__ = ["Moments"]
+__all__ = ["Moments", "fates"]

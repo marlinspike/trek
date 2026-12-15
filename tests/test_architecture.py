@@ -10,6 +10,7 @@ import ast
 import dataclasses
 import hashlib
 import json
+import os
 import typing
 from enum import Enum
 from pathlib import Path
@@ -268,3 +269,29 @@ def test_screen_parts_ask_a_role_not_the_whole_session() -> None:
             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Attribute) and node.value.attr == "session":
                 offenders.append(f"{path.name}:{node.lineno} .session.{node.attr}")
     assert not offenders, offenders
+
+
+def test_the_game_server_never_touches_the_world() -> None:
+    """The server's picture of a battle is built from one side's Observation and its session, as a screen's is:
+    it can't show a screen what that side's sensors don't (remote/feed.py)."""
+    bad = []
+    for path in _files("remote"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Attribute) and node.attr in ("world", "_w"):
+                bad.append(f"{_module(path)}:{node.lineno}")
+    assert not bad, "the game server reads the world directly at:\n" + "\n".join(bad)
+
+
+@pytest.fixture(scope="module")
+def _home_seen_by_a_module_fixture() -> str:
+    return os.environ.get("BEGIN_HOME", "")
+
+
+def test_fixtures_of_every_scope_stay_out_of_the_captain_s_config(_home_seen_by_a_module_fixture: str) -> None:
+    # pytest builds module fixtures before test fixtures; one once built the app on the real settings and called the
+    # captain's own language model from the suite (tests/conftest.py)
+    from begin.paths import config_dir
+
+    assert _home_seen_by_a_module_fixture, "a module fixture would read and write the project's own config/"
+    project_config = (Path(__file__).resolve().parents[1] / "config").resolve()
+    assert config_dir().resolve() != project_config

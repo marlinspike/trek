@@ -1,0 +1,657 @@
+extends Node2D
+## The battle screen: the calm quick battle.
+##
+## It starts the game (a quick battle, or a preset with --preset=), takes its pictures and news, and shows them:
+## the map with ships, contacts and ordnance, what happens in light, the bridge log, the order line, the
+## officers' proposals, and the game's own sounds. Every order goes to the game, which answers in the news.
+##
+## Keys, as on the Pygame screen: Space pauses or runs, [ and ] slow down or speed up, Enter or / opens the order
+## line, Y and N answer a proposal (1 to 4 pick an officer's choice), the wheel zooms, M mutes. Hold Right Alt
+## (Option) and speak an order (voice/voice_link.gd).
+##
+## For filming and the pressure test, `--lockstep` steps the battle one frame's worth per drawn frame, and
+## `--skip=seconds` plays that much before the first frame, `--script="5:red alert;12:fire phasers"` gives orders at
+## those battle seconds (also `run`, `pause`, `type <words>` into the order line, `enter`, `yes`, `no`, and
+## `hear <file.wav>` to send a recording as if the mic had heard it); `--report=path` writes the
+## calm counters and frame times there when the screen closes, and `--quit-after=seconds` (battle time) ends it.
+## For the soak, `--auto` hands each battle to the officers, `--again` starts the next when one is decided, and
+## `--minutes=N` (real time) ends the run. `--novsync` lets frames run as fast as they can, to measure them.
+
+const PICK_RADIUS := 22.0             # px: how near the mouse must be to point at a ship (tactical.pick)
+const SPEEDS := [0.25, 0.5, 1.0, 2.0, 4.0]
+const FOCUS_SPEED := 0.25         # the battle's speed while the captain types (ui/battle/bridge.py)
+const FOCUS_LAPSE := 8.0          # seconds without a keystroke before focus lets the battle run again (bridge.py)
+const COLUMN := 0.0               # the map uses the whole screen; panels float over its edges
+const LOG_HEIGHT := 190.0
+
+var link := GameLink.new()
+var motion := Motion.new()
+var view := View.new()
+var director := Director.new()
+var map: BattleMap
+var effects: Effects
+var sounds := Sounds.new()
+var backdrop: ColorRect
+var log_panel: BridgeLog
+var order_line: OrderLine
+var _pointing_script: Variant = null   # a script's "point 3": the mouse rests on ship 3 from then on
+var proposal: ProposalCard
+var status: StatusBar
+var voice: VoiceLink
+var mic_pill: MicPill
+var ui: Control
+
+var args := {}
+var now := 0.0                    # screen clock, seconds
+var typing := false
+var _focused := false             # the battle eased for the captain's typing (not after FOCUS_LAPSE idle)
+var _type_idle := 0.0
+var _shooting := false
+var _script: Array = []           # [battle seconds, order]
+var _frame_ms: PackedFloat32Array = []
+var _quitting := false
+var _slow: Array = []              # every frame over SLOW_MS: [screen seconds, battle tick, ms], to find stalls
+const SLOW_MS := 100.0
+var _last_frame_usec := 0
+var _drift := 0.0
+var _ended := ""
+var _visible: Dictionary = {}
+var _skipped := false
+var _skipping := false
+var _captain_speed := 1.0
+var _over_at := -1.0              # screen seconds when the battle's outcome was decided
+var _battles := 0
+var _memory: Array = []           # [screen minutes, memory MB, objects, resources, nodes, orphan nodes] each minute
+var _next_sample := 0.0
+var _captain_paused := false
+var _battle_args := PackedStringArray()
+var _restarts := 0                # times the game was started again after it stopped part way through a battle
+const QUIT_SETTLE := 0.25        # seconds the audio is given to let go of its sounds before quitting
+const MAX_RESTARTS := 3
+const PAN_STEP := 80.0            # pixels an arrow key moves the map (battle/input._pan)
+
+
+func _ready() -> void:
+	get_tree().auto_accept_quit = false      # closing the window goes through _quit, so sounds end cleanly
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=", true, 1)
+		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	if args.has("novsync"):                  # --novsync: measure the frames' real cost, not the display's pace
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
+	_build_world()
+	_build_ui()
+	_layout()
+	get_viewport().size_changed.connect(_layout)
+	order_line.minimum_size_changed.connect(_layout)
+	sounds.load_from()
+	add_child(sounds)
+	sounds.heard_world = func(p: Array) -> Variant: return view.to_screen(float(p[0]), float(p[1]))
+	for part in str(args.get("script", "")).split(";", false):
+		var at := part.split(":", true, 1)
+		if at.size() == 2:
+			_script.append([float(at[0]), at[1].strip_edges()])
+	add_child(link)
+	link.hello.connect(_on_hello)
+	link.battle_started.connect(_on_battle)
+	link.picture_changed.connect(_on_picture)
+	link.news.connect(_on_news)
+	link.closed.connect(_on_closed)
+	var battle := PackedStringArray()
+	if args.has("preset"):
+		battle = PackedStringArray(["--preset", args["preset"]])
+	else:
+		battle = PackedStringArray(["--quick", str(args.get("quick", "1"))])
+	if args.has("difficulty"):
+		battle.append_array(["--difficulty", args["difficulty"]])
+	_battle_args = battle
+	link.start(str(args.get("python", "")), battle, args.has("lockstep"))
+	if args.has("lockstep"):
+		link.wait_for_picture()             # filming: the first frame shows the battle, not a wait
+
+
+func _build_world() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CANVAS
+	env.glow_enabled = true
+	env.glow_hdr_threshold = 1.0
+	env.glow_intensity = 0.3          # well below the spike's 0.55: light, not mayhem
+	env.glow_strength = 0.9
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	for i in 7:
+		env.set_glow_level(i, i >= 1 and i <= 4)
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var back := CanvasLayer.new()
+	back.layer = -10
+	add_child(back)
+	backdrop = ColorRect.new()
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://shaders/nebula.gdshader")
+	backdrop.material = sm
+	back.add_child(backdrop)
+	map = BattleMap.new()
+	map.view = view
+	map.motion = motion
+	map.director = director
+	add_child(map)
+	effects = Effects.new()
+	effects.view = view
+	effects.director = director
+	effects.where = _ship_at
+	effects.length_px = _ship_px
+	effects.heading = _ship_course
+	map.lights = effects.lights
+	map.effects = effects
+	effects.weapon = map.weapon
+	effects.is_ours = func(id: int) -> bool: return link.picture.get("own", {}).has(str(id))
+	add_child(effects)
+
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 2
+	add_child(layer)
+	ui = Control.new()
+	ui.theme = PanelStyle.theme()
+	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(ui)
+	status = StatusBar.new()
+	status.view = view
+	status.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(status)
+	log_panel = BridgeLog.new()
+	ui.add_child(log_panel)
+	order_line = OrderLine.new()
+	order_line.link = link
+	order_line.pointing = pointed_ship
+	order_line.said.connect(_say)
+	order_line.typing.connect(_on_typing)
+	order_line.field.text_changed.connect(func(_t: String) -> void: _keystroke())
+	ui.add_child(order_line)
+	proposal = ProposalCard.new()
+	ui.add_child(proposal)
+	mic_pill = MicPill.new()
+	ui.add_child(mic_pill)
+	voice = VoiceLink.new()
+	voice.link = link
+	voice.order_line = order_line
+	voice.log_panel = log_panel
+	voice.pill = mic_pill
+	add_child(voice)
+
+
+func _layout() -> void:
+	var size := get_viewport().get_visible_rect().size
+	view.rect = Rect2(0, 0, size.x, size.y - LOG_HEIGHT)
+	sounds.set_map(view.rect)
+	# the order line sits on the bottom edge at its own height (it grows a row for Tab's choices), the log above it
+	var line_h := order_line.get_combined_minimum_size().y
+	order_line.position = Vector2(10, size.y - 8 - line_h)
+	order_line.size = Vector2(size.x - 20, line_h)
+	var log_h := log_panel.whole_lines(order_line.position.y - 6 - (size.y - LOG_HEIGHT + 4))
+	log_panel.position = Vector2(10, order_line.position.y - 6 - log_h)
+	log_panel.size = Vector2(size.x - 20, log_h)
+	proposal.position = Vector2(size.x / 2.0 - 250, size.y - LOG_HEIGHT - 150)
+	mic_pill.size = mic_pill.custom_minimum_size
+	mic_pill.position = Vector2(size.x - 14 - mic_pill.size.x, log_panel.position.y - 4 - mic_pill.size.y)
+	(backdrop.material as ShaderMaterial).set_shader_parameter("res", size)
+
+
+# ------------------------------------------------------------------ the game's side
+
+func _on_hello(_params: Dictionary) -> void:
+	print("link connected")
+
+
+func _on_battle(params: Dictionary) -> void:
+	map.catalogue = params.get("catalogue", {})
+	motion = Motion.new()                  # a new battle: nothing to blend from
+	map.motion = motion
+	map.reset()
+	_over_at = -1.0
+	if bool(params.get("resumed", false)):   # the same battle, picked up again: nothing to set up
+		return
+	_battles += 1
+	if args.has("auto"):                   # --auto: the officers fight it, from the first moment
+		link.request("orders.say", {"text": "number one, you have the conn"})
+		link.request("clock.set", {"paused": false, "speed": float(args.get("speed", "1"))})
+
+
+func _on_picture(p: Dictionary) -> void:
+	motion.record(p, now)
+	map.show_picture(p)
+	status.picture = p
+	_visible.clear()
+	for id: String in p.get("own", {}):
+		_visible[int(id)] = true
+	var contacts: Dictionary = p.get("contacts", {})
+	for id: String in contacts:
+		if bool(contacts[id].get("view", {}).get("visible", false)):
+			_visible[int(id)] = true
+
+
+func _on_news(items: Array) -> void:
+	var newest := -1                       # a screen that fell behind gets many ticks at once: only the last
+	for item: Dictionary in items:         # half second of them is drawn and heard, the rest only logged
+		for e: Dictionary in item.get("events", []):
+			newest = maxi(newest, int(e.get("tick", -1)))
+	for item: Dictionary in items:
+		match str(item.get("kind", "")):
+			"Line":
+				log_panel.add_line(item)
+			"Cue":
+				sounds.play(str(item.get("name", "")), now, 0.0, float(item.get("level", 1.0)))
+			"Ticked":
+				var events: Array = item.get("events", [])
+				if _skipping or events.is_empty() or int(events[0].get("tick", newest)) < newest - 5:
+					continue                       # played past (before filming, or while the screen stalled)
+				effects.take(events)
+				map.take(events)
+				sounds.events(events, now, func(pt: Vector2) -> Variant: return Director.heard(pt, view.rect), _ship_at, _visible)
+
+
+func _on_closed(why: String) -> void:
+	# the game stopped without a goodbye in the middle of a battle: start it again, and it picks the battle up
+	# from its journal (`--resume`), a second at most behind
+	var in_battle := not link.picture.is_empty() or _restarts > 0
+	if link.crashed(why) and in_battle and not _quitting and _restarts < MAX_RESTARTS:
+		_restarts += 1
+		log_panel.add_line({"text": "The game stopped unexpectedly. Picking the battle up where it left off…",
+			"tone": "caution", "channel": "bridge"})
+		print("link lost (%s): restarting the game (%d)" % [why, _restarts])
+		var again := PackedStringArray(["--resume"])
+		if link.restart(str(args.get("python", "")), again, args.has("lockstep")):
+			if args.has("lockstep"):
+				link.wait_for_picture()
+			return
+	_ended = why
+	print("link closed: " + why)
+	_write_report()
+	if args.has("lockstep") or args.has("quit-after"):
+		_quit()
+
+
+func _say(text: String) -> void:
+	link.request("orders.say", _with_pointing({"text": text}))
+
+
+## "fire at him": the ship under the mouse, if the mouse is on the map and on a ship other than ours, within
+## PICK_RADIUS (bridge.pointed_ship and tactical.pick). The game reads the pointing words as her name.
+func pointed_ship() -> Variant:
+	if _pointing_script != null:
+		return _pointing_script
+	var mouse := get_local_mouse_position()
+	if not view.rect.has_point(mouse):
+		return null
+	var player: Variant = link.picture.get("player")
+	var at := {}
+	for key: String in ["own", "contacts"]:
+		var ships: Dictionary = link.picture.get(key, {})
+		for id: String in ships:
+			if player == null or int(id) != int(player):
+				var spot: Variant = _ship_at(int(id))
+				if spot != null:
+					at[int(id)] = spot
+	return Picking.nearest(at, mouse, PICK_RADIUS)
+
+
+func _with_pointing(params: Dictionary) -> Dictionary:
+	var sid: Variant = pointed_ship()
+	if sid != null:
+		params["pointing"] = sid
+	return params
+
+
+## Tactical focus, as on the Pygame screen: while the captain types, the battle eases to a quarter speed (or
+## pauses, or carries on, as Settings' "While you type" says), and goes back to their speed after.
+func _on_typing(on: bool) -> void:
+	if on == typing:
+		return
+	typing = on
+	status.typing = on
+	link.request("display.set", {"captain_typing": on})
+	_type_idle = 0.0
+	_focus(on)
+
+
+## A key in the order line: focus comes back if it had lapsed.
+func _keystroke() -> void:
+	_type_idle = 0.0
+	if typing and not _focused:
+		_focus(true)
+
+
+## Ease the battle for the captain (or let it run again). Words left waiting in the order line (a misheard order)
+## hold it back only for FOCUS_LAPSE seconds without a keystroke, as on the Pygame screen.
+func _focus(on: bool) -> void:
+	if on == _focused:
+		return
+	_focused = on
+	var session: Dictionary = link.picture.get("session", {})
+	var focus := str(session.get("prefs", {}).get("focus", "slow"))
+	if on:
+		_captain_speed = float(session.get("speed", 1.0))
+		_captain_paused = bool(session.get("paused", false))
+		if focus == "slow" and _captain_speed > FOCUS_SPEED:
+			link.request("clock.set", {"speed": FOCUS_SPEED})
+		elif focus == "pause" and not _captain_paused:
+			link.request("clock.set", {"paused": true})
+	else:
+		if focus == "slow" and _captain_speed > FOCUS_SPEED:
+			link.request("clock.set", {"speed": _captain_speed})
+		elif focus == "pause" and not _captain_paused:
+			link.request("clock.set", {"paused": false})
+
+
+# ------------------------------------------------------------------ ships, for the effects and sounds
+
+func _ship(id: int) -> Variant:
+	var own: Dictionary = link.picture.get("own", {})
+	if own.has(str(id)):
+		return motion.at("own:" + str(id), now)
+	return motion.at("contact:" + str(id), now)
+
+
+func _ship_at(id: int) -> Variant:
+	var at: Variant = _ship(id)
+	return null if at == null else view.to_screen((at as Vector3).x, (at as Vector3).y)
+
+
+func _ship_course(id: int) -> float:
+	var at: Variant = _ship(id)
+	return 0.0 if at == null else (at as Vector3).z
+
+
+func _ship_px(id: int) -> float:
+	var cls := ""
+	var own: Dictionary = link.picture.get("own", {})
+	if own.has(str(id)):
+		cls = str(own[str(id)].get("cls", ""))
+	else:
+		var c: Dictionary = link.picture.get("contacts", {}).get(str(id), {})
+		var v: Variant = c.get("view", {}).get("cls")
+		cls = str(v) if v != null else ""
+	return Art.drawn_length(map._length(cls), view.zoom)
+
+
+# ------------------------------------------------------------------ every frame
+
+func _process(delta: float) -> void:
+	if _quitting:
+		return
+	var usec := Time.get_ticks_usec()
+	if _last_frame_usec > 0:
+		var ms := (usec - _last_frame_usec) / 1000.0
+		_frame_ms.append(ms)
+		if ms > SLOW_MS and _slow.size() < 200:
+			_slow.append([snappedf(now, 0.01), link.picture.get("tick", 0), snappedf(ms, 0.1)])
+	_last_frame_usec = usec
+	now += delta
+	if args.has("lockstep") and link.state == "connected" and not link.picture.is_empty():
+		_run_script()
+		if not _skipped:                   # --skip=seconds: play the battle up to there before the first frame
+			_skipped = true
+			_skipping = true
+			var until := float(args.get("skip", "0"))
+			var stuck := 0             # a paused battle (or one that has ended) doesn't move: don't wait on it forever
+			while float(link.picture.get("tick", 0)) / 10.0 + 0.05 < until and link.state == "connected" and stuck < 20:
+				var before := float(link.picture.get("tick", 0))
+				link.step_now(minf(0.5, until - before / 10.0))
+				_run_script()
+				stuck = stuck + 1 if float(link.picture.get("tick", 0)) == before else 0
+				motion.record(link.picture, now)
+				# framed from the start, as Pygame's is, before any key the script presses, and easing in and out
+				# over the cycles skipped as it would have watching them (a cycle is a second at 1x)
+				_follow_ship((float(link.picture.get("tick", 0)) - before) / 10.0)
+			_skipping = false
+		var session: Dictionary = link.picture.get("session", {})
+		if not bool(session.get("paused", true)):
+			link.step_now(delta)       # the game applies the captain's speed itself, as it does in real time
+	map.now = now
+	map.preview = order_line.previewed if order_line.field.has_focus() else []
+	map.keep_out = []                         # the cards over the map, as last drawn: names keep off them
+	for card: Control in [proposal, mic_pill]:
+		if card != null and card.is_visible_in_tree():
+			map.keep_out.append(card.get_global_rect())
+	if order_line.field.has_focus():
+		order_line.point_at(pointed_ship())   # the preview follows the mouse from ship to ship
+	effects.now = now
+	var p := link.picture
+	if p.is_empty():
+		return
+	var session: Dictionary = p.get("session", {})
+	var paused := bool(session.get("paused", false))
+	_follow_ship(delta)
+	if _focused and typing:
+		_type_idle += delta
+		if _type_idle >= FOCUS_LAPSE:
+			_focus(false)
+	var rest := paused or _focused
+	director.settle(rest, effects.count() > 0 or director.calm > 0.0, now, delta)
+	_drift += delta * director.calm
+	var bm := backdrop.material as ShaderMaterial
+	bm.set_shader_parameter("cam", view.centre)
+	bm.set_shader_parameter("drift", _drift)
+	proposal.show_proposal(session.get("proposal"), now, _focused)
+	sounds.focus = 1.0 if _focused else 0.0
+	var warp := 0.0
+	var player: Variant = p.get("player")
+	if player != null:
+		warp = absf(float(p.get("own", {}).get(str(int(player)), {}).get("warp", 0.0)))
+	sounds.tick(now, warp / 9.0, not paused)
+	if now >= _next_sample:
+		_next_sample = now + 60.0
+		_memory.append([snappedf(now / 60.0, 0.01), snappedf(OS.get_static_memory_usage() / 1048576.0, 0.01),
+			Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
+			Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+			Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)])
+	if bool(p.get("outcome", {}).get("over", false)) and args.has("again"):
+		if _over_at < 0.0:
+			_over_at = now
+		elif now - _over_at > 4.0 and _over_at > -2.0:
+			_over_at = -9.0                 # once: leave, then start the next battle (the soak plays them back to back)
+			link.request("battle.leave", {}, func(_r: Variant, _e: Variant) -> void:
+				var next := {"preset": args["preset"]} if args.has("preset") else {"quick": int(args.get("quick", "1")) + _battles}
+				link.request("battle.start", next))
+	if args.has("minutes") and now >= float(args["minutes"]) * 60.0:
+		_write_report()
+		_quit()
+		return
+	if args.has("quit-after") and not _shooting and float(p.get("tick", 0)) / 10.0 >= float(args["quit-after"]):
+		_write_report()
+		if args.has("shot"):
+			_take_shot(str(args["shot"]))
+			return
+		_quit()
+
+
+## The parity board's still (--shot=PATH, at --quit-after): the screen as drawn two frames on, so the motion,
+## which draws a tick behind, has caught up; then quit.
+func _take_shot(path: String) -> void:
+	if _shooting:
+		return
+	_shooting = true
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)
+	print("shot: " + path)
+	_quit()
+
+
+## Where the enemies are: every contact not known to be ours for the opening frame, and only those in sight for
+## the close-up (battle_scene._frame_all and _close_in).
+func _foes(in_sight := false) -> Array:
+	var out := []
+	var side := int(link.picture.get("side", 0))
+	var contacts: Dictionary = link.picture.get("contacts", {})
+	for id: String in contacts:
+		var v: Dictionary = contacts[id].get("view", {})
+		if v.get("side") != null and int(v["side"]) == side or in_sight and not bool(v.get("visible", false)):
+			continue
+		var at: Variant = motion.at("contact:" + id, now)
+		if at != null:
+			out.append(Vector2((at as Vector3).x, (at as Vector3).y))
+	return out
+
+
+## The map follows our ship and frames the enemies (world/view.gd).
+func _follow_ship(delta: float) -> void:
+	var me: Variant = null
+	var player: Variant = link.picture.get("player")
+	if player != null:
+		var at: Variant = motion.at("own:" + str(int(player)), now)
+		if at != null:
+			me = Vector2((at as Vector3).x, (at as Vector3).y)
+	var cover := 0.0                       # the officer's card at the foot of the map (battle_scene._bottom_cover)
+	if proposal != null and proposal.is_visible_in_tree():
+		cover = minf(proposal.size.y + 18.0, view.rect.size.y * 0.45)
+	view.follow(me, _foes(), _foes(true), delta, cover)
+
+
+func _run_script() -> void:
+	var t := float(link.picture.get("tick", 0)) / 10.0
+	while not _script.is_empty() and float(_script[0][0]) <= t:
+		var line: String = _script.pop_front()[1]
+		if line == "run":
+			link.request("clock.set", {"paused": false})
+		elif line == "pause":
+			link.request("clock.set", {"paused": true})
+		elif line.begins_with("type "):            # the captain typing, as keys would: the preview shows
+			order_line.field.grab_focus()
+			order_line.field.text = line.substr(5)
+			order_line.field.caret_column = order_line.field.text.length()
+			order_line._changed(order_line.field.text)
+		elif line == "enter":
+			order_line._submit(order_line.field.text)
+			order_line.field.release_focus()
+		elif line == "yes" or line == "no":
+			_answer(line == "yes", 0)
+		elif line == "crash":                       # the pressure test: the game is killed mid-battle
+			OS.kill(link.pid)
+			link.pid = -1                       # killed and reaped here: nothing left for the link to wait on
+		elif line.begins_with("key "):             # 'key q' presses Q, as the captain would
+			var press := InputEventKey.new()
+			var key := line.substr(4).strip_edges()      # as Pygame names it: 'q', '=', 'left'
+			press.keycode = key.to_upper().unicode_at(0) as Key if key.length() == 1 else OS.find_keycode_from_string(key.capitalize())
+			press.pressed = true
+			_unhandled_input(press)
+		elif line.begins_with("point "):           # 'point 3': the mouse rests on ship 3, for "fire at him"
+			_pointing_script = int(line.substr(6))
+		elif line.begins_with("hear "):            # a recording, as if the mic had heard it
+			voice.send_file(line.substr(5).strip_edges())
+		else:
+			_say(line)
+
+
+# ------------------------------------------------------------------ keys and the mouse
+
+## Push to talk works wherever the keyboard is, the order line included.
+func _input(ev: InputEvent) -> void:
+	if ev is InputEventKey and voice.key(ev as InputEventKey):
+		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.pressed:
+		var mb: InputEventMouseButton = ev
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			view.zoom_by(1.15, mb.position)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			view.zoom_by(1.0 / 1.15, mb.position)
+		return
+	if not ev is InputEventKey or not ev.pressed or ev.echo:
+		return
+	var k: InputEventKey = ev
+	var session: Dictionary = link.picture.get("session", {})
+	if k.ctrl_pressed and k.keycode in [KEY_Y, KEY_N]:
+		_answer(k.keycode == KEY_Y, 0)
+		return
+	match k.keycode:
+		KEY_SPACE:
+			link.request("clock.set", {"paused": not bool(session.get("paused", false))})
+		KEY_BRACKETLEFT, KEY_BRACKETRIGHT:
+			var i := SPEEDS.find(float(session.get("speed", 1.0)))
+			i = clampi((i if i >= 0 else 2) + (1 if k.keycode == KEY_BRACKETRIGHT else -1), 0, SPEEDS.size() - 1)
+			link.request("clock.set", {"speed": SPEEDS[i]})
+		KEY_ENTER, KEY_KP_ENTER, KEY_SLASH:
+			order_line.field.grab_focus()
+			get_viewport().set_input_as_handled()
+		KEY_Y:
+			_answer(true, 0)
+		KEY_N:
+			_answer(false, 0)
+		KEY_1, KEY_2, KEY_3, KEY_4:
+			_answer(true, k.keycode - KEY_1)
+		KEY_Q:
+			map.show_arcs = not map.show_arcs       # each bank's firing arc (tactical.show_arcs)
+		KEY_C:
+			view.following = true                   # back on our ship
+		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+			view.zoom_by(1.25, view.rect.get_center())
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			view.zoom_by(0.8, view.rect.get_center())
+		KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN:
+			var step := PAN_STEP
+			view.pan({KEY_LEFT: step, KEY_RIGHT: -step}.get(k.keycode, 0.0), {KEY_UP: step, KEY_DOWN: -step}.get(k.keycode, 0.0))
+		KEY_M:
+			sounds.muted = not sounds.muted
+			voice.set_muted(sounds.muted)           # M hushes the bridge with everything else
+
+
+func _answer(yes: bool, choice: int) -> void:
+	if link.picture.get("session", {}).get("proposal") == null:
+		return
+	if yes:
+		link.request("orders.accept_proposal", {"choice": choice})
+	else:
+		link.request("orders.belay_proposal", {})
+
+
+# ------------------------------------------------------------------ the pressure test's numbers
+
+## Quit cleanly: silence the sounds, give the audio side a few frames to let their playbacks go, then quit.
+## Closing the window comes here too.
+func _quit() -> void:
+	if _quitting:
+		return
+	_quitting = true
+	sounds.release()
+	if voice != null:
+		voice.silence()
+	# the audio thread lets go of a stopped sound only at its next mix: give it a quarter second, in real time
+	await get_tree().create_timer(QUIT_SETTLE, true, false, true).timeout
+	get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_quit()
+
+
+func _write_report() -> void:
+	if not args.has("report") or _frame_ms.is_empty():
+		return
+	var sorted := _frame_ms.duplicate()
+	sorted.sort()
+	var under := 0
+	for ms in sorted:
+		if ms < 16.7:
+			under += 1
+	var out := {
+		"frames": sorted.size(), "frame_ms_median": sorted[sorted.size() / 2],
+		"frame_ms_p95": sorted[int(sorted.size() * 0.95)], "frame_ms_max": sorted[sorted.size() - 1],
+		"slow_frames": _slow,
+		"share_under_16_7ms": float(under) / sorted.size(), "counters": director.counters,
+		"tick": link.picture.get("tick", 0), "log_lines": log_panel.lines, "ended": _ended,
+		"battles": _battles, "memory_mb": _memory, "screen_seconds": now, "voice": voice.heard, "voice_lines": voice.played, "restarts": _restarts,
+		"renderer": RenderingServer.get_current_rendering_driver_name(),
+		"adapter": RenderingServer.get_video_adapter_name(),
+	}
+	var f := FileAccess.open(str(args["report"]), FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(out, "  "))

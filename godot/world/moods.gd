@@ -1,0 +1,130 @@
+class_name Moods
+extends RefCounted
+## The enemy captains' moods on the map (ui/comms_view.py): a flame when enraged, a falling chevron when shaken,
+## a wave when wavering, a white flag once surrendered, an arrow while they leave. Each mark has its own shape as
+## well as its own colour. In a crowded fight the usual moods shrink to a small dot.
+
+const COLOURS := {
+	"enraged": Color8(238, 92, 70), "shaken": Color8(236, 176, 70), "broken": Color8(236, 150, 90),
+	"wavering": Color8(120, 176, 255), "calm": Color8(150, 170, 196), "surrendered": Color8(236, 240, 246),
+	"withdrawing": Color8(140, 200, 180), "unknown": Color8(120, 136, 160),
+}
+const QUIET := ["enraged", "wavering", "calm"]   # a fight's usual moods: in a crowd, only a small dot
+const CROWD_MARKS := 3
+const MARK_HALO := 15.0
+const WAVE_SECONDS := 2.4          # how long the hailing rings run after the channel opens
+
+
+static func colour(mood: String) -> Color:
+	return COLOURS.get(mood, COLOURS["unknown"])
+
+
+## A small mark for a captain's mood, centred on `at`: its shape alone tells the moods apart.
+static func mark(ci: CanvasItem, mood: String, at: Vector2, s: float, t: float) -> void:
+	var col := colour(mood)
+	var x := at.x
+	var y := at.y
+	match mood:
+		"enraged":
+			var flick := 1.0 + 0.12 * sin(t * 9.0)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(x, y - s * 1.3 * flick), Vector2(x + s * 0.8, y + s * 0.2),
+				Vector2(x + s * 0.45, y + s), Vector2(x - s * 0.45, y + s), Vector2(x - s * 0.8, y + s * 0.2)]), col)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(x, y - s * 0.3), Vector2(x + s * 0.35, y + s * 0.6),
+				Vector2(x - s * 0.35, y + s * 0.6)]), Color8(255, 214, 140))
+		"shaken", "broken":
+			for k: float in ([0.0, 0.7] if mood == "broken" else [0.0]):
+				var oy := y + k * s
+				ci.draw_polyline(PackedVector2Array([Vector2(x - s, oy - s * 0.5), Vector2(x, oy + s * 0.4),
+					Vector2(x + s, oy - s * 0.5)]), col, 3.0, true)
+		"wavering":
+			var pts := PackedVector2Array()
+			for i in 9:
+				pts.append(Vector2(x - s + i * s / 4.0, y + sin(i * 1.3 + t * 3.0) * s * 0.45))
+			ci.draw_polyline(pts, col, 2.0, true)
+		"surrendered":
+			ci.draw_line(Vector2(x - s * 0.7, y - s * 1.2), Vector2(x - s * 0.7, y + s * 1.1), Color8(200, 206, 216), 2.0)
+			var wave := sin(t * 4.0) * s * 0.15
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(x - s * 0.6, y - s * 1.2), Vector2(x + s, y - s * 0.95 + wave),
+				Vector2(x + s * 0.9, y - s * 0.2 + wave), Vector2(x - s * 0.6, y - s * 0.35)]), col)
+		"withdrawing":
+			ci.draw_line(Vector2(x - s, y), Vector2(x + s * 0.6, y), col, 2.0)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(x + s, y), Vector2(x + s * 0.3, y - s * 0.6),
+				Vector2(x + s * 0.3, y + s * 0.6)]), col)
+		_:
+			ci.draw_arc(at, s * 0.7, 0.0, TAU, 24, col, 2.0, true)
+
+
+## Every mark this frame: [screen point, mood, full], placed up and left of the ship (comms_view.mood_marks).
+static func marks(picture: Dictionary, view: View, motion: Motion, now: float, target: int) -> Array:
+	var found: Array = []
+	var side := int(picture.get("side", 0))
+	var heard := {}
+	var comms: Variant = picture.get("session", {}).get("comms")
+	var focus := -1
+	if comms is Dictionary:
+		focus = int(comms["focus"]) if comms.get("focus") != null else -1
+		for ch: Dictionary in comms.get("channels", []):
+			var c: Dictionary = ch.get("channel", {})
+			heard[int(c.get("ship_id", -1))] = str(c.get("mood", ""))
+	var contacts: Dictionary = picture.get("contacts", {})
+	for id: String in contacts:
+		var c: Dictionary = contacts[id]
+		var v: Dictionary = c.get("view", {})
+		if not bool(v.get("visible", false)) or v.get("side") != null and int(v["side"]) == side:
+			continue
+		var mood := str(c.get("demeanour", "")) if c.get("demeanour") != null else ""
+		if mood == "":
+			mood = str(heard.get(int(id), ""))
+		if mood in ["", "captured", "destroyed", "gone", "adrift", "unknown"]:
+			continue
+		var at: Variant = motion.at("contact:" + id, now)
+		if at == null:
+			continue
+		var p := view.to_screen((at as Vector3).x, (at as Vector3).y)
+		if not view.rect.has_point(p):
+			continue
+		var r := 18.0 + maxf(0.0, 40.0 * view.zoom * 2.0)
+		found.append([p - Vector2(r + 12.0, r + 6.0), mood, int(id)])
+	var crowd := found.size() > CROWD_MARKS
+	var out: Array = []
+	for f: Array in found:
+		out.append([f[0], f[1], not crowd or not (f[1] in QUIET) or int(f[2]) in [target, focus]])
+	return out
+
+
+## The room each mark takes, so ships' names keep off them.
+static func rects(marks_: Array) -> Array:
+	var out: Array = []
+	for m: Array in marks_:
+		var p: Vector2 = m[0]
+		out.append(Rect2(p - Vector2(MARK_HALO, MARK_HALO), Vector2(2, 2) * MARK_HALO) if bool(m[2]) else Rect2(p + Vector2(4, 4), Vector2(8, 8)))
+	return out
+
+
+## The marks, and the rings of a channel being opened running from our ship to theirs (comms_view.draw_map).
+static func draw(ci: CanvasItem, marks_: Array, now: float, me: Variant, them: Variant, opened: float, hailing: bool) -> void:
+	for m: Array in marks_:
+		var p: Vector2 = m[0]
+		var mood: String = m[1]
+		if not bool(m[2]):
+			ci.draw_circle(p + Vector2(8, 8), 3.0, Look.dim(colour(mood), 0.8))
+			continue
+		ci.draw_circle(p, 13.0, Color(Look.BG, 170.0 / 255.0))
+		ci.draw_arc(p, 13.0, 0.0, TAU, 32, Color(colour(mood), 110.0 / 255.0), 1.0, true)
+		mark(ci, mood, p, 6.0, now)
+	if me == null or them == null or not (hailing or now - opened < WAVE_SECONDS):
+		return
+	var a: Vector2 = me
+	var b: Vector2 = them
+	var col := Look.HAIL
+	var d := a.distance_to(b)
+	if d > 1.0:
+		for i in 4:
+			var f := fmod(now * 0.7 + i / 4.0, 1.0)
+			ci.draw_arc(a.lerp(b, f), 5.0 + 6.0 * f, 0.0, TAU, 24, Color(col, 170.0 * sin(PI * f) / 255.0), 2.0, true)
+		var n := int(d / 14.0)
+		for k in range(0, n, 2):
+			ci.draw_line(a.lerp(b, float(k) / n), a.lerp(b, float(k + 1) / n), Color(col, 60.0 / 255.0), 1.0)
+	for i in 3:
+		var f := fmod(now * 0.8 + i / 3.0, 1.0)
+		ci.draw_arc(b, 14.0 + 34.0 * f, 0.0, TAU, 32, Color(col, 150.0 * (1.0 - f) / 255.0), 2.0, true)

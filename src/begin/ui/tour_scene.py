@@ -25,13 +25,12 @@ import pygame
 
 from ..content.schema import ContentDB
 from ..difficulty import level
-from ..paths import config_dir
-from ..tour.log import OFFICER_ORDER, OFFICER_TITLES, read_markdown_edits, voice_request, write_markdown
+from ..tour.log import OFFICER_ORDER, OFFICER_TITLES
 from ..crew.career import Career
 from ..tour import generate, squadrons
-from ..tour.rivals import RivalBook
-from ..tour.model import Stop, TourDef, check_tour, load_tours
-from ..tour.ready import ReadyView, ready_counsel
+from ..tour.model import Stop, TourDef
+from ..tour.ready import ReadyView
+from ..tour.desk import TourDesk, tours_dir
 from ..tour.run import TourRun
 from ..tour.state import ShipRecord, TourState, fleet_cost
 from . import theme
@@ -48,10 +47,6 @@ TURN_RATE = 7.0           # degrees a second the squadron's ships turn on their 
 MAX_ESCORTS = 5
 OUTCOME_WORDS = {"victory": "Victory", "withdrew": "Withdrew", "lost": "Flagship lost", "base lost": "Starbase lost",
                  "assimilated": "Assimilated"}
-
-
-def tours_dir() -> Path:
-    return config_dir() / "tours"
 
 
 PORTRAIT_H = 150        # the briefing officer's portrait and name
@@ -96,35 +91,67 @@ class TourScene:
         self._route: pygame.Rect | None = None  # last frame's open water in the Ready Room: the stops are spread there
         self.t = 0.0
         self.glide = 1.0
-        self.tours: list[TourDef] = []
-        self.problems: list[str] = []
+        self.desk = TourDesk(content, settings)  # the tour itself: shared with the game server (tour/desk.py)
         self.tour_i = 0
-        self.run: TourRun | None = None
         self.escorts: list[str] = []
-        self.note = ""                          # the last word from Starfleet or the crew, shown in the Ready Room
         self.log_i = 0
         self.log_scroll = 0
         self.editing = False
         self.edit_buf = ""
         self.confirm_new = False
-        self.voices: LLMService | None = None   # the officers' language model, once they have written
-        self._asked: dict[int, tuple[int, str]] = {}
-        self._ready_key: tuple[object, ...] | None = None   # what the officers' view was last worked out for
-        self._ready_cache: list[ReadyView] = []
-        self.gen_seed: int | None = None        # [E] the generated tour on offer (tour/generate.py)
         self.group_key = ""                     # [E] the starting squadron picked (tour/squadrons.py)
         self.refresh()
+
+    # the desk's state, by the names this screen has always used
+
+    @property
+    def run(self) -> TourRun | None:
+        return self.desk.run
+
+    @run.setter
+    def run(self, run: TourRun | None) -> None:
+        self.desk.run = run
+
+    @property
+    def tours(self) -> list[TourDef]:
+        return self.desk.tours
+
+    @tours.setter
+    def tours(self, tours: list[TourDef]) -> None:
+        self.desk.tours = tours
+
+    @property
+    def problems(self) -> list[str]:
+        return self.desk.problems
+
+    @property
+    def note(self) -> str:
+        return self.desk.note
+
+    @note.setter
+    def note(self, text: str) -> None:
+        self.desk.note = text
+
+    @property
+    def gen_seed(self) -> int | None:
+        return self.desk.gen_seed
+
+    @gen_seed.setter
+    def gen_seed(self, seed: int | None) -> None:
+        self.desk.gen_seed = seed
+
+    @property
+    def voices(self) -> LLMService | None:
+        return self.desk.voices
+
+    @voices.setter
+    def voices(self, service: LLMService | None) -> None:
+        self.desk.voices = service
 
     # ------------------------------------------------------------ tours and saving
 
     def refresh(self) -> None:
-        tours, problems = load_tours(tours_dir())
-        classes = set(self.content.classes)
-        self.tours = [t for t in tours if not check_tour(t, classes)]
-        self.problems = problems + [p for t in tours for p in check_tour(t, classes)]
-        gen = generate.current(self.content, tours_dir(), self.gen_seed)     # a fresh patrol, or the one under way
-        self.gen_seed = generate.seed_of(gen.id)
-        self.tours.append(gen)
+        self.desk.refresh()
         self.tour_i = min(self.tour_i, max(0, len(self.tours) - 1))
 
     def open(self) -> None:
@@ -137,29 +164,17 @@ class TourScene:
         return self.tours[self.tour_i] if self.tours else None
 
     def saved(self, tour: TourDef) -> TourState | None:
-        return TourState.load(tours_dir(), tour.id)
+        return self.desk.saved(tour)
 
     def save(self) -> None:
-        if self.run is None:
-            return
-        try:
-            self.run.state.save(tours_dir())
-            write_markdown(self.run, tours_dir())
-        except OSError as e:
-            self.note = f"Couldn't save the tour: {e}"
+        self.desk.save()
 
     def resume(self, tour: TourDef) -> None:
-        state = self.saved(tour)
-        if state is None:
+        if not self.desk.resume(tour):
             return
-        read_markdown_edits(state, tours_dir())      # your edits to the Markdown log, between sessions
-        if not state.difficulty:                     # saved before tours kept their own: the one it was played at
-            state.difficulty = level(self.settings.difficulty).key
-        self.run = self._keep_rivals(TourRun(tour, state, self.content))
-        self.save()
-        self.note = ""
         self.glide = 1.0
-        self.page = "end" if state.over else "ready"
+        assert self.run is not None
+        self.page = "end" if self.run.state.over else "ready"
 
     def new_tour(self) -> None:
         self.escorts = []
@@ -172,104 +187,26 @@ class TourScene:
         if tour is None:
             return
         seed = (pygame.time.get_ticks() * 7919 + len(self.escorts)) % 100000 + 1
-        self.run = self._keep_rivals(TourRun.new(tour, self.content, list(self.escorts), seed=seed,
-                                                 squadron=self.group(), difficulty=self.settings.difficulty))
-        self.save()
-        self.note = ""
+        self.desk.commission(tour, list(self.escorts), seed, self.group())
         self.glide = 0.0
         self.page = "ready"
 
     def after_battle(self, run: TourRun) -> None:
         """Back from a stop's battle: save, open the new log page, and have the officers write it up."""
-        self.run = self._keep_rivals(run)
-        self.save()
-        self.note = run.rival_news
-        self._count_win(run)
+        self.desk.after_battle(run)
         self.log_i = len(run.state.log) - 1
         self.log_scroll = 0
         self.glide = 0.0
         self.page = "log"
-        self._ask_voices(self.log_i)
-
-    def _keep_rivals(self, run: TourRun) -> TourRun:
-        """[E] The captain's rivals (tour/rivals.py), kept in the career, come along on every tour."""
-        if run.rivals is None:
-            run.rivals = RivalBook(Career(self.settings.career))
-        return run
 
     def _count_win(self, run: TourRun) -> None:
-        """[E] A tour brought home goes on the captain's record; it may earn a starting squadron."""
-        if run.state.over != "won":
-            return
-        before = Career(dict(self.settings.career))
-        if squadrons.record_win(Career(self.settings.career), run.tour.id, run.state.seed):
-            new = squadrons.newly_unlocked(before, Career(self.settings.career))
-            try:
-                self.settings.save()
-            except OSError:
-                pass
-            if new:
-                self.note = (self.note + "  " if self.note else "") + \
-                    f"Starfleet has assigned you a new starting squadron: {new[0].name}."
-
-        # ------------------------------------------------------------ the officers' voices
-
-    def _ask_voices(self, idx: int) -> None:
-        """With a language model configured, each writer puts their entry in their own voice, in the background."""
-        run = self.run
-        if run is None or not (0 <= idx < len(run.state.log)):
-            return
-        if self.voices is None:
-            from ..session.models import make_service
-
-            self.voices = make_service(self.settings.llm, workers=2)
-            if self.voices is None:
-                return          # no model, no voices: the drafted entries stand
-        from ..crew.characters import load_officers
-
-        try:
-            profiles = load_officers(traits_file=config_dir() / "officers.toml")
-        except (OSError, ValueError):
-            profiles = {}
-        entry = run.state.log[idx]
-        writers = [o for o in OFFICER_ORDER if o in entry.stations] + list(entry.captains) + ["captain"]
-        for who in writers:
-            if who in entry.voiced or (who == "captain" and entry.edited):
-                continue
-            prof = profiles.get(who)
-            persona = (prof.brief() + (" Traits: " + ", ".join(prof.traits) + "." if prof.traits else "")) if prof else ""
-            style = prof.response_style if prof else ""
-            system, user = voice_request(entry, who, persona, style)
-            rid = self.voices.submit(f"log:{who}", system, [{"role": "user", "content": user}])
-            self._asked[rid] = (idx, who)
+        self.desk.count_win(run)
 
     def _poll_voices(self) -> None:
-        if self.voices is None or self.run is None or not self._asked:
-            return
-        changed = False
-        for reply in self.voices.poll():
-            idx, who = self._asked.pop(reply.request_id, (-1, ""))
-            if idx < 0 or not reply.text or idx >= len(self.run.state.log):
-                continue
-            entry = self.run.state.log[idx]
-            text = " ".join(reply.text.strip().strip('"').split())
-            if not text:
-                continue
-            if who == "captain":
-                if entry.edited or (self.editing and idx == self.log_i):
-                    continue
-                entry.captain = text
-            elif who in entry.stations:
-                entry.stations[who] = text
-            elif who in entry.captains:
-                entry.captains[who] = text
-            entry.voiced.append(who)
-            changed = True
-        if changed:
-            self.save()
+        self.desk.poll_voices(self.log_i if self.editing else None)
 
     def writing(self) -> bool:
-        return bool(self._asked)
+        return self.desk.writing()
 
     # ------------------------------------------------------------ frame
 
@@ -329,13 +266,8 @@ class TourScene:
         pygame.key.start_text_input()
 
     def _finish_edit(self, keep: bool) -> None:
-        if keep and self.run is not None:
-            e = self.run.state.log[self.log_i]
-            text = self.edit_buf.strip()
-            if text and text != e.captain.strip():
-                e.captain = text
-                e.edited = True
-                self.save()
+        if keep:
+            self.desk.edit_entry(self.log_i, self.edit_buf)
         self.editing = False
 
     def _edit_key(self, ev: pygame.event.Event) -> None:
@@ -362,33 +294,22 @@ class TourScene:
 
     def _launch(self) -> None:
         run = self.run
-        if run is None or run.over or run.needs_choice():
+        if run is None or not self.desk.can_launch():
             return
         self.save()
         self.launch(run)
 
     def _reinforce(self) -> None:
-        if self.run is not None:
-            self.note = self.run.request_from_ready_room()
-            self.save()
+        self.desk.reinforce()
 
     def _prisoners(self) -> None:
-        if self.run is not None:
-            self.note = self.run.hand_over_prisoners()
-            self.save()
+        self.desk.prisoners()
 
     def _choose(self, i: int) -> None:
-        if self.run is not None:
-            self.run.choose(i)
-            self.save()
+        self.desk.choose(i)
 
     def _toggle_reserve(self, rec: ShipRecord) -> None:
-        if rec.role == "flagship" or rec.lost:
-            return
-        rec.reserve = not rec.reserve
-        self.note = (f"USS {rec.name} will stay at {self.run.tour.starbase if self.run else 'the starbase'} for a refit."
-                     if rec.reserve else f"USS {rec.name} rejoins the squadron.")
-        self.save()
+        self.desk.toggle_reserve(rec)
 
     def _turn_page(self, d: int) -> None:
         if self.run is None or not self.run.state.log:
@@ -509,8 +430,7 @@ class TourScene:
 
     def reroll(self) -> None:
         """A different generated tour in place of the one on offer (only when none is under way)."""
-        self.gen_seed = generate.fresh_seed()
-        self.refresh()
+        self.desk.reroll()
         self.tour_i = len(self.tours) - 1
 
     def _pick(self, i: int) -> None:
@@ -796,12 +716,7 @@ class TourScene:
         return min(r.height, 96 + n * row_h + 16 * max(0, note - 2))   # rows start 32 down; the note sits 40 up
 
     def _ready_views(self, run: TourRun) -> list[ReadyView]:
-        st = run.state
-        key = (run.tour.id, st.stop, st.choice, st.calls_left, len(st.pending), len(st.squadron))
-        if self._ready_key != key:
-            self._ready_key = key
-            self._ready_cache = ready_counsel(run)
-        return self._ready_cache
+        return self.desk.ready_views(run)
 
     def _officers_view(self, surf: pygame.Surface, run: TourRun, r: pygame.Rect) -> None:
         """Each officer's two sentences on the stop, from their own station (tour/ready.py)."""

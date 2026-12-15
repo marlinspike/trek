@@ -27,7 +27,9 @@ def _scene(content, lines: list[str]):  # type: ignore[no-untyped-def]
     sc = BattleScene(b, surf.get_size(), lambda: None, hidden={}, llm={})
     sc.overlay, sc.paused = None, False
     enemy = next(s for s in b.world.ships.values() if s.side != sc.player.side)
-    enemy.x, enemy.y = sc.player.x + 3000, sc.player.y + 5000
+    # A captain-flown ship passes her once and flies on, so whether a pass knocks a system out turns on the
+    # geometry: 7 of 8 nearby starts did, before and after the captains began thinking on fresh sensors.
+    enemy.x, enemy.y = sc.player.x + 3000, sc.player.y + 4500
     sc.run_console(f"target #{enemy.id}")
     for line in lines:
         sc.run_console(line)

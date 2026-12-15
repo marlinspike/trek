@@ -49,6 +49,7 @@ from ..sim.world import World
 from ..core.angles import norm180
 from ..tour.drill import Drill, Facts, LessonView
 from ..tour.run import TourRun
+from .moments import Moments, fates
 from .command import CommandMixin, Recording, load_alerts, load_phrasebook
 from .comms import CommsMixin
 from .common import CHART, EVENT_TONE, TourLink
@@ -69,7 +70,7 @@ MAX_STEPS_PER_UPDATE = 12      # a stalled frame never makes the battle leap ahe
 class BattleSession(ConsoleMixin, OrdersMixin, CommsMixin, CommandMixin, VoicesMixin):
     def __init__(self, battle: Battle, *, hidden: dict[str, object] | None = None,
                  llm: dict[str, object] | None = None, chatter: bool = True, prefs: BridgePrefs | None = None,
-                 career: dict[str, object] | None = None, config: Path | None = None) -> None:
+                 career: dict[str, object] | None = None, config: Path | None = None, moments: bool = False) -> None:
         folder = config if config is not None else config_dir()
         self._listeners: list[Listener] = []
         self._held: list[News] = []          # news from before anyone listened (the opening lines)
@@ -80,6 +81,7 @@ class BattleSession(ConsoleMixin, OrdersMixin, CommsMixin, CommandMixin, VoicesM
         self.tour: TourLink | None = None     # on a tour of duty: Starfleet answers `request reinforcements`
         self.paused = True
         self.speed = 1.0
+        self.moments = Moments(enabled=moments)   # [E] a decisive moment slows the battle for a breath (moments.py)
         self.acc = 0.0
         self.obs: Observation = self.world.observe(self.side)
         self.hits = HitReport(None)           # "Hits on Wraith: ..." lines in the log
@@ -486,9 +488,9 @@ class BattleSession(ConsoleMixin, OrdersMixin, CommsMixin, CommandMixin, VoicesM
                     self._scans_seen[c.id] = c.scan     # what the next report compares against
 
     def update(self, dt: float, rate: float | None = None) -> int:
-        """Let `dt` seconds of wall-clock time pass at `rate` × (the captain's speed unless given): the
-        officers and the language model are heard, running orders go on, and the world steps. Returns the
-        number of ticks run."""
+        """Let `dt` seconds of wall-clock time pass at `rate` × (the captain's speed, slowed for a decisive moment,
+        unless given): the officers and the language model are heard, running orders go on, and the world steps.
+        Returns the number of ticks run."""
         if self.bridge is not None and self.bridge.llm is not None:
             self._speak(self.bridge.poll(self._help_context(), self._officer_run))
             for cmd in self.bridge.take_addresses():
@@ -511,8 +513,9 @@ class BattleSession(ConsoleMixin, OrdersMixin, CommsMixin, CommandMixin, VoicesM
             self.acc = 0.0
             self.obs = self.world.observe(self.side)
             return 0
+        self.moments.watch(fates(self.obs, set(self.moments.seen)), dt)
         tick_len = self.tick_length
-        self.acc += dt * (self.speed if rate is None else rate)
+        self.acc += dt * (self.speed * self.moments.factor() if rate is None else rate)
         steps = 0
         while self.acc >= tick_len and steps < MAX_STEPS_PER_UPDATE:
             self.world.step()

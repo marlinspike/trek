@@ -1,0 +1,33 @@
+; BEGIN : TREK, the Godot screen (docs/protocol/README.md). It plays the game through `python -m begin --serve`.
+
+config_version=5
+
+[application]
+
+config/name="BEGIN : TREK"
+config/description="The Godot screen for BEGIN : TREK."
+run/main_scene="res://scenes/battle.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+config/use_custom_user_dir=true
+config/custom_user_dir_name="begin-trek"
+
+[debug]
+
+file_logging/enable_file_logging=false
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/dpi/allow_hidpi=true
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+viewport/hdr_2d=true
+
+[audio]
+
+driver/enable_input=true
