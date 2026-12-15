@@ -26,6 +26,7 @@ import pytest
 import begin
 from begin.remote.coverage import ORDERS, READS, REQUESTS, place
 from begin.remote.schema import schema
+from begin.remote.voice import NOTICES as VOICE_NOTICES
 
 UI = f"{os.sep}begin{os.sep}ui{os.sep}"
 SRC = f"{os.sep}begin{os.sep}"
@@ -167,6 +168,9 @@ def test_every_place_named_exists() -> None:
                 bad.append(f"{read} -> {where}")
         elif kind == "order":
             if rest not in ORDERS:
+                bad.append(f"{read} -> {where}")
+        elif kind == "voice":
+            if rest not in {n for n, _ in VOICE_NOTICES}:
                 bad.append(f"{read} -> {where}")
         elif kind not in ("service", "screen"):
             bad.append(f"{read} -> {where} (no such place)")

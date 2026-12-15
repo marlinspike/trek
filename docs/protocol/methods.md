@@ -1,6 +1,6 @@
 # Game server methods
 
-Protocol version 2. Written by `python -m begin.remote.reference` from the server's own tables; don't edit by hand. README.md in this folder explains how a screen connects and what each kind of message is for; schema.json describes every value in a picture and in the news.
+Protocol version 3. Written by `python -m begin.remote.reference` from the server's own tables; don't edit by hand. README.md in this folder explains how a screen connects and what each kind of message is for; schema.json describes every value in a picture and in the news.
 
 ## What the server sends
 
@@ -19,6 +19,25 @@ Protocol version 2. Written by `python -m begin.remote.reference` from the serve
 | --- | --- | --- |
 | `screen.alive` | `{}` | nothing to say, but still here (real time: say something every few seconds) |
 | `clock.step` | `{seconds}` | run the battle this far, 0 to 60 seconds (lockstep only); replies {tick, n} |
+
+## Voice: spoken orders and the officers' voices
+
+These work with or without a battle. The screen records the captain and plays Piper's lines; the server hears and speaks (remote/voice.py). It also answers `speak ...` and `voice ...` said at the console itself, with the notices below.
+
+| Method | Params | What it does |
+| --- | --- | --- |
+| `speech.mute` | `{muted}` | the screen's mute: hush the officers' voices too |
+| `voice.hear` | `{audio, kind?}` | a spoken order recorded (base64 of a 16 kHz mono WAV, kind order or test); replies {seconds}, and voice.heard follows |
+| `voice.ready` | `{}` | {enabled, engine, key, listen, problem}: whether spoken orders can be heard, and the push-to-talk key |
+
+| Notice | Params | When |
+| --- | --- | --- |
+| `voice.heard` | `{kind, text, seconds}` | what a recording said (kind order, test or error) |
+| `voice.say` | `{audio, volume, seconds}` | an officer's line to play (base64 WAV; Piper's voices only) |
+| `voice.hush` | `{}` | stop the line being played |
+| `voice.note` | `{text, tone}` | the answer to `speak ...` or `voice ...` at the console, for the log |
+| `voice.ready` | `{enabled, engine, key, listen, problem}` | the voice settings changed |
+| `voice.listen` | `{seconds}` | `voice test`: record this long, then send it as voice.hear kind test |
 
 ## Outside a battle: menus, settings, tours
 

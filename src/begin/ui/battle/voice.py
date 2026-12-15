@@ -26,7 +26,8 @@ import dataclasses
 
 from ...voice.engines import VoiceError, download_model, make_engine
 from ..microphone import Recorder
-from ...voice.settings import ENGINE_WORDS, ENGINES, MODELS, PTT_KEYS, VoiceSettings
+from ...voice.commands import ENGINE_TITLES, VOICE_HELP, voice_command, voice_summary
+from ...voice.settings import ENGINES, MODELS, PTT_KEYS, VoiceSettings
 from .. import theme
 from .state import SceneState
 from .. import gfx
@@ -37,8 +38,6 @@ if TYPE_CHECKING:
 KEYS = {"right alt": pygame.K_RALT, "right ctrl": pygame.K_RCTRL, "right shift": pygame.K_RSHIFT,
         "caps lock": pygame.K_CAPSLOCK, "f13": pygame.K_F13, "backslash": pygame.K_BACKSLASH}
 TEST_SECONDS = 3.0
-ENGINE_TITLES = {"mac": "Mac speech (on this Mac)", "whisper-local": "Whisper on this computer",
-                 "whisper-server": "Whisper server (this computer or the network)", "cloud": "Cloud transcription"}
 
 
 class VoiceMixin(SceneState):
@@ -139,43 +138,22 @@ class VoiceMixin(SceneState):
     # ------------------------------------------------------------ `voice ...`
 
     def voice_command(self: BattleScene, val: object) -> None:
-        words = str(val or "").strip().lower().split()
-        v = self.vset
-        if not words:
+        answer = voice_command(self.vset, val)
+        if answer.what == "page":
             self.overlay = "voice"
-            return
-        head, rest = words[0], " ".join(words[1:])
-        if head in ("on", "off"):
-            v.enabled = head == "on"
-        elif head == "engine" and rest in ENGINE_WORDS or head in ENGINE_WORDS and not rest:
-            v.engine = ENGINE_WORDS[rest if head == "engine" else head]
-        elif head == "server" and rest:
-            v.server_url = rest if rest.startswith("http") else f"http://{rest}"
-        elif head == "model" and rest in MODELS:
-            v.model = rest
-        elif head == "key" and rest in PTT_KEYS:
-            v.key = rest
-        elif head == "test":
+        elif answer.what == "test":
             self.voice_test()
-            return
-        elif head == "download":
+        elif answer.what == "download":
             self.voice_download()
-            return
+        elif answer.what == "help":
+            self._log(VOICE_HELP, theme.CAUTION)
         else:
-            self._log("voice · voice on|off · voice engine mac|local|server|cloud · voice server <url> · "
-                      f"voice model {'|'.join(MODELS)} · voice key {'|'.join(PTT_KEYS)} · voice test · voice download",
-                      theme.CAUTION)
-            return
-        self._voice_save()
-        self._log(self.voice_summary(), theme.TEXT_DIM)
+            self._voice_save()
+            self._log(self.voice_summary(), theme.TEXT_DIM)
 
     def voice_summary(self: BattleScene) -> str:
         v = self.vset
-        if not v.enabled:
-            return "Voice off. 'voice on' brings it back."
-        why = make_engine(v).ready()
-        state = "ready" if why is None else why
-        return f"Voice: {ENGINE_TITLES[v.engine]}, {state}. Hold {v.key.title()} and speak an order."
+        return voice_summary(v, make_engine(v).ready() if v.enabled else None)
 
     def voice_test(self: BattleScene) -> None:
         self.recorder = self.recorder or Recorder()

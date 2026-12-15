@@ -34,6 +34,20 @@ The battle screen keeps the Pygame screen's keys: Space pauses, `[` and `]` chan
 order line (Tab completes, Up and Down recall), Y and N answer a proposal, 1 to 4 pick an officer's choice, the
 wheel zooms, M mutes.
 
+## Speaking orders
+
+Hold Right Alt (Option on a Mac; `voice key` changes it), say the order and let go: the pill by the log shows the
+level while it listens and "Hearing…" while the game's speech engine works. The recording, 16 kHz mono, goes to
+the game, which hears it with the engine the Voice settings choose (the same as the Pygame screen's), and the words
+run exactly as if typed, with `heard: "…"` in the log. Words the game can't make sense of wait in the order line to
+be fixed. The officers' voices are off by default; `speak on` turns them on, and the game speaks them (Piper's
+voices it sends here to play). M hushes them too. `speak ...` and `voice ...` work as on the Pygame screen; `voice
+test` listens for three seconds. The first time, macOS asks whether the game may use the microphone.
+
+For the pressure test, `--script="4:hear order.wav"` sends a recording as if the mic had heard it (any rate,
+mono or stereo, goes through the mic's own conversion), and the report lists what each was heard as, whether the
+game understood it, and how long it took.
+
 ## The calm rules
 
 The screen is meant for thinking. `world/director.gd` lets only one big moment (a ship breaking up, a shield giving
@@ -60,6 +74,7 @@ a flash and a ripple round the bubble, not a fireball.
 | `ui/look.gd` | The game's colours, log tones and fonts (`src/begin/assets/fonts`) |
 | `hud/` | The bridge log, the order line with its preview, the proposal card, the words across the top |
 | `sound/sounds.gd` | The game's synthesised sounds, played by the Pygame screen's rules |
+| `voice/` | Push to talk: the mic (`mic.gd`), 16 kHz WAVs (`wav.gd`), and the game's voice notices (`voice_link.gd`) |
 | `shaders/` | The nebula, the shield bubble, the blast ring |
 | `scenes/battle.tscn` | The battle screen, putting the rest together |
 | `tools/feed_dump.gd` | Headless: plays a battle in lockstep and writes every rebuilt picture, for `godot_check` |
