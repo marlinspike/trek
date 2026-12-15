@@ -45,6 +45,7 @@ var _labels := Labels.new()
 var _solutions: Dictionary = {}     # contact id -> [when our seeker hit her, the window's length]
 var _flicker: Dictionary = {}       # our ship id -> when she last fired through her cloak
 var _cloak_flashes: Array = []      # [world point, when]: an enemy fired through his cloak
+var _hail: Array = [-1, 0.0]        # [the ship on the channel, when it opened]
 var _lock: Array = [-1, 0.0]        # [target id, when she was picked]
 var _split: Dictionary = {}         # ships some of our banks or tubes are also locked on (split fire)
 var _halos: Array = []              # this frame's torpedo light, added on by the glow layer
@@ -204,7 +205,9 @@ func _draw() -> void:
 	for id: int in all:
 		_draw_ship(id, all[id], id == target, id == player)
 	_draw_countdowns()
-	var named := _draw_names(all, grouped, target, player)
+	var moods := Moods.marks(picture, view, motion, now, target)
+	_draw_moods(moods, all, player)
+	var named := _draw_names(all, grouped, target, player, Moods.rects(moods))
 	if tag != null:
 		_draw_range_tag(tag, named)
 	_draw_scale()
@@ -306,6 +309,22 @@ func take(events: Array) -> void:
 				_cloak_flashes.append([Vector2(float(e["x"]), float(e["y"])), now])
 
 
+## The enemy captains' moods, and the rings of a channel being opened (comms_view.draw_map).
+func _draw_moods(moods: Array, all: Dictionary, player: int) -> void:
+	var comms: Variant = picture.get("session", {}).get("comms")
+	var focus := int(comms["focus"]) if comms is Dictionary and comms.get("focus") != null else -1
+	if focus != int(_hail[0]):
+		_hail = [focus, now]                 # a channel's rings start when it first appears in the picture
+	var hailing := false
+	if comms is Dictionary:
+		for ch: Dictionary in comms.get("channels", []):
+			if int(ch.get("channel", {}).get("ship_id", -2)) == focus:
+				hailing = str(ch["channel"].get("status", "")) == "hailing"
+	var them: Variant = all[focus]["at"] if all.has(focus) and bool(all[focus]["seen"]) else null
+	var me: Variant = all[player]["at"] if all.has(player) else null
+	Moods.draw(self, moods, now, me if focus >= 0 else null, them, float(_hail[1]), hailing)
+
+
 ## A ship about to go up: how far the blast will reach (tactical._countdowns).
 func _draw_countdowns() -> void:
 	var contacts: Dictionary = picture.get("contacts", {})
@@ -378,7 +397,7 @@ func _dashed_circle(c: Vector2, r: float, col: Color) -> void:
 
 
 ## Every name, placed so none covers another name or another ship (world/labels.gd, as ui/labels.py).
-func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int) -> Array:
+func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int, keep_out: Array = []) -> Array:
 	var names: Dictionary = grouped["names"]
 	var reach: Dictionary = grouped["reach"]
 	var me: Variant = all[player]["at"] if all.has(player) else null
@@ -401,6 +420,10 @@ func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int)
 		var rank := 0.0 if ours else (1.0 if id == target else 2.0 + (p.distance_to(me) / 1e5 if me != null else 0.0))
 		asks.append(Labels.ask(id, p, half + 4.0, w, 26.0 if ours or note is Dictionary else 14.0, rank,
 			ours or id == target, reach.get(id)))
+	var k := 0
+	for r: Rect2 in keep_out:            # the captains' mood marks: names keep off them
+		k -= 1
+		hulls.append([-1000 + k, r.get_center().x, r.get_center().y, r.size.x / 2.0])
 	var spots := _labels.place(asks, view.rect, hulls)
 	var ascent := _font.get_ascent(NAME_SIZE)
 	for id: int in spots:
