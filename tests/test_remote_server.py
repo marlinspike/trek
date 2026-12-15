@@ -21,6 +21,7 @@ from begin.remote.client import Client, Closed, ServerError
 from begin.remote.framing import FrameError, Reader, frame
 from begin.remote.methods import METHODS, UNSERVED, Desk
 from begin.remote.server import STEP, Server, open_battle, replay
+from begin.remote.schema import PROTOCOL_VERSION
 from begin.session.battle import BattleSession
 from begin.session.interface import ROLES
 
@@ -158,7 +159,8 @@ def test_a_battle_through_the_socket_is_the_battle_in_process(tmp_path: Path) ->
 def test_the_journal_records_what_changes_the_game(tmp_path: Path) -> None:
     with _served(journal=tmp_path / "j.jsonl") as (_, (c,)):
         _through(c, SCRIPT[:3])
-        c.call("orders.preview", text="fire all phasers")        # a question: not journaled
+        said = c.call("orders.preview", text="fire all phasers")        # a question: not journaled
+        assert said["error"] is None and said["readback"]                  # the line in words, as Pygame previews it
     lines = [json.loads(x) for x in (tmp_path / "j.jsonl").read_text().splitlines()]
     assert lines[0]["journal"] == 1 and lines[0]["start"] == START
     assert [x["method"] for x in lines[1:-1]] == ["orders.say", "clock.set", "orders.say"]
@@ -245,7 +247,7 @@ def test_python_m_begin_serve_calls_back_proves_itself_and_ends_with_its_screen(
     env = dict(os.environ, BEGIN_HOME=str(tmp_path))
     c, proc = launch(["--preset", "dreadnought-duel"], lockstep=True, env=env)
     try:
-        assert c.hello["protocol"] == 1 and c.hello["lockstep"] and c.picture["player"] is not None
+        assert c.hello["protocol"] == PROTOCOL_VERSION and c.hello["lockstep"] and c.picture["player"] is not None
         c.say("red alert")
         c.step(2)
         assert any(n["kind"] == "Line" and "Condition red" in n["text"] for n in c.news)

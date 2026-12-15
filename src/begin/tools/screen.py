@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import queue
+import shutil
 import tempfile
 import sys
 import threading
@@ -126,6 +127,7 @@ def play(args: argparse.Namespace) -> int:
         battle += ["--difficulty", args.difficulty]
     script = [x.strip() for x in (args.script or "").split(";") if x.strip()]
     env = None
+    scratch: str | None = None
     if script and not args.keep_saves:
         scratch = tempfile.mkdtemp(prefix="begin-screen-")
         env = {**os.environ, "BEGIN_HOME": scratch}         # a test run never writes the captain's saves
@@ -165,6 +167,8 @@ def play(args: argparse.Namespace) -> int:
             proc.wait(5)
         except Exception:  # noqa: BLE001 - it must not outlive its screen
             proc.kill()
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)          # the throwaway saves go with the run
 
 
 def main(argv: list[str] | None = None) -> int:

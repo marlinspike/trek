@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # The schema's fingerprint for each protocol version. A change to what the server sends changes the fingerprint:
 # bump PROTOCOL_VERSION in remote/schema.py, add the new fingerprint here, and regenerate docs/protocol/schema.json
 # (`python -m begin.remote.schema > docs/protocol/schema.json`).
-DIGESTS = {1: "34a4cb190d5d7dc5"}
+DIGESTS = {1: "34a4cb190d5d7dc5", 2: "3e9c2c12cec1caa6"}
 
 
 def _battle(preset: str, officers: bool = True) -> tuple[BattleSession, list[object]]:
@@ -178,3 +178,14 @@ def test_what_the_server_sends_matches_the_schema() -> None:
     bad = _json(feed.encode(feed.picture(s)))
     bad["own"][next(iter(bad["own"]))]["x"] = "far away"         # type: ignore[index]
     assert not pictures.is_valid(bad), "the schema must catch a wrong value"
+
+
+def test_news_with_a_kind_of_its_own_keeps_it_as_what() -> None:
+    from begin.remote.news import encode, event
+    from begin.session.news import Voice
+    from begin.sim.events import OrdnanceDestroyed
+
+    said = encode(Voice("Worf", "Target her?", kind="proposal"))
+    assert said["kind"] == "Voice" and said["what"] == "proposal"
+    gone = event(OrdnanceDestroyed(tick=3, x=1.0, y=2.0, kind="probe", by_ship=None))
+    assert gone["kind"] == "OrdnanceDestroyed" and gone["what"] == "probe"
