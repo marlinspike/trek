@@ -8,6 +8,8 @@ see: bridge, console, plain-english, llm
 ---
 Hold the push-to-talk key (**Right Alt**, Option on a Mac), say the order, and let go. A pill by the console shows the level while it listens. What was heard runs exactly as if you'd typed it, and the officer reads it back. If the console can't make sense of it and there's no language model to ask, the words wait in the console for you to fix: a misheard order is never guessed at.
 
+Say numbers as you would on the bridge: "warp six" and "course two seven zero" arrive as `warp 6` and `course 270`. The engine is told the ships' and officers' names and the bridge's own words (red alert, come about, hail them, you have the conn), so it listens for orders rather than everyday speech.
+
 `voice` opens the voice page: which engine hears you, whether it's ready, the push-to-talk key, and **Test** (three seconds of speech, then what was heard and how long it took).
 
 | Engine | What it needs |

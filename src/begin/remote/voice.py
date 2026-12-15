@@ -42,6 +42,8 @@ from ..speech.settings import SpeechSettings
 from ..speech.speaker import Speaker
 from ..voice.commands import VOICE_HELP, voice_command, voice_summary
 from ..voice.engines import VoiceError, download_model, make_engine
+from ..voice.heard import as_typed
+from ..voice.heard import hints as heard_hints
 from ..voice.settings import VoiceSettings
 from .methods import ParamError
 
@@ -84,13 +86,13 @@ def wav_seconds(data: bytes) -> float:
 
 
 def hints(session: Any) -> list[str]:
-    """The names an engine should expect to hear: our ships, the contacts we know, the officers (as the Pygame
-    screen's `_voice_hints`)."""
+    """What an engine should expect to hear: our ships, the contacts we know, the officers, then the bridge's own
+    words (as the Pygame screen's `_voice_hints`; voice/heard.py)."""
     obs = session.obs
     names = [s.name for s in obs.own_ships()]
     names += [c.label.split(" (")[0] for c in obs.contacts().values() if c.identified]
     names += [o.name for o in session.officers().values()]
-    return list(dict.fromkeys(names))
+    return heard_hints(names)
 
 
 class VoiceDesk:
@@ -120,7 +122,7 @@ class VoiceDesk:
 
         def work() -> None:
             try:
-                text = eng.transcribe(wav, names)
+                text = as_typed(eng.transcribe(wav, names))
                 self.notices.put(("voice.heard", {"kind": kind, "text": text.strip(),
                                                   "seconds": round(time.monotonic() - started, 2)}))
             except VoiceError as e:
