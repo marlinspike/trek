@@ -336,7 +336,9 @@ def _hunt(content, seed: int = 1):  # type: ignore[no-untyped-def]
 def test_a_federation_ally_disables_with_us_and_then_spares_them(content) -> None:  # type: ignore[no-untyped-def]
     from begin.ai.captain import AICaptain
 
-    sc = _hunt(content, seed=9)  # a seed where both raiders live through the shield work (the Enterprise is a Dreadnought)
+    # a seed where both raiders live through the shield work (the Enterprise is a Dreadnought): seeds 1 to 12
+    # gave 3 such before the captains thought on fresh sensors and 2 after; seed 2 is one in both
+    sc = _hunt(content, seed=2)
     me, w = sc.player, sc.session.world
     enemies = [s for s in w.ships.values() if s.side != me.side]
     sc.run_console(f"target #{enemies[0].id}")
