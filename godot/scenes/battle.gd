@@ -145,6 +145,7 @@ func _build_world() -> void:
 	effects.length_px = _ship_px
 	effects.heading = _ship_course
 	map.lights = effects.lights
+	map.effects = effects
 	effects.weapon = map.weapon
 	effects.is_ours = func(id: int) -> bool: return link.picture.get("own", {}).has(str(id))
 	add_child(effects)
@@ -413,6 +414,10 @@ func _process(delta: float) -> void:
 			link.step_now(delta)       # the game applies the captain's speed itself, as it does in real time
 	map.now = now
 	map.preview = order_line.previewed if order_line.field.has_focus() else []
+	map.keep_out = []                         # the cards over the map, as last drawn: names keep off them
+	for card: Control in [proposal, mic_pill]:
+		if card != null and card.is_visible_in_tree():
+			map.keep_out.append(card.get_global_rect())
 	if order_line.field.has_focus():
 		order_line.point_at(pointed_ship())   # the preview follows the mouse from ship to ship
 	effects.now = now

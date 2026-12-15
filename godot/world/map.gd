@@ -20,6 +20,7 @@ const WRECK_DAMAGE := 50.0         # a system at least this hurt (as we know it)
 const WRECK_CHAR := Color8(34, 26, 24)
 const WRECK_EMBER := Color8(255, 136, 60)
 const UNKNOWN_WEAPON := Color8(215, 215, 215)   # a ship we can't identify (effects.UNKNOWN_WEAPON)
+const BLAST_MIN_PX := 12.0          # the fireball of the smallest ship on screen, pixels (tactical.BLAST_MIN_PX)
 const HULL_LIGHT_MAX := 0.8        # the most a hull is lit by weapon light (tactical.HULL_LIGHT_MAX)
 const LOCK_TIME := 0.35            # seconds the target brackets take to close in
 const LEADER_MIN := 10.0           # pixels: a ship's velocity leader, at rest
@@ -36,8 +37,12 @@ var now := 0.0
 var show_arcs := false
 var selected_ally := -1
 var preview: Array = []            # the orders the line being typed would give (orders.preview), drawn as a ghost            # the ally whose standing order is drawn brighter (the fleet panel's pick)             # Q: each bank's firing arc, filled green when charged (tactical.show_arcs)
+var effects: Effects                # system hits flare where the system sits (Effects.secondary)
+var keep_out: Array = []            # Rect2s of the cards over the map: names keep off them (battle/render.py)
 var lights: Callable = func() -> Array: return []   # weapon light now (Effects.lights)
 var _lights: Array = []
+var _blasts: Array = []             # ships destroyed: {b (ShipBlast), world, length, fresh} (tactical.Wreck)
+var _last_all := {}                 # the ships as last drawn: a ship destroyed has already left the picture
 var _lit: Array = []                # [texture, transform, colour]: hulls catching weapon light, added on the glow layer
 var glow: Node2D                   # engine glow, drawn added
 
@@ -97,7 +102,11 @@ func show_picture(p: Dictionary) -> void:
 		_trails[id] = t
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	for i in range(_blasts.size() - 1, -1, -1):
+		ShipBlast.update(_blasts[i]["b"], delta)
+		if float(_blasts[i]["b"]["t"]) >= ShipBlast.LIFE:
+			_blasts.remove_at(i)
 	queue_redraw()
 	glow.queue_redraw()
 
@@ -189,9 +198,12 @@ func _draw() -> void:
 	if picture.is_empty():
 		return
 	_lights = lights.call()
+	for w: Dictionary in _blasts:
+		_lights.append(ShipBlast.light(w["b"], _blast_at(w), _blast_scale(w)))
 	_lit.clear()
 	_draw_grid()
 	var all := ships()
+	_last_all = all
 	var cycle := float(picture.get("tick", 0)) / 10.0
 	for id: int in _wakes.keys():
 		if not all.has(id):
@@ -215,10 +227,12 @@ func _draw() -> void:
 	var grouped := _group(all, {target: true, player: true})
 	for id: int in all:
 		_draw_ship(id, all[id], id == target, id == player)
+	for w: Dictionary in _blasts:            # ships blown apart: the burning pieces of her hull (tactical._fire)
+		ShipBlast.draw_pieces(self, w["b"], _blast_at(w), _blast_scale(w))
 	_draw_countdowns()
 	var moods := Moods.marks(picture, view, motion, now, target)
 	_draw_moods(moods, all, player)
-	var named := _draw_names(all, grouped, target, player, Moods.rects(moods))
+	var named := _draw_names(all, grouped, target, player, Moods.rects(moods) + keep_out)
 	_draw_orders(all, player)
 	if tag != null:
 		_draw_range_tag(tag, named)
@@ -338,11 +352,69 @@ func _draw_transits() -> void:
 
 
 ## This tick's events the map itself marks: a ship firing through her cloak (tactical, CloakFlash).
+## A ship destroyed: where we last saw her blows apart, her art torn into burning pieces (tactical._wreck).
+func _wreck(id: int) -> Variant:
+	var seen: Variant = _last_all.get(id)
+	if seen == null:
+		return null
+	var s: Dictionary = seen
+	var length := float(s["length"])
+	var k0 := Art.hull_k(length, view.zoom)
+	var cls := str(s["cls"])
+	var tex: Texture2D = Art.sprite(_art_id(cls), float(s["course"])) if cls != "" and k0 >= SPRITE_MIN_K else null
+	var tex_scale := Art.sprite_scale(_art_id(cls), length, k0) if tex != null else 1.0
+	var w := {"b": ShipBlast.start(maxf(BLAST_MIN_PX, 30.0 * k0), randi(), tex, tex_scale, float(s["course"])),
+		"world": s["world"], "length": length}
+	_blasts.append(w)
+	return w
+
+
+func _blast_at(w: Dictionary) -> Vector2:
+	return view.to_screen((w["world"] as Vector2).x, (w["world"] as Vector2).y)
+
+
+func _blast_scale(w: Dictionary) -> float:
+	return maxf(BLAST_MIN_PX, 30.0 * Art.hull_k(float(w["length"]), view.zoom)) / float(w["b"]["R"])
+
+
+## Where one of a ship's systems sits, pixels from her centre on screen, as her art is drawn (tactical._spot);
+## null when we don't know her class.
+func _system_spot(s: Dictionary, sid: String) -> Variant:
+	var cls := str(s["cls"])
+	if cls == "":
+		return null
+	for lay: Dictionary in catalogue.get("layouts", {}).get(cls, []):
+		if str(lay.get("sid", "")) == sid:
+			var pos: Array = lay["pos"]
+			var a := deg_to_rad(float(s["course"]))
+			var w := Vector2(float(pos[0]) * cos(a) + float(pos[1]) * sin(a), -float(pos[0]) * sin(a) + float(pos[1]) * cos(a))
+			return Vector2(w.x, -w.y) * Art.hull_k(float(s["length"]), view.zoom)
+	return null
+
+
 func take(events: Array) -> void:
 	var own: Dictionary = picture.get("own", {})
 	var all := ships()
+	var fresh := []
 	for e: Dictionary in events:
 		var kind := str(e.get("kind", ""))
+		if kind == "ShipStatusChanged" and str(e.get("status", "")) == "destroyed":
+			var w: Variant = _wreck(int(e["ship_id"]))
+			if w != null:
+				fresh.append(w)
+		elif kind == "Detonation" and str(e.get("source", "")) in ["ship", "destruct"] and not fresh.is_empty():
+			var at := Vector2(float(e["x"]), float(e["y"]))     # where she really was: sensors may only have had it roughly
+			var best: Dictionary = fresh[0]
+			for w: Dictionary in fresh:
+				if (w["world"] as Vector2).distance_to(at) < (best["world"] as Vector2).distance_to(at):
+					best = w
+			best["world"] = at
+			fresh.erase(best)
+	for e: Dictionary in events:
+		var kind := str(e.get("kind", ""))
+		if kind == "SubsystemDamaged" and float(e.get("damage", 0)) > 0.0 and all.has(int(e["ship_id"])) \
+				and bool(all[int(e["ship_id"])]["seen"]) and effects != null:
+			effects.secondary(int(e["ship_id"]), _system_spot(all[int(e["ship_id"])], str(e["sid"])), bool(e.get("destroyed", false)))
 		if kind == "ShipArrived" and all.has(int(e["ship_id"])):
 			var s: Dictionary = all[int(e["ship_id"])]
 			var o: Array = e.get("origin", [0.0, 0.0])
@@ -1059,6 +1131,9 @@ func _draw_glow() -> void:
 	if picture.is_empty():
 		return
 	_draw_transits()
+	for w: Dictionary in _blasts:            # and their light, added on
+		if view.rect.grow(400).has_point(_blast_at(w)):
+			ShipBlast.draw(glow, w["b"], _blast_at(w), _blast_scale(w), _soft)
 	for lit: Array in _lit:              # hulls catching weapon light: the art again, tinted by it, added on
 		glow.draw_set_transform_matrix(lit[1])
 		var tex: Texture2D = lit[0]

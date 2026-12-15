@@ -128,6 +128,8 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	for fx: Dictionary in _live:
 		var t: float = float(fx["age"]) / float(fx["life"])
+		if t < 0.0:
+			continue                      # waiting for the blow that sets it off to land
 		match str(fx["kind"]):
 			"beam":
 				Beams.draw(self, fx["shot"], float(fx["age"]), view, where, length_px, _soft, now, float(fx["scale"]))
@@ -147,6 +149,8 @@ func lights() -> Array:
 	var out := []
 	for fx: Dictionary in _live:
 		var t: float = float(fx["age"]) / float(fx["life"])
+		if t < 0.0:
+			continue
 		match str(fx["kind"]):
 			"beam":
 				out.append_array(Beams.lights(fx["shot"], float(fx["age"]), view, where, length_px))
@@ -211,6 +215,29 @@ func _splash(fx: Dictionary) -> void:
 	for i in int(4 + 6 * minf(1.0, Beams.weight(b))):
 		var v := out.rotated(_rng.randf_range(-1.2, 1.2)) * px * _rng.randf_range(0.3, 1.0)
 		_add("spark", _rng.randf_range(0.2, 0.5), float(fx["scale"]), {"ship": to, "off": off, "v": v, "colour": c})
+
+
+## A system hit inside her: a small blast where that system sits in her hull (`off`, pixels from her centre; null:
+## somewhere on it), a moment after the blow; a system wrecked outright throws sparks as well (effects._secondary).
+func secondary(sid: int, off: Variant, destroyed: bool) -> void:
+	var at: Variant = where.call(sid)
+	if at == null:
+		return
+	var scale := director.moment(at, view.rect, false, now)
+	if scale <= 0.0:
+		return
+	var px := maxf(float(length_px.call(sid)), Beams.MIN_HULL_PX)
+	var spot: Vector2 = off if off != null else Vector2.from_angle(_rng.randf() * TAU) * px * _rng.randf_range(0.05, 0.3)
+	var delay := _rng.randf_range(0.2, 0.45)
+	var fx := _add("flash", 0.4 if destroyed else 0.3, scale, {"ship": sid, "off": spot, "px": 16.0 if destroyed else 10.0,
+		"colour": Color8(255, 200, 120)})
+	fx["age"] = -delay
+	if destroyed and off != null:
+		for i in 7:
+			var v := Vector2.from_angle(_rng.randf() * TAU) * px * _rng.randf_range(0.2, 0.6)
+			var spark := _add("spark", _rng.randf_range(0.35, 0.8), scale, {"ship": sid, "off": spot, "v": v,
+				"colour": Color8(255, 196, 120)})
+			spark["age"] = -delay
 
 
 ## A breach: gas and fire vent from the side the blow came from, more the harder it hit (effects._vent).
