@@ -1,0 +1,122 @@
+"""The parity board's stills: the same scripted moment on the Pygame screen and on the Godot screen.
+
+`python -m begin.tools.parity --godot GODOT --out DIR [--only ID ...]`
+
+Each moment names a battle, the orders typed at given cycles, and the cycle to show. The Pygame screen plays it
+headless (`--screenshot --console`), the Godot screen in lockstep (`--script --skip --quit-after --shot`), and
+the two stills are put side by side, Pygame left, Godot right, with `index.md` listing every pair and the board rows
+it shows. Godot needs a display: in the container, run it under `xvfb-run`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+TREK = Path(__file__).resolve().parents[3]
+SIZE = (1600, 900)
+
+
+@dataclass(frozen=True)
+class Moment:
+    id: str
+    rows: tuple[str, ...]            # the parity board rows it shows (M1, P2, ...)
+    battle: tuple[str, str]          # ("quick", "3") or ("preset", "fleet-action")
+    at: float                        # the cycle shown
+    orders: tuple[tuple[float, str], ...] = field(default_factory=tuple)   # (cycle, order typed)
+    note: str = ""
+
+
+MOMENTS: tuple[Moment, ...] = (
+    Moment("quick3-opening", ("M1", "M2", "P1", "P11", "C12"), ("quick", "3"), 3.0, note="the first seconds"),
+    Moment("quick3-phasers", ("M10", "I1"), ("quick", "3"), 8.0, ((5.0, "fire phasers"),)),
+    Moment("duel-close", ("M3", "M4", "M8", "M21"), ("preset", "dreadnought-duel"), 40.0, note="closing to fight"),
+    Moment("fleet-20", ("M2", "M4", "M8", "S5"), ("preset", "fleet-action"), 20.0),
+    Moment("fleet-60", ("M11", "M12", "P2", "P3"), ("preset", "fleet-action"), 60.0),
+    Moment("ambush-cloaks", ("M6", "S4"), ("preset", "romulan-ambush"), 15.0),
+    Moment("cube-arrives", ("M19", "S1"), ("preset", "borg-cube"), 30.0),
+    Moment("arcs", ("M14",), ("quick", "3"), 4.0, ((1.0, "arcs on"),)),
+)
+
+
+def pygame_console(m: Moment) -> str:
+    """The Pygame screen's --console: orders, and '@N' for the cycles between them."""
+    parts: list[str] = []
+    now = 0.0
+    for at, order in m.orders:
+        if at > now:
+            parts.append(f"@{at - now:g}")
+            now = at
+        parts.append(order)
+    if m.at > now:
+        parts.append(f"@{m.at - now:g}")
+    return ";".join(parts)
+
+
+def godot_script(m: Moment) -> str:
+    return ";".join(["0:run"] + [f"{at:g}:{order}" for at, order in m.orders])
+
+
+def battle_args(m: Moment, godot: bool) -> list[str]:
+    kind, value = m.battle
+    return [f"--{kind}={value}"] if godot else [f"--{kind}", value]
+
+
+def shoot_pygame(m: Moment, out: Path, home: Path) -> None:
+    env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", BEGIN_HOME=str(home))
+    subprocess.run([sys.executable, "-m", "begin", *battle_args(m, False), "--size", f"{SIZE[0]}x{SIZE[1]}",
+                    "--screenshot", str(out), "--console", pygame_console(m)],
+                   env=env, cwd=TREK, check=True, capture_output=True, timeout=600)
+
+
+def shoot_godot(m: Moment, out: Path, home: Path, godot: str) -> None:
+    env = dict(os.environ, BEGIN_HOME=str(home))
+    cmd = [godot, "--path", str(TREK / "godot"), "--resolution", f"{SIZE[0]}x{SIZE[1]}", "--audio-driver", "Dummy",
+           "--", "--lockstep", *battle_args(m, True), f"--python={sys.executable}", f"--script={godot_script(m)}",
+           f"--skip={m.at:g}", f"--quit-after={m.at:g}", f"--shot={out}"]
+    subprocess.run(cmd, env=env, check=True, capture_output=True, timeout=600)
+
+
+def pair(left: Path, right: Path, out: Path) -> None:
+    from PIL import Image
+
+    a = Image.open(left).convert("RGB").resize((SIZE[0] // 2, SIZE[1] // 2))
+    b = Image.open(right).convert("RGB").resize((SIZE[0] // 2, SIZE[1] // 2))
+    both = Image.new("RGB", (SIZE[0], SIZE[1] // 2))
+    both.paste(a, (0, 0))
+    both.paste(b, (SIZE[0] // 2, 0))
+    both.save(out, quality=88)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--godot", default=os.environ.get("GODOT", "godot"), help="the Godot 4.8 binary")
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--only", nargs="*", default=None, help="moment ids")
+    args = ap.parse_args(argv)
+    out: Path = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    chosen = [m for m in MOMENTS if not args.only or m.id in args.only]
+    lines = ["# Parity stills: Pygame left, Godot right", ""]
+    for m in chosen:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            pg, gd = out / f"{m.id}-pygame.png", out / f"{m.id}-godot.png"
+            shoot_pygame(m, pg, home / "p")
+            shoot_godot(m, gd, home / "g", args.godot)
+            pair(pg, gd, out / f"{m.id}.jpg")
+        lines.append(f"- `{m.id}.jpg`: {', '.join(m.rows)} at cycle {m.at:g}"
+                     + (f"; orders {'; '.join(f'{a:g} {o}' for a, o in m.orders)}" if m.orders else "")
+                     + (f" ({m.note})" if m.note else ""))
+        print(f"{m.id}: done", flush=True)
+    (out / "index.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -44,6 +44,7 @@ var now := 0.0                    # screen clock, seconds
 var typing := false
 var _focused := false             # the battle eased for the captain's typing (not after FOCUS_LAPSE idle)
 var _type_idle := 0.0
+var _shooting := false
 var _script: Array = []           # [battle seconds, order]
 var _frame_ms: PackedFloat32Array = []
 var _quitting := false
@@ -421,9 +422,25 @@ func _process(delta: float) -> void:
 		_write_report()
 		_quit()
 		return
-	if args.has("quit-after") and float(p.get("tick", 0)) / 10.0 >= float(args["quit-after"]):
+	if args.has("quit-after") and not _shooting and float(p.get("tick", 0)) / 10.0 >= float(args["quit-after"]):
 		_write_report()
+		if args.has("shot"):
+			_take_shot(str(args["shot"]))
+			return
 		_quit()
+
+
+## The parity board's still (--shot=PATH, at --quit-after): the screen as drawn two frames on, so the motion,
+## which draws a tick behind, has caught up; then quit.
+func _take_shot(path: String) -> void:
+	if _shooting:
+		return
+	_shooting = true
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)
+	print("shot: " + path)
+	_quit()
 
 
 func _foes() -> Array:
