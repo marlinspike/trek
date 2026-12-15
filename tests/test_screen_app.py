@@ -90,3 +90,14 @@ def test_with_no_screen_the_game_says_how_to_get_one(monkeypatch, capsys) -> Non
     monkeypatch.setattr(screen_app, "find", lambda environ=None: None)
     assert screen_app.open_screen([]) == 2
     assert "GODOT" in capsys.readouterr().err
+
+
+def test_begin_screen_hands_everything_after_it_to_the_screen(monkeypatch, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from begin import __main__
+
+    seen: list[list[str]] = []
+    monkeypatch.setenv("BEGIN_HOME", str(tmp_path))
+    monkeypatch.setattr(screen_app, "open_screen", lambda extra: seen.append(extra) or 0)
+    assert __main__.main(["--screen", "--audio-driver", "Dummy", "--", "--quick=3", "--lockstep"]) == 0
+    assert __main__.main(["--screen"]) == 0
+    assert seen == [["--audio-driver", "Dummy", "--", "--quick=3", "--lockstep"], []]

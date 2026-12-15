@@ -181,7 +181,13 @@ def _stage(scene: BattleScene, args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    given = list(sys.argv[1:] if argv is None else argv)
+    if "--screen" in given:               # everything after it is the screen's (and Godot's, before a `--`)
+        cut = given.index("--screen")
+        args = _parser().parse_args(given[:cut])
+        args.screen = given[cut + 1:]
+    else:
+        args = _parser().parse_args(given)
     from .paths import NoConfigHome, config_dir
 
     try:
