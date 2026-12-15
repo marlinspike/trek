@@ -221,7 +221,9 @@ class TacticalView:
         visible = {s.id for s in obs.own_ships(alive_only=False)} | {c.id for c in obs.contacts().values() if c.visible}
         friendly = {s.id for s in obs.own_ships(alive_only=False)}
         self.effects.ingest(events, obs.side, visible, friendly, lambda sid: faction_seen(obs, sid),
-                            lambda sid: self._body(obs, sid), lambda sid, sub: self._spot(obs, sid, sub))
+                            lambda sid: self._body(obs, sid), lambda sid, sub: self._spot(obs, sid, sub),
+                            lambda sid: (m := self._seen(obs, sid)) and (m[0], m[1], m[2]),
+                            lambda sid, bank: self._mount(obs, sid, bank))
         fresh: list[Wreck] = []
         for ev in events:
             if isinstance(ev, ShieldHit) and ev.ship_id in visible:
@@ -272,6 +274,15 @@ class TacticalView:
         if me is None:
             return None
         return me[0], me[1], me[3].length if me[3] is not None else 200.0
+
+    def _mount(self, obs: Observation, ship_id: int, bank: int) -> tuple[float, float] | None:
+        """[E] Where a phaser bank sits on a ship, along her course and to her starboard (world units)."""
+        seen = self._seen(obs, ship_id)
+        hull = seen[3] if seen is not None else None
+        if hull is None or not 0 <= bank < len(hull.banks):
+            return None
+        hx, hy = hull.banks[bank].pos
+        return hy * hull.scale, hx * hull.scale
 
     def _spot(self, obs: Observation, ship_id: int, sub: str) -> tuple[float, float] | None:
         """[E] Where one of a ship's systems sits in the world, as her art is drawn: a hit on it flares there."""
@@ -446,8 +457,7 @@ class TacticalView:
                 self._dashed(surf, theme.dim(theme.HOSTILE, 0.75), cam.to_screen(pm[0], pm[1]), cam.to_screen(pt[0], pt[1]), 6, 6)
 
         self._ripples(obs, pose)
-        if self.effects.shimmers:
-            self.effects.follow(lambda sid: (p := pose(sid)) and (p[0], p[1]))
+        self.effects.follow(pose)
         self._shots(surf, r, overlay)
         self._fire(surf, pose)
         self._overlay_used = used = gfx.take_dirty(overlay)
