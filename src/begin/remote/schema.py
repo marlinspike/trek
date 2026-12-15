@@ -122,6 +122,7 @@ def _event_kinds() -> list[type]:
     out: list[type] = []
 
     def walk(cls: type) -> None:
+        sub: type
         for sub in cls.__subclasses__():
             out.append(sub)
             walk(sub)

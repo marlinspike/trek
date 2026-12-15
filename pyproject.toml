@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7", "mypy>=1.5", "jsonschema>=4"]       # jsonschema: tests check what the game server sends
+dev = ["pytest>=7", "mypy>=2.4.1", "jsonschema>=4"]       # jsonschema: tests check what the game server sends
 llm = ["anthropic"]
 
 [project.scripts]

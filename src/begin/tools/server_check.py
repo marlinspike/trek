@@ -266,16 +266,18 @@ else:
 """
 
 
+def _ps(pid: int, field: str) -> str | None:
+    """One `ps` field for a process, or None if there is no such process. `ps` reads the same on macOS and Linux,
+    where /proc exists only on Linux."""
+    out = subprocess.run(["ps", "-o", f"{field}=", "-p", str(pid)], capture_output=True, text=True)
+    value = out.stdout.strip()
+    return value if out.returncode == 0 and value else None
+
+
 def _gone(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return True
-    try:                                   # a zombie still answers: it has ended, its parent hasn't reaped it
-        with open(f"/proc/{pid}/stat") as f:
-            return f.read().split()[2] == "Z"
-    except OSError:
-        return True
+    """The process has ended: it no longer exists, or it is a zombie (ended, not yet reaped by its parent)."""
+    state = _ps(pid, "stat")
+    return state is None or state.startswith("Z")
 
 
 def check_disconnects() -> bool:
@@ -321,11 +323,9 @@ def check_disconnects() -> bool:
 
 
 def _rss(pid: int) -> int:
-    with open(f"/proc/{pid}/status") as f:
-        for line in f:
-            if line.startswith("VmRSS:"):
-                return int(line.split()[1])
-    return 0
+    """The process's resident memory in KB (ps reports KB on macOS and Linux)."""
+    value = _ps(pid, "rss")
+    return int(value) if value is not None else 0
 
 
 def check_soak(minutes: float) -> bool:
