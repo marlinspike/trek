@@ -160,6 +160,9 @@ def _stage(scene: BattleScene, args: argparse.Namespace) -> None:
 
             code = pygame.key.key_code(cmd[4:].strip())
             scene.handle(pygame.event.Event(pygame.KEYDOWN, key=code, mod=0, unicode="", scancode=0))
+        elif cmd.startswith("point "):  # 'point 3': the mouse rests on ship 3, for "fire at him"
+            sid = int(cmd[6:])
+            scene.pointed_ship = lambda: sid  # type: ignore[method-assign]
         elif cmd.startswith("type "):  # 'type come about' leaves the line typed, not sent: the preview shows
             scene.console, scene.console_focus = cmd[5:], True
         elif cmd:

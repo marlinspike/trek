@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..console.complete import Completer
+from ..console.pointing import points, resolve_pointing
 from ..console.readback import readback
 from ..session.interface import Session
 from ..session.wire import WireError, decode, encode
@@ -114,9 +115,18 @@ def _clock_set(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
 
 # ------------------------------------------------------------------ orders
 
+def _pointed(s: Session, p: dict[str, Any]) -> str:
+    """The typed line with "him", "that one" and the like read as the ship under the mouse [E] (console/pointing.py)."""
+    text: str = _get(p, "text", str)
+    sid: int | None = _get(p, "pointing", int, None)
+    if sid is None or not points(text):
+        return text
+    return resolve_pointing(text, s.ship_name(sid))
+
+
 def _say(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
-    _only(p, "text")
-    s.say(_get(p, "text", str))
+    _only(p, "text", "pointing")
+    s.say(_pointed(s, p))
     return None
 
 
@@ -188,8 +198,8 @@ def _style_check(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
 
 
 def _preview(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
-    _only(p, "text")
-    res = s.preview(_get(p, "text", str))
+    _only(p, "text", "pointing")
+    res = s.preview(_pointed(s, p))
     if res is None:
         return None
     # `readback` is the line as the Pygame console previews it: the first three orders in words
@@ -315,7 +325,7 @@ def _picture(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
 
 METHODS: dict[str, Method] = {
     "clock.set": Method(_clock_set, True, "{paused?, speed?}: pause or run the battle, at 0.25 to 4 times"),
-    "orders.say": Method(_say, True, "{text}: a line typed or spoken at the console"),
+    "orders.say": Method(_say, True, "{text, pointing?}: a line typed or spoken at the console; pointing is the ship under the mouse"),
     "orders.submit": Method(_submit, True, "{order}: an order in the wire format; replies with a problem or null"),
     "orders.fire_phasers": Method(_fire_phasers, True, "{banks}: fire these banks, or all with null"),
     "orders.fire_torpedoes": Method(_fire_torpedoes, True, "{tubes}: fire these tubes, or all with null"),
@@ -326,7 +336,7 @@ METHODS: dict[str, Method] = {
     "orders.accept_proposal": Method(_accept, True, "{choice?}: yes to the waiting proposal; replies true if taken"),
     "orders.belay_proposal": Method(_belay, True, "{}: no to the waiting proposal; replies true if there was one"),
     "orders.style_check": Method(_style_check, True, "{order?, why?}: the captain did this by hand"),
-    "orders.preview": Method(_preview, False, "{text}: what a line would do, parsed but not run"),
+    "orders.preview": Method(_preview, False, "{text, pointing?}: what a line would do, parsed but not run"),
     "orders.understood": Method(_understood, False, "{line}: null if the console understands it, else why not"),
     "orders.complete": Method(_complete, False, "{line}: the line after one press of Tab, and the options"),
     "crew.counsel": Method(_counsel, True, "{force?}: each officer's plan from here"),

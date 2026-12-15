@@ -181,7 +181,11 @@ func _spoken(text: String, entry: Dictionary) -> void:
 			_say('Heard "%s": %s Fix it and press Enter.' % [text, str(err)], "caution")
 			return
 		log_panel.add_line({"text": '  heard: "%s"' % text, "tone": "dim", "channel": "bridge"})
-		link.request("orders.say", {"text": text}))
+		var said := {"text": text}
+		var sid: Variant = order_line.pointing.call()
+		if sid != null:
+			said["pointing"] = sid           # "fire at him" while the mouse rests on a ship (voice.py does the same)
+		link.request("orders.say", said))
 
 
 func _say(text: String, tone: String) -> void:
