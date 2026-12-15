@@ -268,3 +268,14 @@ def test_screen_parts_ask_a_role_not_the_whole_session() -> None:
             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Attribute) and node.value.attr == "session":
                 offenders.append(f"{path.name}:{node.lineno} .session.{node.attr}")
     assert not offenders, offenders
+
+
+def test_the_game_server_never_touches_the_world() -> None:
+    """The server's picture of a battle is built from one side's Observation and its session, as a screen's is:
+    it can't show a screen what that side's sensors don't (remote/feed.py)."""
+    bad = []
+    for path in _files("remote"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Attribute) and node.attr in ("world", "_w"):
+                bad.append(f"{_module(path)}:{node.lineno}")
+    assert not bad, "the game server reads the world directly at:\n" + "\n".join(bad)
