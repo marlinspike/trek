@@ -26,7 +26,7 @@ from ..content.schema import Faction
 from ..sim.events import (Beamed, DeflectorPulsed, Detonation, Event, HullHit, OrdnanceDestroyed, PhaserFired, ShieldHit,
                           ShipStatusChanged, SubsystemDamaged, TorpedoLaunched)
 from . import theme
-from .beams import Beam, Stop
+from .beams import Anchor, Beam, Stop
 from .blast import add_light
 from .camera import Camera
 from . import gfx
@@ -43,6 +43,7 @@ SHIMMER: dict[str, tuple[tuple[int, int, int], tuple[int, int, int]]] = {
 SHIMMER_FIGURES = 5        # columns: the people going across, as the eye reads them
 SHIMMER_GLITTER = 14       # glittering points in each column
 Body = tuple[float, float, float]     # where a ship is seen: x, y and her hull length, world units
+Pose = tuple[float, float, float]     # where a ship is seen or drawn: x, y and her course
 
 
 @dataclass(frozen=True)
@@ -210,7 +211,9 @@ class Effects:
     def ingest(self, events: list[Event], player_side: int, visible: set[int], friendly: set[int],
                faction_of: Callable[[int | None], Faction | None] = lambda sid: None,
                body_of: Callable[[int | None], Body | None] = lambda sid: None,
-               spot_of: Callable[[int, str], tuple[float, float] | None] = lambda sid, sub: None) -> None:
+               spot_of: Callable[[int, str], tuple[float, float] | None] = lambda sid, sub: None,
+               pose_of: Callable[[int | None], Pose | None] = lambda sid: None,
+               mount_of: Callable[[int, int], tuple[float, float] | None] = lambda sid, bank: None) -> None:
         self.landing = {}
         # how each blow this batch landed: did it stop on the shield, or get through to the hull?
         got_through: dict[tuple[int, int], bool] = {}
@@ -222,7 +225,7 @@ class Effects:
                 got_through[(ev.attacker, ev.ship_id)] = True
         for ev in events:      # shots first: the blows they land are reported before the shot itself
             if isinstance(ev, PhaserFired) and ev.ship_id in visible:
-                self._shot(ev, faction_of(ev.ship_id), body_of, got_through)
+                self._shot(ev, faction_of(ev.ship_id), body_of, got_through, pose_of, mount_of)
         for ev in events:
             if isinstance(ev, PhaserFired):
                 continue
@@ -261,21 +264,35 @@ class Effects:
                 pass  # the breakup Detonation carries the visuals
 
     def _shot(self, ev: PhaserFired, f: Faction | None, body_of: Callable[[int | None], Body | None],
-              got_through: dict[tuple[int, int], bool]) -> None:
+              got_through: dict[tuple[int, int], bool],
+              pose_of: Callable[[int | None], Pose | None] = lambda sid: None,
+              mount_of: Callable[[int, int], tuple[float, float] | None] = lambda sid, bank: None) -> None:
         """A bank firing: its beam (or bolts), cut short on the shield or hull of whatever it hit."""
         col = f.phaser_color if f is not None else UNKNOWN_WEAPON
         me = body_of(ev.ship_id)
         stop: Stop | None = None
+        struck: Anchor | None = None
         for hit in ev.hits:
             them = body_of(hit)
             if them is not None:
                 stop = Stop(them[0], them[1], them[2], on_shield=not got_through.get((ev.ship_id, hit), False))
+                if (q := pose_of(hit)) is not None:
+                    struck = Anchor.of(hit, q, ev.end[0], ev.end[1])
                 break
+        p = pose_of(ev.ship_id)
+        shooter: Anchor | None = None
+        if p is not None:
+            # the bank's own place on her hull: the shot's origin was taken before she moved this tick
+            m = mount_of(ev.ship_id, ev.bank)
+            shooter = Anchor(ev.ship_id, m[0], m[1], p[2]) if m is not None else \
+                Anchor.of(ev.ship_id, p, ev.origin[0], ev.origin[1])
+        if struck is None and stop is None and p is not None:
+            struck = Anchor.of(ev.ship_id, p, ev.end[0], ev.end[1])   # a shot into empty space turns with her
         beam = Beam(ev.origin[0], ev.origin[1], ev.end[0], ev.end[1], ev.spread, col,
                     width=1.5 if ev.defensive else 2.2, cone=(ev.facing, ev.spread, ev.range),
                     style=f.phaser_style if f is not None else "beam", power=getattr(ev, "power", 1.0),
                     defensive=ev.defensive, strip=(me[2] * 0.3) if me is not None else 0.0, stop=stop,
-                    seed=self.rng.randrange(1 << 16))
+                    seed=self.rng.randrange(1 << 16), shooter=shooter, struck=struck)
         self.beams.append(beam)
         for hit in ev.hits:
             key = (ev.ship_id, hit)
@@ -362,10 +379,13 @@ class Effects:
             sp.age = -0.15 - 0.4 * t
             self.sparks.append(sp)
 
-    def follow(self, where: Callable[[int], tuple[float, float] | None]) -> None:
-        """Keep each transporter shimmer on its ship as she moves (`where`: a ship's drawn position)."""
+    def follow(self, pose_of: Callable[[int], Pose | None]) -> None:
+        """Keep what rides on a ship on her as she is drawn (`pose_of`: x, y and course): each phaser shot's
+        ends, and each transporter shimmer."""
+        for b in self.beams:
+            b.follow(pose_of)
         for sh in self.shimmers:
-            if sh.ship_id is not None and (p := where(sh.ship_id)) is not None:
+            if sh.ship_id is not None and (p := pose_of(sh.ship_id)) is not None:
                 sh.x, sh.y = p[0], p[1]
 
     def _shimmer(self, surf: pygame.Surface, cam: Camera, sh: Shimmer) -> None:
