@@ -52,8 +52,12 @@ static func tone(name: String) -> Color:
 	return TONES.get(name, TEXT)
 
 
-## The game's assets folder (src/begin/assets in the checkout).
+## The game's assets folder: src/begin/assets in the checkout, or the one the downloadable game names
+## (BEGIN_ASSETS), which carries the same files inside itself.
 static func assets_dir() -> String:
+	var named := OS.get_environment("BEGIN_ASSETS")
+	if named != "":
+		return named
 	return Launcher.project_root().path_join("src/begin/assets")
 
 

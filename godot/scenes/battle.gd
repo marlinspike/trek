@@ -61,6 +61,10 @@ var _battles := 0
 var _memory: Array = []           # [screen minutes, memory MB, objects, resources, nodes, orphan nodes] each minute
 var _next_sample := 0.0
 var _captain_paused := false
+var _battle_args := PackedStringArray()
+var _restarts := 0                # times the game was started again after it stopped part way through a battle
+const QUIT_SETTLE := 0.25        # seconds the audio is given to let go of its sounds before quitting
+const MAX_RESTARTS := 3
 
 
 func _ready() -> void:
@@ -96,7 +100,8 @@ func _ready() -> void:
 		battle = PackedStringArray(["--quick", str(args.get("quick", "1"))])
 	if args.has("difficulty"):
 		battle.append_array(["--difficulty", args["difficulty"]])
-	link.start(str(args.get("python", Launcher.python())), battle, args.has("lockstep"))
+	_battle_args = battle
+	link.start(str(args.get("python", "")), battle, args.has("lockstep"))
 	if args.has("lockstep"):
 		link.wait_for_picture()             # filming: the first frame shows the battle, not a wait
 
@@ -201,6 +206,8 @@ func _on_battle(params: Dictionary) -> void:
 	map.motion = motion
 	map.reset()
 	_over_at = -1.0
+	if bool(params.get("resumed", false)):   # the same battle, picked up again: nothing to set up
+		return
 	_battles += 1
 	if args.has("auto"):                   # --auto: the officers fight it, from the first moment
 		link.request("orders.say", {"text": "number one, you have the conn"})
@@ -240,6 +247,19 @@ func _on_news(items: Array) -> void:
 
 
 func _on_closed(why: String) -> void:
+	# the game stopped without a goodbye in the middle of a battle: start it again, and it picks the battle up
+	# from its journal (`--resume`), a second at most behind
+	var in_battle := not link.picture.is_empty() or _restarts > 0
+	if link.crashed(why) and in_battle and not _quitting and _restarts < MAX_RESTARTS:
+		_restarts += 1
+		log_panel.add_line({"text": "The game stopped unexpectedly. Picking the battle up where it left off…",
+			"tone": "caution", "channel": "bridge"})
+		print("link lost (%s): restarting the game (%d)" % [why, _restarts])
+		var again := PackedStringArray(["--resume"])
+		if link.restart(str(args.get("python", "")), again, args.has("lockstep")):
+			if args.has("lockstep"):
+				link.wait_for_picture()
+			return
 	_ended = why
 	print("link closed: " + why)
 	_write_report()
@@ -438,6 +458,9 @@ func _run_script() -> void:
 			order_line.field.release_focus()
 		elif line == "yes" or line == "no":
 			_answer(line == "yes", 0)
+		elif line == "crash":                       # the pressure test: the game is killed mid-battle
+			OS.kill(link.pid)
+			link.pid = -1                       # killed and reaped here: nothing left for the link to wait on
 		elif line.begins_with("hear "):            # a recording, as if the mic had heard it
 			voice.send_file(line.substr(5).strip_edges())
 		else:
@@ -505,9 +528,11 @@ func _quit() -> void:
 	if _quitting:
 		return
 	_quitting = true
-	sounds.silence()
-	for i in 3:
-		await get_tree().process_frame
+	sounds.release()
+	if voice != null:
+		voice.silence()
+	# the audio thread lets go of a stopped sound only at its next mix: give it a quarter second, in real time
+	await get_tree().create_timer(QUIT_SETTLE, true, false, true).timeout
 	get_tree().quit()
 
 
@@ -531,7 +556,7 @@ func _write_report() -> void:
 		"slow_frames": _slow,
 		"share_under_16_7ms": float(under) / sorted.size(), "counters": director.counters,
 		"tick": link.picture.get("tick", 0), "log_lines": log_panel.lines, "ended": _ended,
-		"battles": _battles, "memory_mb": _memory, "screen_seconds": now, "voice": voice.heard, "voice_lines": voice.played,
+		"battles": _battles, "memory_mb": _memory, "screen_seconds": now, "voice": voice.heard, "voice_lines": voice.played, "restarts": _restarts,
 		"renderer": RenderingServer.get_current_rendering_driver_name(),
 		"adapter": RenderingServer.get_video_adapter_name(),
 	}

@@ -34,7 +34,7 @@ func _initialize() -> void:
 	var battle := PackedStringArray(["--quick", args.get("quick", "1")])
 	if args.has("preset"):
 		battle = PackedStringArray(["--preset", args["preset"]])
-	if not link.start(args.get("python", Launcher.python()), battle, true):
+	if not link.start(args.get("python", ""), battle, true):
 		quit(2)
 
 

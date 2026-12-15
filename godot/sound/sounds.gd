@@ -25,10 +25,16 @@ var _drive := 0.0
 var _rect := Rect2(0, 0, 1600, 900)
 
 
+## Where the sounds are: godot/sounds in the checkout, or the folder the downloadable game names (BEGIN_SOUNDS).
+static func default_folder() -> String:
+	var named := OS.get_environment("BEGIN_SOUNDS")
+	return named if named != "" else ProjectSettings.globalize_path("res://sounds")
+
+
 ## Load the sounds from `folder` (godot/sounds by default). False if they aren't there.
 func load_from(folder: String = "") -> bool:
 	if folder == "":
-		folder = ProjectSettings.globalize_path("res://sounds")
+		folder = default_folder()
 	var rules_path := folder.path_join("sounds.json")
 	if not FileAccess.file_exists(rules_path):
 		problems.append("no sounds in %s: run python -m begin.tools.sounds" % folder)
@@ -60,7 +66,7 @@ func load_from(folder: String = "") -> bool:
 ## Pick a version of a sound that has several (`phaser` "b"): its files replace the plain ones.
 func choose(name: String, version: String, folder: String = "") -> void:
 	if folder == "":
-		folder = ProjectSettings.globalize_path("res://sounds")
+		folder = default_folder()
 	if version in _rules.get("variants", {}).get(name, []):
 		_load(name, folder.path_join("%s-%s.wav" % [name, version]))
 		if name in _rules.get("far", []):
@@ -90,6 +96,12 @@ func silence() -> void:
 	if _hum != null:
 		_hum.stop()
 		_hum.stream = null
+
+
+## Silence everything and drop the loaded sounds too (on quitting).
+func release() -> void:
+	silence()
+	_streams.clear()
 
 
 func _exit_tree() -> void:

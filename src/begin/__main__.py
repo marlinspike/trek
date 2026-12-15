@@ -14,7 +14,10 @@ Extra options exist for development and testing:
   --llm-voice-test [FACTION]  hail an enemy captain (default klingon) through the model that would answer
   --serve                the game as a server for a screen in another program, which starts it (see
                          remote/server.py): the menus, or the battle --preset, --quick or --patrol names;
-                         --lockstep: the screen keeps time
+                         --lockstep: the screen keeps time; --resume: pick up the battle a stopped server
+                         was playing, from its journal
+  --screen [ARGS ...]    open the Godot screen (the one inside the downloadable build, or the checkout's godot/
+                         with GODOT naming the Godot program); ARGS go to the screen (--quick=3, --preset=...)
 """
 
 from __future__ import annotations
@@ -49,6 +52,11 @@ def _parser() -> argparse.ArgumentParser:
                     help="with --balance or --tour-test: the enemy's difficulty (default Captain)")
     ap.add_argument("--serve", action="store_true", help="play the battle as a server for another screen")
     ap.add_argument("--lockstep", action="store_true", help="with --serve: the screen says when time passes")
+    ap.add_argument("--resume", nargs="?", const="latest", default=None, metavar="JOURNAL",
+                    help="with --serve: pick up the battle a stopped server was playing (its journal; the newest "
+                         "unfinished one if none is named)")
+    ap.add_argument("--screen", nargs=argparse.REMAINDER, default=None, metavar="ARGS",
+                    help="open the Godot screen; what follows goes to the screen")
     ap.add_argument("--llm", nargs="+", metavar="KEY=VALUE")
     ap.add_argument("--llm-test", nargs="?", const="Spock, what do you recommend?", metavar="QUESTION")
     ap.add_argument("--llm-usage", action="store_true")
@@ -114,7 +122,7 @@ def _serve(args: argparse.Namespace) -> int:
         start = {"patrol": args.patrol, "situation": args.situation}
     if start is not None and args.difficulty:
         start["difficulty"] = args.difficulty
-    return serve(start, lockstep=args.lockstep)
+    return serve(start, lockstep=args.lockstep, resume=args.resume)
 
 
 def _first_battle(app: App, args: argparse.Namespace) -> tuple[BattleScene | None, int | None]:
@@ -173,7 +181,13 @@ def _stage(scene: BattleScene, args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    given = list(sys.argv[1:] if argv is None else argv)
+    if "--screen" in given:               # everything after it is the screen's (and Godot's, before a `--`)
+        cut = given.index("--screen")
+        args = _parser().parse_args(given[:cut])
+        args.screen = given[cut + 1:]
+    else:
+        args = _parser().parse_args(given)
     from .paths import NoConfigHome, config_dir
 
     try:
@@ -183,6 +197,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.serve:
         return _serve(args)
+    if args.screen is not None:
+        from .remote.screen_app import open_screen
+
+        return open_screen(args.screen)
     done = _llm_tools(args)
     if done is None:
         done = _headless_runs(args)

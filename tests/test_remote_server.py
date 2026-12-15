@@ -163,7 +163,7 @@ def test_the_journal_records_what_changes_the_game(tmp_path: Path) -> None:
         assert said["error"] is None and said["readback"]                  # the line in words, as Pygame previews it
     lines = [json.loads(x) for x in (tmp_path / "j.jsonl").read_text().splitlines()]
     assert lines[0]["journal"] == 1 and lines[0]["start"] == START
-    assert [x["method"] for x in lines[1:-1]] == ["orders.say", "clock.set", "orders.say"]
+    assert [x["method"] for x in lines[1:-1] if "method" in x] == ["orders.say", "clock.set", "orders.say"]
     assert "end" in lines[-1]
 
 
@@ -277,3 +277,43 @@ def test_serve_refuses_to_start_without_a_screen() -> None:
     from begin.remote.server import serve
 
     assert serve({"preset": "dreadnought-duel"}, environ={}) == 2
+
+
+def test_a_battle_is_picked_up_from_the_journal_of_a_server_that_stopped(tmp_path: Path) -> None:
+    from begin.remote.server import replayed, unfinished_journal
+
+    there, _ = _in_process(START, SCRIPT)
+    first = tmp_path / "logs" / "journal-1.jsonl"
+    first.parent.mkdir()
+    with _served(journal=first) as (_, (c,)):
+        for seconds, method, params in SCRIPT[:5]:
+            if seconds:
+                c.step(seconds)
+            c.call(method, **params)
+        c.step(1.0)                                            # time since the last order is kept by the marks
+    lines = first.read_text().splitlines()
+    assert "end" in json.loads(lines[-1])
+    first.write_text("\n".join(lines[:-1]) + "\n")          # as a server that stopped part way leaves it
+    assert unfinished_journal(tmp_path) == first
+
+    carried = replayed(first)
+    server = Server(lockstep=True, heartbeat=3.0, logs=tmp_path)
+    server.begin_battle(carried.session, carried.start, carried=carried)
+    a, b = socket.socketpair()
+    server.attach(a)
+    c2 = Client(b)
+    t = threading.Thread(target=server.run, daemon=True)
+    t.start()
+    try:
+        c2.wait_hello()
+        assert c2.battle["resumed"] is True and c2.picture["tick"] == carried.session.obs.tick
+        rest = [(0.0 if i == 0 else s, m, p) for i, (s, m, p) in enumerate(SCRIPT[5:])]
+        rest[0] = (SCRIPT[5][0] - 1.0, *rest[0][1:])           # the second leg starts where the first stopped
+        _through(c2, rest)
+        assert _fingerprint(server.session) == _fingerprint(there)
+        second = server.journal_path
+    finally:
+        c2.close()
+        t.join(5)
+    assert second is not None and second != first
+    assert _fingerprint(replay(second)) == _fingerprint(there)    # and a second stop could be picked up as well

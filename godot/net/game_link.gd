@@ -21,6 +21,8 @@ signal closed(why: String)
 const ALIVE_EVERY := 1.0        # seconds between `screen.alive` in real time; the game waits 3 before giving up
 const CONNECT_WAIT := 60.0      # seconds the game may take to start and call back
 const PROTOCOL := 3              # the protocol this screen speaks (remote/schema.py PROTOCOL_VERSION)
+const ENDED := "the game ended"
+const NO_CALL := "the game didn't call back"
 const QUIT_WAIT := 3.0          # seconds the game may take to end after we close, before it is stopped
 
 ## Set by `start`, read by anyone.
@@ -43,20 +45,23 @@ var _waited := 0.0
 
 
 ## Start the game and wait for its call. `args` follow `--serve` (for example ["--preset", "fleet-action"]).
-## Returns false if the screen can't listen or the game can't be started.
+## `python` names the Python to run it with; empty, the launcher chooses (the downloadable game's own program,
+## or the checkout's Python). Returns false if the screen can't listen or the game can't be started.
 func start(python: String, args: PackedStringArray, use_lockstep := false, env: Dictionary = {}) -> bool:
 	lockstep = use_lockstep
 	if not listen():
 		return false
-	var cmd := PackedStringArray(["-m", "begin", "--serve"])
+	var program := Launcher.game_command(python)
+	var cmd := program.slice(1)
+	cmd.append("--serve")
 	cmd.append_array(args)
 	if lockstep:
 		cmd.append("--lockstep")
 	var all_env := env.duplicate()
 	all_env.merge(game_env())
-	pid = Launcher.spawn(python, cmd, all_env)
+	pid = Launcher.spawn(program[0], cmd, all_env)
 	if pid < 0:
-		_close("couldn't start the game with %s" % python)
+		_close("couldn't start the game with %s" % program[0])
 		return false
 	return true
 
@@ -125,6 +130,27 @@ func stop() -> void:
 	_close("the screen closed")
 
 
+## Whether the connection ended because the game stopped without saying goodbye (a crash, or it was killed).
+func crashed(why: String) -> bool:
+	return why == ENDED or why == NO_CALL
+
+
+## Start the game again after it stopped: a fresh connection and password, the same as `start`.
+func restart(python: String, args: PackedStringArray, use_lockstep := false) -> bool:
+	if state != "closed":
+		return false
+	_server = TCPServer.new()
+	_peer = null
+	_reader = Framing.Reader.new()
+	battle = {}
+	picture = {}
+	hello_params = {}
+	pid = -1
+	_waited = 0.0
+	_since_sent = 0.0
+	return start(python, args, use_lockstep)
+
+
 func _process(delta: float) -> void:
 	match state:
 		"waiting":
@@ -135,11 +161,11 @@ func _process(delta: float) -> void:
 				_server.stop()               # one game, one call: nobody else may connect
 				state = "connected"
 			elif _waited > CONNECT_WAIT or (pid > 0 and not OS.is_process_running(pid)):
-				_close("the game didn't call back")
+				_close(NO_CALL)
 		"connected":
 			_peer.poll()
 			if _peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
-				_close("the game ended")
+				_close(ENDED)
 				return
 			var available := _peer.get_available_bytes()
 			if available > 0:
