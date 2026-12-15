@@ -13,7 +13,7 @@ extends Node2D
 ## those battle seconds (also `run`, `pause`, `type <words>` into the order line, `enter`, `yes`, `no`); `--report=path` writes the
 ## calm counters and frame times there when the screen closes, and `--quit-after=seconds` (battle time) ends it.
 ## For the soak, `--auto` hands each battle to the officers, `--again` starts the next when one is decided, and
-## `--minutes=N` (real time) ends the run.
+## `--minutes=N` (real time) ends the run. `--novsync` lets frames run as fast as they can, to measure them.
 
 const SPEEDS := [0.25, 0.5, 1.0, 2.0, 4.0]
 const FOCUS_SPEED := 0.25         # the battle's speed while the captain types (ui/battle/bridge.py)
@@ -56,6 +56,9 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	if args.has("novsync"):                  # --novsync: measure the frames' real cost, not the display's pace
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
 	_build_world()
 	_build_ui()
 	_layout()
