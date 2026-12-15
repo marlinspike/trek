@@ -15,6 +15,11 @@ const WAKE_POINT := 0.25           # cycles between the points of an engine wake
 const WAKE_BANDS := 4
 const SHIELD_ARC := 26.0           # degrees each side of a shield's facing that its arc spans
 const SHIELD_FACINGS := [0.0, 60.0, 300.0, 120.0, 240.0, 180.0]
+const WRECK_MIN_K := 0.6           # pixels per hull unit from which her wrecked systems are marked on her art
+const WRECK_DAMAGE := 50.0         # a system at least this hurt (as we know it) is marked
+const WRECK_CHAR := Color8(34, 26, 24)
+const WRECK_EMBER := Color8(255, 136, 60)
+const LOCK_TIME := 0.35            # seconds the target brackets take to close in
 const LEADER_MIN := 10.0           # pixels: a ship's velocity leader, at rest
 const LEADER_PER_WARP := 4.0       # ... and per warp factor
 const INBOUND_RANGE := 9000.0      # an enemy round this close and heading for one of ours is marked as a threat
@@ -26,7 +31,8 @@ var director: Director
 var picture: Dictionary = {}
 var catalogue: Dictionary = {}
 var now := 0.0
-var show_arcs := false             # Q: each bank's firing arc, filled green when charged (tactical.show_arcs)
+var show_arcs := false
+var selected_ally := -1            # the ally whose standing order is drawn brighter (the fleet panel's pick)             # Q: each bank's firing arc, filled green when charged (tactical.show_arcs)
 var glow: Node2D                   # engine glow, drawn added
 
 var _trails: Dictionary = {}       # ordnance id -> PackedVector2Array of world points, newest last
@@ -39,6 +45,8 @@ var _labels := Labels.new()
 var _solutions: Dictionary = {}     # contact id -> [when our seeker hit her, the window's length]
 var _flicker: Dictionary = {}       # our ship id -> when she last fired through her cloak
 var _cloak_flashes: Array = []      # [world point, when]: an enemy fired through his cloak
+var _lock: Array = [-1, 0.0]        # [target id, when she was picked]
+var _split: Dictionary = {}         # ships some of our banks or tubes are also locked on (split fire)
 var _halos: Array = []              # this frame's torpedo light, added on by the glow layer
 
 
@@ -150,6 +158,12 @@ func ships() -> Dictionary:
 	return out
 
 
+## The class whose art she wears: a class built on another's hull wears that hull's (tactical._placed).
+func _art_id(cls: String) -> String:
+	var hull: Variant = catalogue.get("classes", {}).get(cls, {}).get("hull")
+	return str(hull.get("class_id", cls)) if hull is Dictionary else cls
+
+
 func _length(cls: String) -> float:
 	var classes: Dictionary = catalogue.get("classes", {})
 	if cls != "" and classes.has(cls):
@@ -174,12 +188,17 @@ func _draw() -> void:
 		var s: Dictionary = all[id]
 		if bool(s["seen"]) and not bool(s["cloaked"]):
 			_draw_wake(_wake(id, s, cycle), s)
-	_draw_plasma()
-	_draw_ordnance()
 	var target := _target()
 	var player := int(picture["player"]) if picture.get("player") != null else -1
+	_split.clear()
+	for t: String in picture.get("own", {}).get(str(player), {}).get("split_locks", {}):
+		if int(t) != target:
+			_split[int(t)] = true
+	_draw_plasma()
+	_draw_links(all, player)
+	_draw_ordnance()
 	if target >= 0 and all.has(target) and all.has(player):
-		_dashed(all[player]["at"], all[target]["at"], Color(Look.HOSTILE, 0.45))
+		_dashes(all[player]["at"], all[target]["at"], 6.0, 6.0, Look.dim(Look.HOSTILE, 0.75))   # tactical: 6 on, 6 off
 	var tag: Variant = _draw_ranges(all.get(player)) if all.has(player) else null
 	var grouped := _group(all, {target: true, player: true})
 	for id: int in all:
@@ -189,6 +208,55 @@ func _draw() -> void:
 	if tag != null:
 		_draw_range_tag(tag, named)
 	_draw_scale()
+
+
+## Tractor beams, and each ally's standing order as a faint dashed line to whoever it concerns (tactical._links).
+func _draw_links(all: Dictionary, player: int) -> void:
+	var own: Dictionary = picture.get("own", {})
+	for sid: String in own:
+		var s: Dictionary = own[sid]
+		var id := int(sid)
+		if not all.has(id):
+			continue
+		var a: Vector2 = all[id]["at"]
+		if s.get("tractor_target") != null and all.has(int(s["tractor_target"])):
+			_tractor(a, all[int(s["tractor_target"])]["at"], Look.SHIELD)
+		if id == player or not s.get("ally_order") is Dictionary:
+			continue
+		var st: Dictionary = s["ally_order"]
+		var bright := 0.95 if id == selected_ally else 0.5
+		var move: Variant = st.get("move_target")
+		if move != null and not str(st.get("movement", "")) in ["", "<null>", "course", "run", "withdraw", "stop"] \
+				and st.get("movement") != null and all.has(int(move)):
+			_dashes(a, all[int(move)]["at"], 3.0, 7.0, Look.dim(Look.ALLY, bright))
+		if st.get("target") != null and all.has(int(st["target"])):
+			_dashes(a, all[int(st["target"])]["at"], 3.0, 7.0, Look.dim(Look.HOSTILE, bright * 0.8))
+
+
+## A tractor beam: a soft band with a bright core, widening toward the held ship.
+func _tractor(a: Vector2, b: Vector2, col: Color) -> void:
+	var l := a.distance_to(b)
+	if l < 1.0:
+		return
+	var n := (b - a).orthogonal() / l
+	for spec: Array in [[7.0, 40.0], [4.0, 70.0]]:
+		var w := float(spec[0])
+		draw_colored_polygon(PackedVector2Array([a + n * w * 0.4, b + n * w, b - n * w, a - n * w * 0.4]),
+			Color(col, float(spec[1]) / 255.0))
+	draw_line(a, b, Color(col, 200.0 / 255.0), 1.0)
+
+
+## A line of `on`-pixel dashes with `off`-pixel gaps (tactical._dashed).
+func _dashes(a: Vector2, b: Vector2, on: float, off: float, col: Color) -> void:
+	var l := a.distance_to(b)
+	if l < 1.0:
+		return
+	var u := (b - a) / l
+	var d := 0.0
+	while d < l:
+		var e := minf(l, d + on)
+		draw_line(a + u * d, a + u * e, col, 1.0)
+		d = e + off
 
 
 ## Warp plasma: the trails our sensors can follow, ours the enemy can, the seekers hunting along them, and the
@@ -411,17 +479,6 @@ func _draw_wake(path: PackedVector2Array, s: Dictionary) -> void:
 			draw_polyline(path.slice(lo, hi + 1), Color(c, alpha), 2.0 if band == WAKE_BANDS - 1 else 1.0, true)
 
 
-func _dashed(a: Vector2, b: Vector2, c: Color) -> void:
-	var d := a.distance_to(b)
-	if d < 1.0:
-		return
-	var dir := (b - a) / d
-	var x := 0.0
-	while x < d:
-		draw_line(a + dir * x, a + dir * minf(x + 6.0, d), c, 1.0, true)
-		x += 12.0
-
-
 ## A scale bar at the foot of the map: the first round distance at least 70 pixels long (tactical._scale_bar).
 func _draw_scale() -> void:
 	var units := 50000
@@ -495,11 +552,13 @@ func _draw_ship(id: int, s: Dictionary, targeted: bool, ours: bool) -> void:
 	if cls == "":
 		_draw_unknown(p, Color(colour, alpha))
 	else:
-		tex = Art.sprite(cls, course) if seen and k >= SPRITE_MIN_K else null
+		tex = Art.sprite(_art_id(cls), course) if seen and k >= SPRITE_MIN_K else null
 		if tex != null:
 			_draw_sprite(tex, cls, s, p, course, k, Color(1, 1, 1, alpha))
 		elif not bool(s["exhaust"]):          # placed only by her plasma: no outline, only the fix
 			_draw_hull(cls, p, course, k, colour, (0.22 if seen else 0.08), alpha)
+		if seen and (tex != null or not bool(s["exhaust"])) and k >= WRECK_MIN_K:
+			_draw_wrecks(id, p, course, k)
 		rad = 62.0 * k + 4.0 if tex != null else 40.0 * k
 	if bool(s.get("hive", false)) and seen:
 		if float(s["dormant"]) > 0.0:
@@ -523,7 +582,70 @@ func _draw_ship(id: int, s: Dictionary, targeted: bool, ours: bool) -> void:
 	elif float(s["haze"]) > 0.0:             # beyond rated sensor range: how far off her reported place may be
 		_dashed_ring(p, maxf(rad + 6.0, float(s["uncertainty"]) * view.zoom), 12, Look.dim(colour, 0.6))
 	if targeted:
-		_draw_brackets(p, maxf(px * 0.6, 18.0), Look.HOSTILE)
+		_draw_target_brackets(id, p, rad)
+	elif seen and _split.has(id):
+		_draw_split_brackets(p, rad)
+
+
+## The target's brackets: they close in and turn when she is picked, then breathe once locked, with the system
+## we aim at under them (tactical._target_brackets).
+func _draw_target_brackets(id: int, p: Vector2, rad: float) -> void:
+	if int(_lock[0]) != id:
+		_lock = [id, now]
+	var t := minf(1.0, (now - float(_lock[1])) / LOCK_TIME)
+	var ease := 1.0 - pow(1.0 - t, 3.0)
+	var b := rad + 10.0 + 46.0 * (1.0 - ease)
+	var col := Look.BG.lerp(Look.CAUTION, 0.35 + 0.65 * ease)
+	if t >= 1.0:
+		col = Look.CAUTION.lerp(Color8(255, 240, 200), 0.25 * (0.5 + 0.5 * sin(now * 3.0)))
+	var spin := deg_to_rad(90.0 * (1.0 - ease))
+	for d: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var c := p + (d * b).rotated(spin)
+		draw_line(c, c + Vector2(-d.x * 8.0, 0).rotated(spin), col, 2.0)
+		draw_line(c, c + Vector2(0, -d.y * 8.0).rotated(spin), col, 2.0)
+	if t < 1.0:
+		draw_arc(p, b, 0.0, TAU, 48, Color(Look.CAUTION, 60.0 * (1.0 - t) / 255.0), 1.0, true)
+	var me: Dictionary = picture.get("own", {}).get(str(int(picture["player"])), {}) if picture.get("player") != null else {}
+	var sub: Variant = me.get("target_subsystem")
+	if sub != null and str(sub) != "":
+		var words := "⌖ %s" % sub
+		var w := _font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		draw_string(_font, p + Vector2(-w / 2.0, b + 6.0 + _font.get_ascent(11)), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+
+
+## Some of our banks or tubes are locked on her too (split fire): small, still brackets in the colour of her
+## letter in the Weapons panel.
+func _draw_split_brackets(p: Vector2, rad: float) -> void:
+	var b := rad + 10.0
+	var col := Look.BG.lerp(Look.CREW, 0.7)
+	for d: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var c := p + d * b
+		draw_line(c, c - Vector2(d.x * 6.0, 0), col, 1.0)
+		draw_line(c, c - Vector2(0, d.y * 6.0), col, 1.0)
+
+
+## Every system we know is badly hurt stays marked on her hull: a charred spot with a dull ember in it, where it
+## sits, until her crews have it half mended (tactical._wrecks).
+func _draw_wrecks(id: int, p: Vector2, course: float, k: float) -> void:
+	var seen_: Variant = picture.get("contacts", {}).get(str(id), {}).get("seen")
+	if not seen_ is Dictionary:
+		return
+	var r := 3.0 if k >= 1.4 else 2.0
+	var systems: Dictionary = (seen_ as Dictionary).get("systems", {})
+	for sid: String in systems:
+		var dmg: Variant = systems[sid].get("damage")
+		if dmg == null or float(dmg) < WRECK_DAMAGE:
+			continue
+		var pos: Array = systems[sid]["pos"]
+		var a := deg_to_rad(course)
+		var w := Vector2(float(pos[0]) * cos(a) + float(pos[1]) * sin(a), -float(pos[0]) * sin(a) + float(pos[1]) * cos(a))
+		var at := p + Vector2(w.x, -w.y) * k
+		var hash := 0
+		for ch in sid.to_utf8_buffer():
+			hash += ch
+		var glow := 0.55 + 0.45 * sin(now * 2.3 + hash % 17)
+		draw_circle(at, r + 1.0, WRECK_CHAR)
+		draw_circle(at, maxf(1.0, r - 1.0), WRECK_CHAR.lerp(WRECK_EMBER, 0.45 + 0.4 * glow))
 
 
 ## One of ours: her heading change to come, her hull (or her shimmer under a cloak) and her shields.
@@ -535,14 +657,14 @@ func _draw_own(id: int, s: Dictionary, p: Vector2, k: float, course: float, ours
 	if ours and absf(wrapf(want - course, -180.0, 180.0)) > 1.0:
 		var a := deg_to_rad(want)
 		draw_line(p, p + Vector2(sin(a), -cos(a)) * 50.0 * k, Look.dim(Look.CAUTION, 0.7), 1.0)
-	var tex: Texture2D = Art.sprite(cls, course) if cls != "" and k >= SPRITE_MIN_K else null
+	var tex: Texture2D = Art.sprite(_art_id(cls), course) if cls != "" and k >= SPRITE_MIN_K else null
 	if bool(s["cloaked"]):
 		var since := now - float(_flicker.get(id, -1e9))
 		var flicker := pow(maxf(0.0, 1.0 - since / Stealth.FLICKER), 2.0)
 		Stealth.cloak_field(self, p, 62.0 * k, now, flicker)
 		if tex != null:
-			var off := Vector2(0, -Art.sprite_offset(cls) * k).rotated(deg_to_rad(course))
-			Stealth.cloaked_art(self, tex, p + off, deg_to_rad(course), Art.sprite_scale(cls, float(s["length"]), k), now, flicker)
+			var off := Vector2(0, -Art.sprite_offset(_art_id(cls)) * k).rotated(deg_to_rad(course))
+			Stealth.cloaked_art(self, tex, p + off, deg_to_rad(course), Art.sprite_scale(_art_id(cls), float(s["length"]), k), now, flicker)
 		else:
 			_draw_hull(cls, p, course, k, colour.lerp(Stealth.CLOAK, 0.6), 0.08 + 0.3 * flicker, 1.0)
 	elif tex != null:
@@ -553,8 +675,8 @@ func _draw_own(id: int, s: Dictionary, p: Vector2, k: float, course: float, ours
 
 
 func _draw_sprite(tex: Texture2D, cls: String, s: Dictionary, p: Vector2, course: float, k: float, tint: Color) -> void:
-	var scale := Art.sprite_scale(cls, float(s["length"]), k)
-	var off := Vector2(0, -Art.sprite_offset(cls) * k).rotated(deg_to_rad(course))
+	var scale := Art.sprite_scale(_art_id(cls), float(s["length"]), k)
+	var off := Vector2(0, -Art.sprite_offset(_art_id(cls)) * k).rotated(deg_to_rad(course))
 	draw_set_transform(p + off, deg_to_rad(course), Vector2(scale, scale))
 	draw_texture(tex, -tex.get_size() / 2.0, tint)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -660,15 +782,6 @@ func _draw_marker(p: Vector2, colour: Color, alpha: float, course: float, seen: 
 	if seen:
 		var dir := Vector2.UP.rotated(deg_to_rad(course))
 		draw_line(p + dir * r, p + dir * (r + 8.0), Color(colour, alpha * 0.8), 1.2, true)
-
-
-func _draw_brackets(p: Vector2, r: float, c: Color) -> void:
-	var l := r * 0.35
-	for sx: float in [-1.0, 1.0]:
-		for sy: float in [-1.0, 1.0]:
-			var corner := p + Vector2(sx * r, sy * r)
-			draw_line(corner, corner - Vector2(sx * l, 0), Color(c, 0.85), 1.4, true)
-			draw_line(corner, corner - Vector2(0, sy * l), Color(c, 0.85), 1.4, true)
 
 
 func _draw_ordnance() -> void:
