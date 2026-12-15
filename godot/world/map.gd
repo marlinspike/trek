@@ -131,7 +131,9 @@ func ships() -> Dictionary:
 		out[int(id)] = {"world": Vector2(w.x, w.y), "at": view.to_screen(w.x, w.y), "course": w.z, "cls": cls,
 			"name": v.get("label", ""), "own": false, "seen": bool(v.get("visible", true)), "colour": colour,
 			"length": _length(cls), "warp": float(v.get("warp", 0.0)), "cloaked": bool(v.get("cloaked_hint", false)),
-			"faction": cls.split(".")[0] if cls != "" else "", "note": contacts[id].get("note")}
+			"faction": cls.split(".")[0] if cls != "" else "", "note": contacts[id].get("note"),
+			"hive": known and bool(contacts[id].get("is_hive", false)), "dormant": float(contacts[id].get("dormant", 0.0)),
+			"adaptation": contacts[id].get("adaptation", {})}
 	return out
 
 
@@ -168,10 +170,26 @@ func _draw() -> void:
 	var grouped := _group(all, {target: true, player: true})
 	for id: int in all:
 		_draw_ship(id, all[id], id == target, id == player)
+	_draw_countdowns()
 	var named := _draw_names(all, grouped, target, player)
 	if tag != null:
 		_draw_range_tag(tag, named)
 	_draw_scale()
+
+
+## A ship about to go up: how far the blast will reach (tactical._countdowns).
+func _draw_countdowns() -> void:
+	var contacts: Dictionary = picture.get("contacts", {})
+	for c: Dictionary in picture.get("countdowns", []):
+		if c.get("x") == null or c.get("y") == null:
+			continue
+		var reach := float(c.get("radius", 0.0))
+		var at := view.to_screen(float(c["x"]), float(c["y"]))
+		if not view.rect.grow((reach + 100.0) * view.zoom + 60.0).has_point(at):
+			continue
+		var hive := bool(contacts.get(str(int(c["ship"])), {}).get("is_hive", false))
+		HiveMarks.critical_ring(self, at, reach * view.zoom, float(c.get("left", 0.0)), now,
+			"CORE CRITICAL" if hive else "SELF-DESTRUCT")
 
 
 ## Our weapons' range as a dashed ring, our sensors' reach as a faint one, and with Q each bank's arc
@@ -417,6 +435,13 @@ func _draw_ship(id: int, s: Dictionary, targeted: bool, _ours: bool) -> void:
 		_draw_marker(p, colour, alpha, course, bool(s["seen"]))
 	if bool(s["own"]):
 		_draw_shields(id, p, course, 62.0 * k)
+	elif bool(s.get("hive", false)) and bool(s["seen"]):
+		var rad := (62.0 * k + 4.0 if tex != null else 40.0 * k) if cls != "" else 10.0   # tactical._contact_art
+		if float(s["dormant"]) > 0.0:
+			HiveMarks.dormant_veil(self, p, rad, float(s["dormant"]), now)
+		else:
+			var adapt: Dictionary = s["adaptation"]
+			HiveMarks.adaptation_rings(self, p, rad, float(adapt.get("phaser", 0.0)), float(adapt.get("torpedo", 0.0)), now)
 	if targeted:
 		_draw_brackets(p, maxf(px * 0.6, 18.0), Look.HOSTILE)
 

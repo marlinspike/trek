@@ -371,7 +371,9 @@ func _process(delta: float) -> void:
 				_run_script()
 				stuck = stuck + 1 if float(link.picture.get("tick", 0)) == before else 0
 				motion.record(link.picture, now)
-				_follow_ship(0.0)          # framed from the start, as Pygame's is, before any key the script presses
+				# framed from the start, as Pygame's is, before any key the script presses, and easing in and out
+				# over the cycles skipped as it would have watching them (a cycle is a second at 1x)
+				_follow_ship((float(link.picture.get("tick", 0)) - before) / 10.0)
 			_skipping = false
 		var session: Dictionary = link.picture.get("session", {})
 		if not bool(session.get("paused", true)):
