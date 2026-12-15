@@ -134,7 +134,7 @@ class Chatter:
         elif isinstance(ev, TorpedoLaunched) and ev.ship_id == s.id and "tactical" in s.delegated:
             self._maybe(out, obs, "tactical", "torpedoes", 0.6)
         elif isinstance(ev, PhaserFired) and ev.ship_id == s.id and "tactical" in s.delegated:
-            self._maybe(out, obs, "tactical", "phasers", 0.15)
+            self._maybe(out, obs, "tactical", "phasers", 0.08, gap=30.0)   # the hit lines already say it [E]
         elif isinstance(ev, ShipStatusChanged) and ev.status == "destroyed":
             c = obs.contact(ev.ship_id)
             if c is not None and not (c.side is not None and c.side == s.side):

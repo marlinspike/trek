@@ -21,6 +21,12 @@ MAX_CLOSE_ZOOM = 0.25     # pixels per unit: closer than this the ships' art swa
 EASE = 1.6                # how quickly the zoom settles (per second, in log terms)
 ZOOM_GAIN = 1.15          # the fight must need at least this much more zoom before the map moves at all
 LINGER = 3.0              # seconds the map stays close after the last close enemy is gone: her end is worth seeing
+# [E] once close in, the view is held: it widens at once when an enemy would leave the frame, but closes in further
+# only when the fight wants clearly more zoom (HOLD_IN) for a while (HOLD_SETTLE). Without this the map breathed
+# in and out every few seconds in a crowded fight, as ships wheeled and cards came and went (Reuben, 2026-12-15)
+HOLD_IN = 1.35
+HOLD_OUT = 0.92           # the fight needs this much less zoom before the view widens (the margin absorbs the rest)
+HOLD_SETTLE = 2.5
 
 
 @dataclass
@@ -30,6 +36,8 @@ class CloseUp:
     base: float | None = None       # the zoom the captain had, to go back to
     released: bool = False          # the captain took the camera during this fight: leave it alone until it opens
     quiet: float = 0.0              # seconds since an enemy was last inside OPEN_RANGE
+    held: float | None = None       # the zoom the close-up holds
+    closer_for: float = 0.0         # seconds the fight has wanted a clearly closer view
 
     def want(self, half_w: float, half_h: float, me: tuple[float, float],
              foes: list[tuple[float, float]]) -> tuple[float | None, float]:
@@ -64,15 +72,28 @@ class CloseUp:
             if self.quiet < LINGER:
                 return zoom                 # [E] she has just died (or broken away): hold the view on the moment
             return self._ease_home(zoom, dt)
-        target = max(self.base or zoom, want if want is not None else zoom)
-        return _ease(zoom, target, dt)
+        need = max(self.base or zoom, want if want is not None else (self.held or zoom))
+        return _ease(zoom, self._hold(need, dt), dt)
+
+    def _hold(self, need: float, dt: float) -> float:
+        """The zoom to hold, given what the fight needs this frame (see HOLD_IN)."""
+        if self.held is None or need < self.held * HOLD_OUT:
+            self.held, self.closer_for = need, 0.0
+        elif need > self.held * HOLD_IN:
+            self.closer_for += dt
+            if self.closer_for >= HOLD_SETTLE:
+                self.held, self.closer_for = need, 0.0
+        else:
+            self.closer_for = 0.0
+        return self.held
 
     def captain_zoomed(self, zoom: float) -> None:
         """The captain zoomed by hand: during a close-up, the camera is theirs until the fight opens out."""
         if self.active:
-            self.active, self.base, self.released = False, None, True
+            self.active, self.base, self.released, self.held = False, None, True, None
 
     def _ease_home(self, zoom: float, dt: float) -> float:
+        self.held, self.closer_for = None, 0.0
         if not self.active or self.base is None:
             self.active = False
             return zoom

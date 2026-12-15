@@ -69,6 +69,8 @@ JOLT_MAX = 6.0            # pixels
 INBOUND_RANGE = 9000.0    # an enemy round this close and heading for one of ours is marked as a threat
 INBOUND_CONE = 14.0       # degrees either side of dead on
 INCOMING_SOUND = 4500.0   # an inbound round this close is heard rushing in
+NAME_GLIDE = 0.25     # [E] share of the way to its new place a name moves each frame (about a sixth of a second)
+NAME_SNAP = 400.0     # pixels: further than this (the view jumped) a name just goes there
 FADE_NEAR, FADE_FAR = 8000.0, 20000.0   # world units from our ship: in a crowded fight, names beyond fade
 
 Pose = tuple[float, float, float]  # x, y, course
@@ -197,6 +199,7 @@ class TacticalView:
     _crippled: dict[int, tuple[str, theme.Color]] = field(default_factory=dict)   # [E] what we know is out on her
     _pictures: dict[int, Picture] = field(default_factory=dict)               # [E] our picture of each contact
     labels: Placer = field(default_factory=Placer)                  # where every name goes (see `labels`)
+    _name_at: dict[int, tuple[float, float]] = field(default_factory=dict)   # each name's drawn offset from its ship
     keep_out: list[pygame.Rect] = field(default_factory=list)       # the map's own writing: names keep off it
     _asks: list[tuple[Ask, Callable[[Spot, float], None]]] = field(default_factory=list)   # names asking for a place
     _hulls: list[tuple[int, float, float, float]] = field(default_factory=list)   # (ship, x, y, radius) drawn this frame
@@ -554,10 +557,24 @@ class TacticalView:
         spots = self.labels.place(asks, self.cam.rect, self._hulls, self.keep_out)
         self._label_rects = [sp.rect for sp in spots.values()]
         n = len(asks)
+        glide: dict[int, tuple[float, float]] = {}
+        finals = {k: sp.rect for k, sp in spots.items()}
         for a, draw in self._asks:
             sp = spots.get(a.key)
             if sp is not None:
+                # [E] a name that changes sides glides there round its ship over a few frames instead of
+                # jumping: in a crowded fight names had to move about twice a second (Reuben, 2026-12-15)
+                want = (sp.x - a.x, sp.y - a.y)
+                was = self._name_at.get(a.key)
+                at = want if was is None or math.hypot(want[0] - was[0], want[1] - was[1]) > NAME_SNAP else \
+                    (was[0] + (want[0] - was[0]) * NAME_GLIDE, was[1] + (want[1] - was[1]) * NAME_GLIDE)
+                moving = Spot(round(a.x + at[0]), round(a.y + at[1]), sp.w, sp.h, sp.slot)
+                if at != want and moving.rect.collidelist([r for k, r in finals.items() if k != a.key]) >= 0:
+                    at, moving = want, sp          # gliding would cross another name: go straight there
+                glide[a.key] = at
+                sp = moving
                 draw(sp, round(name_fade(n, a.rank[-1], a.must, FADE_NEAR, FADE_FAR), 1))
+        self._name_at = glide
         self._asks = []
 
     def _rank(self, x: float, y: float, tier: int) -> tuple[float, float]:
