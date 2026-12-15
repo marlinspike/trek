@@ -24,9 +24,11 @@ func disclaimed() {
     defer { posix_spawnattr_destroy(&attr) }
     if disclaim(&attr, 1) != 0 { return }
     let path = Bundle.main.executablePath ?? CommandLine.arguments[0]
-    var argv: [UnsafeMutablePointer<CChar>?] = CommandLine.arguments.map { strdup($0) } + [nil]
+    var argv: [UnsafeMutablePointer<CChar>?] = CommandLine.arguments.map { (s: String) -> UnsafeMutablePointer<CChar>? in strdup(s) }
+    argv.append(nil)
     var envp: [UnsafeMutablePointer<CChar>?] = (env.map { "\($0.key)=\($0.value)" } + ["BEGIN_TRANSCRIBE_OWN=1"])
-        .map { strdup($0) } + [nil]
+        .map { (s: String) -> UnsafeMutablePointer<CChar>? in strdup(s) }
+    envp.append(nil)
     var pid: pid_t = 0
     let rc = posix_spawn(&pid, path, nil, &attr, &argv, &envp)
     if rc != 0 { return }
