@@ -42,7 +42,7 @@ def test_the_checkout_opens_godot_with_the_program_godot_names(tmp_path: Path) -
     godot_dir.mkdir()
     assert checkout(tmp_path, {"GODOT": "/nowhere"}) is None       # no project.godot: not a checkout
     (godot_dir / "project.godot").write_text("")
-    godot = tmp_path / "Godot"
+    godot = tmp_path / "godot-program"           # not "Godot": macOS disks ignore case, and godot/ is here
     godot.write_bytes(b"")
     assert checkout(tmp_path, {"GODOT": str(tmp_path / "missing")}) is None
     s = checkout(tmp_path, {"GODOT": str(godot)})
