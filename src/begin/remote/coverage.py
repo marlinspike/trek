@@ -17,6 +17,7 @@ The places, by prefix:
 - `request:name` a question the screen asks the server, `order:name` something it tells it to do (the server's
   methods, in the next step of phase 1, are held to `REQUESTS` and `ORDERS`);
 - `service:name` outside the battle (settings, tours): a method of remote/outside.py;
+- `voice:name` the server's voice does it (remote/voice.py) and tells the screen with that notice;
 - `screen:why` the screen's own business: arithmetic on what it has, its own clock, its own sound.
 """
 
@@ -111,7 +112,7 @@ READS: dict[str, str] = {
     "crew.officers.Activity.target": "picture:Activity.target",
     "console.reports:morale_words": "picture:ShipFeed.morale_words",
     "settings.Settings.*": "service:settings.get",
-    "speech.speaker.Speaker.say": "screen:speaks the news' Voice lines with its own voices",
+    "speech.speaker.Speaker.say": "voice:voice.say",
     "core.angles:*": "screen:angle arithmetic",
     # ------------------------------------------------------------------ the news
     "session.news.Cue.level": "news:Cue.level",

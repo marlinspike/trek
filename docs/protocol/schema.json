@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "BEGIN : TREK game server protocol",
- "version": 2,
+ "version": 3,
  "picture": {
   "$ref": "#/$defs/Picture"
  },

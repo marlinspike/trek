@@ -12,6 +12,8 @@ from __future__ import annotations
 from .methods import METHODS, UNSERVED
 from .outside import OUTSIDE
 from .schema import PROTOCOL_VERSION
+from .voice import NOTICES as VOICE_NOTICES
+from .voice import VOICE
 
 # What the server sends, and the two methods the server answers itself (remote/server.py).
 NOTICES: tuple[tuple[str, str], ...] = (
@@ -74,6 +76,20 @@ def methods_md() -> str:
         "| Method | Params | What it does |",
         "| --- | --- | --- |",
         *(_row(n, d) for n, d in BUILT_IN),
+        "",
+        "## Voice: spoken orders and the officers' voices",
+        "",
+        "These work with or without a battle. The screen records the captain and plays Piper's lines; the server "
+        "hears and speaks (remote/voice.py). It also answers `speak ...` and `voice ...` said at the console itself, "
+        "with the notices below.",
+        "",
+        "| Method | Params | What it does |",
+        "| --- | --- | --- |",
+        *(_row(n, m.doc) for n, m in sorted(VOICE.items())),
+        "",
+        "| Notice | Params | When |",
+        "| --- | --- | --- |",
+        *(_row(n, d) for n, d in VOICE_NOTICES),
         "",
         "## Outside a battle: menus, settings, tours",
         "",

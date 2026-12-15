@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # The schema's fingerprint for each protocol version. A change to what the server sends changes the fingerprint:
 # bump PROTOCOL_VERSION in remote/schema.py, add the new fingerprint here, and regenerate docs/protocol/schema.json
 # (`python -m begin.remote.schema > docs/protocol/schema.json`).
-DIGESTS = {1: "34a4cb190d5d7dc5", 2: "3e9c2c12cec1caa6"}
+DIGESTS = {1: "34a4cb190d5d7dc5", 2: "3e9c2c12cec1caa6", 3: "f3a443453278011b"}   # 3: voice methods and notices
 
 
 def _battle(preset: str, officers: bool = True) -> tuple[BattleSession, list[object]]:

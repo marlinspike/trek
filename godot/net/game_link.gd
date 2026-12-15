@@ -13,12 +13,14 @@ signal battle_started(params: Dictionary)
 signal picture_changed(picture: Dictionary)
 signal news(items: Array)
 signal battle_ended(why: String)
+## Any other notice (the voice's: `voice.heard`, `voice.say` and the rest), for whoever wants it.
+signal notice(method: String, params: Dictionary)
 ## The connection is gone: the game ended, refused us, or broke the protocol.
 signal closed(why: String)
 
 const ALIVE_EVERY := 1.0        # seconds between `screen.alive` in real time; the game waits 3 before giving up
 const CONNECT_WAIT := 60.0      # seconds the game may take to start and call back
-const PROTOCOL := 2              # the protocol this screen speaks (remote/schema.py PROTOCOL_VERSION)
+const PROTOCOL := 3              # the protocol this screen speaks (remote/schema.py PROTOCOL_VERSION)
 const QUIT_WAIT := 3.0          # seconds the game may take to end after we close, before it is stopped
 
 ## Set by `start`, read by anyone.
@@ -203,6 +205,8 @@ func _hear(message: Variant) -> void:
 			battle_ended.emit(str(params.get("why", "")))
 		"server.bye":
 			_close(str(params.get("why", "the game stopped")))
+		_:
+			notice.emit(str(m.get("method", "")), params)
 
 
 func _send(message: Dictionary) -> void:

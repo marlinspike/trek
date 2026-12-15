@@ -73,6 +73,24 @@ exactly as the Pygame console takes it, and the officers answer in the news. `or
 `orders.accept_proposal`, `clock.set` and the rest are the buttons and keys. When the screens leave
 (`battle.leave`), the game sends `battle.ended` and the menu methods work again.
 
+## Voice
+
+Spoken orders and the officers' voices work through the server, so a screen needs no speech engine of its own
+(remote/voice.py; protocol 3). While the captain holds the push-to-talk key (`voice.ready` says which, and whether
+the engine can hear), the screen records the microphone; on release it sends the recording as `voice.hear
+{audio}`, base64 of a 16 kHz mono 16-bit WAV, between 0.35 and 15 seconds. The engine chosen in the Voice settings
+hears it, with the battle's ship and officer names as hints, and the server sends `voice.heard {kind, text,
+seconds}`. What to do with the words is the screen's, as on the Pygame screen: ask `orders.understood {line}`; if
+that finds nothing wrong, log the words and run them with `orders.say` (so the journal has them); if it does, leave
+them in the order line to be fixed. A misheard order is never guessed at.
+
+The officers speak when the Speech settings say so (off by default): the server says every `Voice` line, each new
+proposal and every warning. The computer's own voices speak on this computer by themselves; Piper's voices are
+sound, so each line comes to the screen as `voice.say {audio, volume, seconds}` to play, and `voice.hush` cuts it
+short. The screen's mute sends `speech.mute {muted}`. `speak ...` and `voice ...` at the console are answered by
+the server, which keeps the settings: it changes and saves them and sends `voice.note {text, tone}` for the log,
+`voice.ready` when the key or engine changed, and `voice.listen {seconds}` for `voice test`.
+
 ## The clock
 
 The game keeps the clock: in real time it steps the battle in fixed sixtieths of a second, however fast the screen

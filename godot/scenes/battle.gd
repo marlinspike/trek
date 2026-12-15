@@ -6,11 +6,13 @@ extends Node2D
 ## officers' proposals, and the game's own sounds. Every order goes to the game, which answers in the news.
 ##
 ## Keys, as on the Pygame screen: Space pauses or runs, [ and ] slow down or speed up, Enter or / opens the order
-## line, Y and N answer a proposal (1 to 4 pick an officer's choice), the wheel zooms, M mutes.
+## line, Y and N answer a proposal (1 to 4 pick an officer's choice), the wheel zooms, M mutes. Hold Right Alt
+## (Option) and speak an order (voice/voice_link.gd).
 ##
 ## For filming and the pressure test, `--lockstep` steps the battle one frame's worth per drawn frame, and
 ## `--skip=seconds` plays that much before the first frame, `--script="5:red alert;12:fire phasers"` gives orders at
-## those battle seconds (also `run`, `pause`, `type <words>` into the order line, `enter`, `yes`, `no`); `--report=path` writes the
+## those battle seconds (also `run`, `pause`, `type <words>` into the order line, `enter`, `yes`, `no`, and
+## `hear <file.wav>` to send a recording as if the mic had heard it); `--report=path` writes the
 ## calm counters and frame times there when the screen closes, and `--quit-after=seconds` (battle time) ends it.
 ## For the soak, `--auto` hands each battle to the officers, `--again` starts the next when one is decided, and
 ## `--minutes=N` (real time) ends the run. `--novsync` lets frames run as fast as they can, to measure them.
@@ -32,6 +34,8 @@ var log_panel: BridgeLog
 var order_line: OrderLine
 var proposal: ProposalCard
 var status: StatusBar
+var voice: VoiceLink
+var mic_pill: MicPill
 var ui: Control
 
 var args := {}
@@ -154,6 +158,14 @@ func _build_ui() -> void:
 	ui.add_child(order_line)
 	proposal = ProposalCard.new()
 	ui.add_child(proposal)
+	mic_pill = MicPill.new()
+	ui.add_child(mic_pill)
+	voice = VoiceLink.new()
+	voice.link = link
+	voice.order_line = order_line
+	voice.log_panel = log_panel
+	voice.pill = mic_pill
+	add_child(voice)
 
 
 func _layout() -> void:
@@ -168,6 +180,8 @@ func _layout() -> void:
 	log_panel.position = Vector2(10, order_line.position.y - 6 - log_h)
 	log_panel.size = Vector2(size.x - 20, log_h)
 	proposal.position = Vector2(size.x / 2.0 - 250, size.y - LOG_HEIGHT - 150)
+	mic_pill.size = mic_pill.custom_minimum_size
+	mic_pill.position = Vector2(size.x - 14 - mic_pill.size.x, log_panel.position.y - 4 - mic_pill.size.y)
 	(backdrop.material as ShaderMaterial).set_shader_parameter("res", size)
 
 
@@ -399,11 +413,19 @@ func _run_script() -> void:
 			order_line.field.release_focus()
 		elif line == "yes" or line == "no":
 			_answer(line == "yes", 0)
+		elif line.begins_with("hear "):            # a recording, as if the mic had heard it
+			voice.send_file(line.substr(5).strip_edges())
 		else:
 			_say(line)
 
 
 # ------------------------------------------------------------------ keys and the mouse
+
+## Push to talk works wherever the keyboard is, the order line included.
+func _input(ev: InputEvent) -> void:
+	if ev is InputEventKey and voice.key(ev as InputEventKey):
+		get_viewport().set_input_as_handled()
+
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed:
@@ -438,6 +460,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_answer(true, k.keycode - KEY_1)
 		KEY_M:
 			sounds.muted = not sounds.muted
+			voice.set_muted(sounds.muted)           # M hushes the bridge with everything else
 
 
 func _answer(yes: bool, choice: int) -> void:
@@ -483,7 +506,7 @@ func _write_report() -> void:
 		"slow_frames": _slow,
 		"share_under_16_7ms": float(under) / sorted.size(), "counters": director.counters,
 		"tick": link.picture.get("tick", 0), "log_lines": log_panel.lines, "ended": _ended,
-		"battles": _battles, "memory_mb": _memory, "screen_seconds": now,
+		"battles": _battles, "memory_mb": _memory, "screen_seconds": now, "voice": voice.heard, "voice_lines": voice.played,
 		"renderer": RenderingServer.get_current_rendering_driver_name(),
 		"adapter": RenderingServer.get_video_adapter_name(),
 	}

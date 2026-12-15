@@ -61,6 +61,7 @@ from .changes import diff
 from .framing import BadMessage, FrameError, Reader, frame
 from .methods import METHODS, Desk, ParamError
 from .outside import OUTSIDE, NotNow, Outside, session_start
+from .voice import VOICE, VoiceDesk
 from .schema import PROTOCOL_VERSION, digest
 from .values import JSON
 
@@ -123,6 +124,10 @@ class Server:
         self._idle = 0.0
         self._dirty = False              # an order changed the game since the last pictures went
         self.stopped: str | None = None
+        # the captain's spoken orders and the officers' voices, with the game's settings (defaults, voices off,
+        # when there is no menu service to keep them)
+        self.voice = VoiceDesk(outside.settings, outside.save_settings) if outside is not None else \
+            VoiceDesk(Settings())
         if session is not None:
             self.begin_battle(session, start or {}, journal=journal)
 
@@ -347,6 +352,8 @@ class Server:
     def _call(self, screen: Screen, name: str, params: dict[str, Any]) -> JSON:
         if name == "screen.alive":
             return None
+        if name in VOICE:
+            return VOICE[name].handler(self.voice, self.session, params)
         if self.outside is not None and name in OUTSIDE:
             return OUTSIDE[name].handler(self.outside, self, screen.desk, params)
         method = METHODS.get(name)
@@ -381,8 +388,20 @@ class Server:
     # -------------------------------------------------------------- telling the screens
 
     def _broadcast(self) -> None:
-        if self.session is None:
-            return
+        if self.session is not None:
+            for item in self.news:
+                self.voice.news(item)
+            self.voice.proposal(self.session.proposal)
+            self._send_battle()
+        said = self.voice.take()            # after the news, so the answer to `speak on` follows the order's echo
+        for s in list(self.screens):
+            for name, params in said:
+                s.queue(_notice(name, params))
+            if said:
+                self._flush(s)
+
+    def _send_battle(self) -> None:
+        assert self.session is not None
         news, self.news[:] = list(self.news), []
         tick = self.session.obs.tick
         now = time.monotonic()
@@ -439,6 +458,7 @@ class Server:
             return
         self.stopped = why
         self.end_battle(why)
+        self.voice.close()
         for s in list(self.screens):
             s.queue(_notice("server.bye", {"why": why}))
             with contextlib.suppress(OSError):

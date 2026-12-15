@@ -16,17 +16,13 @@ from typing import TYPE_CHECKING
 import pygame
 
 from ...speech import CAST, OFFICERS, RACES, SPEAK, SPEAK_TITLES, Speaker, SpeechSettings, choices
+from ...speech.commands import PARTS, SPEAK_HELP, speech_command, speech_summary
 from ...speech.settings import RATE_MAX, RATE_MIN
 from .. import theme
 from .state import SceneState
 
 if TYPE_CHECKING:
     from ..battle_scene import BattleScene
-
-PARTS = {"spock": "spock", "worf": "worf", "geordi": "geordi", "la forge": "geordi", "laforge": "geordi",
-         "seven": "seven", "sulu": "sulu", "chekov": "chekov", "doctor": "doctor", "computer": "computer",
-         "klingon": "klingon", "klingons": "klingon", "romulan": "romulan", "romulans": "romulan", "orion": "orion",
-         "orions": "orion", "borg": "borg"}
 
 
 class SpeechMixin(SceneState):
@@ -61,47 +57,25 @@ class SpeechMixin(SceneState):
     # ------------------------------------------------------------ `speak`
 
     def speech_command(self: BattleScene, val: object) -> None:
-        words = str(val or "").strip().lower().split()
-        if not words:
-            self.overlay = "speech"
-            return
         s = self.speech
-        head, rest = words[0], " ".join(words[1:])
-        if head in ("on", "off"):
-            s.enabled = head == "on"
+        answer = speech_command(s, val)
+        if answer.what == "page":
+            self.overlay = "speech"
+        elif answer.what == "hush":
+            self.speaker.stop()
+        elif answer.what == "hear":
+            self.speaker.hear(answer.part)
+        elif answer.what == "help":
+            self._log(SPEAK_HELP, theme.CAUTION)
+        else:
             if not s.enabled:
                 self.speaker.stop()
-        elif head in SPEAK:
-            s.speak, s.enabled = head, True
-        elif head in ("hush", "quiet", "stop"):
-            self.speaker.stop()
-            return
-        elif head == "volume" and _number(rest) is not None:
-            n = _number(rest) or 0.0
-            s.volume = max(0.0, min(1.0, n / 100 if n > 1 else n))
-        elif head in ("rate", "pace", "speed") and _number(rest) is not None:
-            n = _number(rest) or 1.0
-            s.rate = max(RATE_MIN, min(RATE_MAX, n / 100 if n > 3 else n))
-        elif head == "captains" and rest in ("on", "off"):
-            s.captains = rest == "on"
-        elif head == "hear" and rest in PARTS:
-            self.speaker.hear(PARTS[rest])
-            return
-        else:
-            self._log("speak · speak on|off · speak all|orders|urgent · speak volume 0-100 · speak rate 70-140 · "
-                      "speak captains on|off · speak hear <officer> · speak hush", theme.CAUTION)
-            return
-        self._speech_save(s)
-        self._log(self.speech_summary(), theme.TEXT_DIM)
+            self._speech_save(s)
+            self._log(self.speech_summary(), theme.TEXT_DIM)
 
     def speech_summary(self: BattleScene) -> str:
         s = self.speech
-        if not s.enabled:
-            return "Officers' voices off. 'speak on' brings them back."
-        why = self.speaker.problem()
-        state = "" if why is None else f" ({why})"
-        return (f"Officers' voices: {SPEAK_TITLES[s.speak].lower()}, volume {s.volume * 100:.0f}, "
-                f"pace {s.rate:.2f}×{state}.")
+        return speech_summary(s, self.speaker.problem() if s.enabled else None)
 
     # ------------------------------------------------------------ the page
 
@@ -205,13 +179,6 @@ class SpeechMixin(SceneState):
             self.ui.button(surf, pygame.Rect(vx + vw + 58, y, 26, 22), "↺", partial(self._uncast, part),
                            "Back to the voice cast for them", size=11)
         return y + 26
-
-
-def _number(text: str) -> float | None:
-    try:
-        return float(text.strip().rstrip("%×x"))
-    except ValueError:
-        return None
 
 
 __all__ = ["PARTS", "SpeechMixin"]
