@@ -126,6 +126,10 @@ class ShipFeed:
     power: PowerReport
     power_consumption: float
     leaking: bool                         # a damaged warp drive is leaving a plasma trail
+    helm_mode: str                        # course, pursue, elude ... (sim.ship.HelmMode)
+    helm_target: int | None               # the ship a pursue or elude is about
+    helm_keep: float | None               # pursue/elude: the range she holds instead of closing or running
+    conn: str                             # the officer in command of the whole bridge ("" = the captain)
     systems: dict[str, SystemFeed]
     banks: tuple[str, ...]                # system ids, in the ship's own order
     tubes: tuple[str, ...]
@@ -354,6 +358,7 @@ def _ship(s: Ship, obs: Observation, session: Session) -> ShipFeed:
         tractor=s.tractor.sid if s.tractor is not None else None, tractor_target=s.tractor_target,
         torps_remaining=s.torps_remaining, probes_remaining=s.probes_remaining, sensor_range=s.sensor_range(),
         power=s.power, power_consumption=s.power.consumption, leaking=obs.leaking(s.id),
+        helm_mode=plain(s.helm_mode), helm_target=s.helm_target, helm_keep=s.helm_keep, conn=s.conn,
         systems={x.sid: _system(s, x) for x in s.subsystems()},
         banks=_sids(s.banks), tubes=_sids(s.tubes), launchers=_sids(s.launchers), shields=_sids(s.shields),
         drives=_sids(s.drives), transporters=_sids(s.transporters),

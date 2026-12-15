@@ -70,7 +70,9 @@ their hulls, the layout of each class's systems, torpedoes, probes, faction colo
 
 Words a screen shows are worded by the game, so every screen says the same thing. Since protocol 4 each contact
 carries `note`, the line under her name on the map ("FIRING SOLUTION · 12s", "lost 8s", "ENGINES OUT · BLIND",
-"OUR 12 ABOARD", a Borg ship's state) with a `tone` and a font `weight`, and `our_boarders`.
+"OUR 12 ABOARD", a Borg ship's state) with a `tone` and a font `weight`, and `our_boarders`. Since protocol 5
+each of our ships carries her helm's standing order (`helm_mode`, `helm_target`, `helm_keep`) and who has the conn
+(`conn`), so a screen can draw the captain's pursue or elude tether as the Pygame map does.
 
 The screen commands with the battle methods: `orders.say {text: "red alert"}` is a line typed at the console,
 exactly as the Pygame console takes it, and the officers answer in the news. `orders.fire_phasers`,

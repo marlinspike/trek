@@ -32,7 +32,8 @@ var picture: Dictionary = {}
 var catalogue: Dictionary = {}
 var now := 0.0
 var show_arcs := false
-var selected_ally := -1            # the ally whose standing order is drawn brighter (the fleet panel's pick)             # Q: each bank's firing arc, filled green when charged (tactical.show_arcs)
+var selected_ally := -1
+var preview: Array = []            # the orders the line being typed would give (orders.preview), drawn as a ghost            # the ally whose standing order is drawn brighter (the fleet panel's pick)             # Q: each bank's firing arc, filled green when charged (tactical.show_arcs)
 var glow: Node2D                   # engine glow, drawn added
 
 var _trails: Dictionary = {}       # ordnance id -> PackedVector2Array of world points, newest last
@@ -208,6 +209,7 @@ func _draw() -> void:
 	var moods := Moods.marks(picture, view, motion, now, target)
 	_draw_moods(moods, all, player)
 	var named := _draw_names(all, grouped, target, player, Moods.rects(moods))
+	_draw_orders(all, player)
 	if tag != null:
 		_draw_range_tag(tag, named)
 	_draw_scale()
@@ -307,6 +309,35 @@ func take(events: Array) -> void:
 				_flicker[int(e["ship_id"])] = now
 			else:
 				_cloak_flashes.append([Vector2(float(e["x"]), float(e["y"])), now])
+
+
+## The officers' intent, the captain's standing orders and the ghost of the line being typed (render.py order).
+func _draw_orders(all: Dictionary, player: int) -> void:
+	if not all.has(player):
+		return
+	var me: Vector2 = all[player]["at"]
+	var ship: Dictionary = picture.get("own", {}).get(str(player), {})
+	var session: Dictionary = picture.get("session", {})
+	var where := func(sid: Variant) -> Variant:   # a ship's screen point, if we can see her (order_marks._pos)
+		if sid == null or not all.has(int(sid)):
+			return null
+		var s: Dictionary = all[int(sid)]
+		return s["at"] if bool(s["own"]) or bool(s["seen"]) else null
+	var names := {}
+	var officers: Dictionary = session.get("officers", {})
+	for oid: String in officers:
+		names[oid] = str(officers[oid].get("name", oid))
+	var incoming: Array = []
+	var ord: Dictionary = picture.get("ordnance", {})
+	for oid: Variant in ship.get("incoming", []):
+		if ord.has(str(int(oid))):
+			incoming.append(ord[str(int(oid))])
+	var rules: Dictionary = catalogue.get("rules", {})
+	OrderMarks.draw_intent(self, session.get("activity", []), ship, me, view, picture,
+		float(rules.get("units_per_warp", 100.0)), float(rules.get("ticks_per_cycle", 10)), names, where, incoming)
+	if bool(session.get("prefs", {}).get("map_orders", true)):
+		OrderMarks.draw_orders(self, ship, me, view.zoom, where)
+	OrderMarks.draw_preview(self, preview, me, now, where)
 
 
 ## The enemy captains' moods, and the rings of a channel being opened (comms_view.draw_map).

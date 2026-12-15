@@ -42,6 +42,8 @@ MOMENTS: tuple[Moment, ...] = (
     Moment("cube-arrives", ("M19", "S1"), ("preset", "borg-cube"), 30.0),
     Moment("arcs", ("M14", "M23"), ("quick", "3"), 4.0, ((1.0, "key q"), (1.0, "key ="), (1.0, "key ="), (1.0, "key =")),
            note="Q shows the weapon arcs, = three times zooms in"),
+    Moment("orders", ("M16", "M17"), ("preset", "dreadnought-duel"), 30.0,
+           ((20.0, "pursue wraith"), (29.0, "type scan hydra")), note="a pursuit tether, and a scan being typed"),
     Moment("ambush-plasma", ("M6", "M8"), ("preset", "romulan-ambush"), 35.0, note="plasma rounds, cloaked hunters"),
 )
 

@@ -380,6 +380,7 @@ func _process(delta: float) -> void:
 		if not bool(session.get("paused", true)):
 			link.step_now(delta)       # the game applies the captain's speed itself, as it does in real time
 	map.now = now
+	map.preview = order_line.previewed if order_line.field.has_focus() else []
 	effects.now = now
 	var p := link.picture
 	if p.is_empty():

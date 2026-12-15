@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "BEGIN : TREK game server protocol",
- "version": 4,
+ "version": 5,
  "picture": {
   "$ref": "#/$defs/Picture"
  },
@@ -5659,6 +5659,35 @@
     "leaking": {
      "type": "boolean"
     },
+    "helm_mode": {
+     "type": "string"
+    },
+    "helm_target": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "helm_keep": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "conn": {
+     "type": "string"
+    },
     "systems": {
      "type": "object",
      "additionalProperties": {
@@ -5788,6 +5817,10 @@
     "power",
     "power_consumption",
     "leaking",
+    "helm_mode",
+    "helm_target",
+    "helm_keep",
+    "conn",
     "systems",
     "banks",
     "tubes",
