@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import math
 import random
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import pygame
@@ -61,6 +62,29 @@ class Stop:
 
 
 @dataclass
+class Anchor:
+    """A point held in a ship's frame: which ship, how far along her course and to her starboard, and the course
+    she had when it was taken (so a cone can turn with her)."""
+    ship_id: int
+    along: float
+    right: float
+    course: float
+
+    @staticmethod
+    def of(ship_id: int, pose: tuple[float, float, float], x: float, y: float) -> Anchor:
+        """The point (x, y) as seen from a ship at `pose` (x, y, course)."""
+        a = math.radians(pose[2])
+        dx, dy = x - pose[0], y - pose[1]
+        return Anchor(ship_id, dx * math.sin(a) + dy * math.cos(a), dx * math.cos(a) - dy * math.sin(a), pose[2])
+
+    def at(self, pose: tuple[float, float, float]) -> tuple[float, float]:
+        """Where the point is with the ship at `pose`."""
+        a = math.radians(pose[2])
+        return (pose[0] + self.along * math.sin(a) + self.right * math.cos(a),
+                pose[1] + self.along * math.cos(a) - self.right * math.sin(a))
+
+
+@dataclass
 class Beam:
     x0: float
     y0: float
@@ -80,12 +104,30 @@ class Beam:
     bolts: int = 0             # disruptor bolts in the shot
     landed: bool = False       # the impact splash has been thrown (sparks are spawned once)
     seed: int = 0
+    # [E] the shot rides on the ships that fired and took it: each end is kept in that ship's own frame (along her
+    # course, then to her starboard) and put back where she is drawn every frame, so a beam leaves the bank as
+    # she moves and turns, and stays on her target as the target does
+    shooter: Anchor | None = None
+    struck: Anchor | None = None
 
     def __post_init__(self) -> None:
         if self.style == "pulse" and self.bolts <= 0:
             self.bolts = 1 if self.defensive else 2 + int(self.power > 0.66)
         if self.life <= 0:
             self.life = self.timeline()[-1]
+
+    def follow(self, pose_of: Callable[[int], tuple[float, float, float] | None]) -> None:
+        """Put both ends back on their ships as they are drawn now (see `Anchor`)."""
+        if self.shooter is not None and (p := pose_of(self.shooter.ship_id)) is not None:
+            turn = p[2] - self.shooter.course
+            self.x0, self.y0 = self.shooter.at(p)
+            if self.cone is not None:
+                self.cone = ((self.cone[0] + turn) % 360.0, self.cone[1], self.cone[2])
+            self.shooter.course = p[2]
+        if self.struck is not None and (q := pose_of(self.struck.ship_id)) is not None:
+            self.x1, self.y1 = self.struck.at(q)
+            if self.stop is not None:
+                self.stop.x, self.stop.y = q[0], q[1]
 
     # ------------------------------------------------------------ timings
 
