@@ -14,7 +14,8 @@ Extra options exist for development and testing:
   --llm-voice-test [FACTION]  hail an enemy captain (default klingon) through the model that would answer
   --serve                the game as a server for a screen in another program, which starts it (see
                          remote/server.py): the menus, or the battle --preset, --quick or --patrol names;
-                         --lockstep: the screen keeps time
+                         --lockstep: the screen keeps time; --resume: pick up the battle a stopped server
+                         was playing, from its journal
 """
 
 from __future__ import annotations
@@ -49,6 +50,9 @@ def _parser() -> argparse.ArgumentParser:
                     help="with --balance or --tour-test: the enemy's difficulty (default Captain)")
     ap.add_argument("--serve", action="store_true", help="play the battle as a server for another screen")
     ap.add_argument("--lockstep", action="store_true", help="with --serve: the screen says when time passes")
+    ap.add_argument("--resume", nargs="?", const="latest", default=None, metavar="JOURNAL",
+                    help="with --serve: pick up the battle a stopped server was playing (its journal; the newest "
+                         "unfinished one if none is named)")
     ap.add_argument("--llm", nargs="+", metavar="KEY=VALUE")
     ap.add_argument("--llm-test", nargs="?", const="Spock, what do you recommend?", metavar="QUESTION")
     ap.add_argument("--llm-usage", action="store_true")
@@ -114,7 +118,7 @@ def _serve(args: argparse.Namespace) -> int:
         start = {"patrol": args.patrol, "situation": args.situation}
     if start is not None and args.difficulty:
         start["difficulty"] = args.difficulty
-    return serve(start, lockstep=args.lockstep)
+    return serve(start, lockstep=args.lockstep, resume=args.resume)
 
 
 def _first_battle(app: App, args: argparse.Namespace) -> tuple[BattleScene | None, int | None]:

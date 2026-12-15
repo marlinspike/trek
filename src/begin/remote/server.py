@@ -76,6 +76,7 @@ PARSE_ERROR, INVALID_REQUEST, NO_METHOD, INVALID_PARAMS, INTERNAL = -32700, -326
 NOT_NOW = -32001               # the method exists but can't be used now (clock.step in real time)
 
 Start = dict[str, Any]
+MARK_EVERY = 60                  # updates between the journal's time marks (one second)
 
 
 # ------------------------------------------------------------------ one screen
@@ -133,13 +134,16 @@ class Server:
 
     # -------------------------------------------------------------- the battle
 
-    def begin_battle(self, session: BattleSession, start: Start, journal: Path | None = None) -> None:
-        """A battle begins: every screen hears `battle.started` with its catalogue, then its whole picture."""
+    def begin_battle(self, session: BattleSession, start: Start, journal: Path | None = None,
+                     carried: Replayed | None = None) -> None:
+        """A battle begins: every screen hears `battle.started` with its catalogue, then its whole picture.
+        `carried` is a battle picked up from the journal of a server that stopped part way (`--resume`): its
+        journal goes on in a new file, from the old one's lines, so a second stop can be picked up too."""
         if self.session is not None:
             self.end_battle("another battle began")
         self.session, self.start = session, start
         self.carry = 0.0
-        self.n, self.ticks_sent, self._dirty = 0, -1, False
+        self.n, self.ticks_sent, self._dirty = carried.n if carried else 0, -1, False
         self.news = []
         session.subscribe(self.news.append)
         obs = session.obs
@@ -151,7 +155,12 @@ class Server:
         if journal is not None:
             journal.parent.mkdir(parents=True, exist_ok=True)
             self._journal = journal.open("w", encoding="utf-8")
-            self._write({"journal": 1, "protocol": PROTOCOL_VERSION, "game": __version__, "start": start})
+            if carried is not None:
+                for line in carried.lines:
+                    self._write(line)
+                self._write({"resumed": self.n, "from": carried.path.name})
+            else:
+                self._write({"journal": 1, "protocol": PROTOCOL_VERSION, "game": __version__, "start": start})
         if self.screens:                 # else the opening lines wait for the first screen to attach
             held = self._held()
             for s in self.screens:
@@ -164,7 +173,7 @@ class Server:
         screen.desk.sent = None
         screen.queue(_notice("battle.started", {
             "start": self.start, "content": self.content_digest, "side": self.session.side,
-            "catalogue": self.catalogue}))
+            "catalogue": self.catalogue, "resumed": self.n > 0}))
         self._send_news(screen, held)
         self._picture(screen, whole=True)
         self._flush(screen)
@@ -262,6 +271,8 @@ class Server:
         if self.session is not None:
             self.session.update(STEP)
             self.n += 1
+            if self.n % MARK_EVERY == 0:
+                self._write({"n": self.n})   # a mark: a server that stops loses at most this much of the battle
 
     def _hear(self, timeout: float) -> None:
         wanted = {s.sock: s for s in self.screens}
@@ -536,13 +547,27 @@ def journal_path(folder: Path) -> Path:
     return folder / "logs" / f"journal-{stamp}-{os.getpid()}.jsonl"
 
 
+@dataclass
+class Replayed:
+    """A battle played again from its journal: the session where the journal left it, after `n` updates."""
+    session: BattleSession
+    start: Start
+    n: int
+    lines: list[JSON]
+    path: Path
+
+
 def replay(path: Path, config: Path | None = None) -> BattleSession:
     """The battle a journal recorded, played again: the same updates, the same orders in the same ones. Exact
     when no language model answered (their answers aren't journaled yet)."""
+    return replayed(path, config).session
+
+
+def replayed(path: Path, config: Path | None = None) -> Replayed:
     lines = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
-    head, entries = lines[0], lines[1:]
-    if head.get("journal") != 1:
+    if not lines or lines[0].get("journal") != 1:
         raise ValueError(f"{path} is not a journal this game can play")
+    head, entries = lines[0], lines[1:]
     start = dict(head["start"])
     if "tour" in start:
         raise ValueError("a tour stop's battle is built from the tour's saved state, which a journal doesn't keep")
@@ -552,20 +577,33 @@ def replay(path: Path, config: Path | None = None) -> BattleSession:
     desk = Desk(side=session.side)
     n = 0
     for e in entries:
-        until = e["end"] if "end" in e else e["n"]
+        until = e["end"] if "end" in e else e.get("n", n)
         while n < until:
             session.update(STEP)
             n += 1
         if "method" in e:
             METHODS[e["method"]].handler(session, desk, e["params"])
-    return session
+    return Replayed(session, dict(head["start"]), n, lines, path)
+
+
+def unfinished_journal(folder: Path) -> Path | None:
+    """The newest journal in `folder`/logs whose battle never ended: the one a server that stopped was writing."""
+    found = sorted((folder / "logs").glob("journal-*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for path in found[:20]:
+        try:
+            last = path.read_text(encoding="utf-8").rstrip().rsplit("\n", 1)[-1]
+            if "end" not in json.loads(last):
+                return path
+        except (OSError, ValueError):
+            continue
+    return None
 
 
 # ------------------------------------------------------------------ python -m begin --serve
 
 
 def serve(start: Start | None, *, lockstep: bool = False, config: Path | None = None,
-          environ: dict[str, str] | None = None) -> int:
+          environ: dict[str, str] | None = None, resume: str | None = None) -> int:
     """Connect back to the screen named in the environment and serve it: the battle `start` names, or the menus
     (and every battle begun from them) when it is None. Returns an exit code."""
     env = os.environ if environ is None else environ
@@ -589,7 +627,20 @@ def serve(start: Start | None, *, lockstep: bool = False, config: Path | None = 
     settings = LoadedSettings.load()
     outside = Outside(default_content(), settings, folder)
     server = Server(lockstep=lockstep, outside=outside, logs=folder)
-    if start is not None:
+    if resume is not None:
+        # the screen's last server stopped part way through a battle: pick it up where its journal left it
+        path = unfinished_journal(folder) if resume == "latest" else Path(resume)
+        try:
+            if path is None:
+                raise ValueError("there is no unfinished battle to pick up")
+            carried = replayed(path, config=folder)
+        except (OSError, ValueError, KeyError) as e:
+            sock.sendall(frame(_notice("server.bye", {"why": f"the battle couldn't be picked up: {e}"})))
+            sock.close()
+            print(e, file=sys.stderr)
+            return 2
+        server.begin_battle(carried.session, carried.start, carried=carried)
+    elif start is not None:
         start = session_start(start, settings)
         try:
             session = open_battle(start, config=folder, settings=settings)
