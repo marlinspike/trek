@@ -91,10 +91,23 @@ def test_hit_report_sums_up_a_volley() -> None:
     r.ingest([ShieldHit(10, 7, 0, 50.0, 0.0, False, 1, 87.0), ShieldHit(10, 7, 0, 50.0, 0.0, False, 1, 76.0),
               ShieldHit(10, 9, 0, 50.0, 0.0, False, 2, 50.0)], 10)
     assert r.due(12, 10, {7: "Wraith"}) == []
-    assert r.due(20, 10, {7: "Wraith"}) == ["Hits on Wraith: 2, all absorbed (shield 1 now 76%)."]
+    assert r.due(20, 10, {7: "Wraith"}) == []                 # [E] routine hits wait for the fire to stop
+    assert r.due(40, 10, {7: "Wraith"}) == ["Hits on Wraith: 2, all absorbed (shield 1 now 76%)."]
     r.ingest([ShieldHit(30, 7, 1, 20.0, 30.0, True, 1, 0.0), HullHit(30, 7, 30.0, 0, 1),
               SubsystemDamaged(30, 7, "phaser2", "Phaser 2", 40, False, False)], 30)
     assert r.due(40, 10, {}) == ["Hits on #7: 1, shield 2 now 0%; shield 2 collapsed; 30 damage to the hull; Phaser 2 hit."]
+
+
+def test_steady_fire_is_summed_up_every_few_cycles_not_every_volley() -> None:
+    from begin.sim.events import ShieldHit
+    from begin.session.hit_report import SPAN_CYCLES, HitReport
+
+    r = HitReport(1)
+    lines: list[str] = []
+    for c in range(12):                         # a volley every cycle, for twelve cycles
+        r.ingest([ShieldHit(c * 10, 7, 0, 10.0, 0.0, False, 1, 90.0 - c)], c * 10)
+        lines += r.due(c * 10 + 5, 10, {7: "Wraith"})
+    assert 1 <= len(lines) <= 12 // SPAN_CYCLES + 1
 
 
 def test_coach_warns_when_proximity_is_wider_than_the_blast(content) -> None:  # type: ignore[no-untyped-def]

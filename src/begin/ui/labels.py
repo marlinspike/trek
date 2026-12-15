@@ -24,7 +24,9 @@ NAME_ROW = 8           # a name sits this far above its ship's centre line
 HULL_COST = 1.0        # a name over another ship's hull
 OWN_COST = 3.0         # a name over its own ship (only when pushed in by the map's edge)
 SLOT_COST = 0.02       # a little for each place further down the list, so the first clear one wins
-KEEP_BONUS = 0.5       # the place a name had last frame, while it is still clear
+KEEP_BONUS = 1.5       # the place a name had last frame, while it is still clear: worth a hull passing under it
+EDGE_SLACK = 40        # [E] pixels a named ship may stray past the map's edge or under a card before her name goes
+SETTLE_FRAMES = 20     # [E] a name that has just moved stays put this many frames while its place is clear
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,16 +85,23 @@ def _hull_hit(r: pygame.Rect, x: float, y: float, rad: float) -> bool:
 class Placer:
     """Places a frame's names; remembers where each went, so it can keep its place next frame."""
     last: dict[int, int] = field(default_factory=dict)
+    moved: dict[int, int] = field(default_factory=dict)    # [E] the frame each name last changed its place
+    frame: int = 0
 
     def place(self, asks: list[Ask], area: pygame.Rect, hulls: list[tuple[int, float, float, float]],
               keep_out: Sequence[pygame.Rect] = ()) -> dict[int, Spot]:
         """A spot for each name that has one. `hulls`: (key, x, y, radius) of every ship drawn."""
         placed: dict[int, Spot] = {}
         taken: list[pygame.Rect] = []
-        for a in sorted(asks, key=lambda a: (not a.must, a.rank, a.key)):
-            if not area.collidepoint(a.x, a.y):
+        self.frame += 1
+        # [E] a name already on the map keeps its claim before a name that wasn't: in a crowded fight names came
+        # and went about twice a second as ships wheeled past each other (Reuben, 2026-12-15)
+        for a in sorted(asks, key=lambda a: (not a.must, a.key not in self.last, a.rank, a.key)):
+            shown = a.key in self.last       # [E] a name on the map goes only once its ship is clearly gone
+            slack = -EDGE_SLACK if shown else 0
+            if not area.inflate(-2 * slack, -2 * slack).collidepoint(a.x, a.y):
                 continue                     # off the map: no half a name cut by its edge
-            if any(k.collidepoint(a.x, a.y) for k in keep_out):
+            if any(k.inflate(2 * slack, 2 * slack).collidepoint(a.x, a.y) for k in keep_out):
                 continue                     # the ship is under a card: so is her name
             spot = self._best(a, area, hulls, keep_out, taken)
             if spot is None and a.must:
@@ -101,6 +110,9 @@ class Placer:
                 continue
             placed[a.key] = spot
             taken.append(spot.rect.inflate(GAP, GAP))
+        for k, sp in placed.items():
+            if self.last.get(k) != sp.slot:
+                self.moved[k] = self.frame
         self.last = {k: s.slot for k, s in placed.items()}
         return placed
 
@@ -108,10 +120,13 @@ class Placer:
               keep_out: Sequence[pygame.Rect], taken: list[pygame.Rect]) -> Spot | None:
         best: tuple[float, Spot] | None = None
         kept = self.last.get(a.key)
+        settling = kept is not None and self.frame - self.moved.get(a.key, -SETTLE_FRAMES) < SETTLE_FRAMES
         for i, (slot, x, y) in enumerate(slots(a)):
             r = _fit(pygame.Rect(int(x), int(y), a.w, a.h), area)
             if r.collidelist(taken) >= 0 or r.collidelist(keep_out) >= 0:
                 continue                     # never over another name, nor over a card or the map's writing
+            if settling and slot == kept:
+                return Spot(r.x, r.y, r.w, r.h, slot)     # it has only just moved: hold it while it is clear
             cost = i * SLOT_COST - (KEEP_BONUS if slot == kept else 0.0)
             for key, hx, hy, hr in hulls:
                 if _hull_hit(r, hx, hy, hr):
