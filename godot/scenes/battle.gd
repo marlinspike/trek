@@ -144,6 +144,8 @@ func _build_world() -> void:
 	effects.where = _ship_at
 	effects.length_px = _ship_px
 	effects.heading = _ship_course
+	map.lights = effects.lights
+	effects.weapon = map.weapon
 	effects.is_ours = func(id: int) -> bool: return link.picture.get("own", {}).has(str(id))
 	add_child(effects)
 

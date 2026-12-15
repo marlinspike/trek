@@ -19,6 +19,8 @@ const WRECK_MIN_K := 0.6           # pixels per hull unit from which her wrecked
 const WRECK_DAMAGE := 50.0         # a system at least this hurt (as we know it) is marked
 const WRECK_CHAR := Color8(34, 26, 24)
 const WRECK_EMBER := Color8(255, 136, 60)
+const UNKNOWN_WEAPON := Color8(215, 215, 215)   # a ship we can't identify (effects.UNKNOWN_WEAPON)
+const HULL_LIGHT_MAX := 0.8        # the most a hull is lit by weapon light (tactical.HULL_LIGHT_MAX)
 const LOCK_TIME := 0.35            # seconds the target brackets take to close in
 const LEADER_MIN := 10.0           # pixels: a ship's velocity leader, at rest
 const LEADER_PER_WARP := 4.0       # ... and per warp factor
@@ -34,6 +36,9 @@ var now := 0.0
 var show_arcs := false
 var selected_ally := -1
 var preview: Array = []            # the orders the line being typed would give (orders.preview), drawn as a ghost            # the ally whose standing order is drawn brighter (the fleet panel's pick)             # Q: each bank's firing arc, filled green when charged (tactical.show_arcs)
+var lights: Callable = func() -> Array: return []   # weapon light now (Effects.lights)
+var _lights: Array = []
+var _lit: Array = []                # [texture, transform, colour]: hulls catching weapon light, added on the glow layer
 var glow: Node2D                   # engine glow, drawn added
 
 var _trails: Dictionary = {}       # ordnance id -> PackedVector2Array of world points, newest last
@@ -183,6 +188,8 @@ func _length(cls: String) -> float:
 func _draw() -> void:
 	if picture.is_empty():
 		return
+	_lights = lights.call()
+	_lit.clear()
 	_draw_grid()
 	var all := ships()
 	var cycle := float(picture.get("tick", 0)) / 10.0
@@ -770,9 +777,37 @@ func _draw_own(id: int, s: Dictionary, p: Vector2, k: float, course: float, ours
 			_draw_hull(cls, p, course, k, colour.lerp(Stealth.CLOAK, 0.6), 0.08 + 0.3 * flicker, 1.0)
 	elif tex != null:
 		_draw_sprite(tex, cls, s, p, course, k, Color.WHITE)
+		var light: Variant = _light_on(p, 100.0 * k)
+		if light != null:
+			var scale := Art.sprite_scale(_art_id(cls), float(s["length"]), k)
+			var off := Vector2(0, -Art.sprite_offset(_art_id(cls)) * k).rotated(deg_to_rad(course))
+			_lit.append([tex, Transform2D(deg_to_rad(course), Vector2(scale, scale), 0.0, p + off), light])
 	elif cls != "":
 		_draw_hull(cls, p, course, k, colour, 0.22, 1.0)
 	_draw_shields(id, p, course, 62.0 * k)
+
+
+## The weapon light falling on a ship `size` pixels across at `p`: its colour, at its strength, or null
+## (tactical._light_on: lights nearer count more, up to HULL_LIGHT_MAX).
+func _light_on(p: Vector2, size: float) -> Variant:
+	var r := 0.0
+	var g := 0.0
+	var b := 0.0
+	var tot := 0.0
+	for lt: Array in _lights:
+		var d := maxf(0.0, (lt[0] as Vector2).distance_to(p) - size * 0.5)
+		if d >= float(lt[1]):
+			continue
+		var f := float(lt[3]) * pow(1.0 - d / float(lt[1]), 2.0)
+		var c: Color = lt[2]
+		r += c.r * f
+		g += c.g * f
+		b += c.b * f
+		tot += f
+	if tot < 0.04:
+		return null
+	var amount := minf(HULL_LIGHT_MAX, tot) * 0.75
+	return Color(r / tot * amount, g / tot * amount, b / tot * amount)
 
 
 func _draw_sprite(tex: Texture2D, cls: String, s: Dictionary, p: Vector2, course: float, k: float, tint: Color) -> void:
@@ -931,6 +966,22 @@ func _draw_ordnance() -> void:
 
 
 ## A faction's colour from the catalogue ([r, g, b] 0..255), or `fallback`.
+## A ship's phasers as our side can see her: her race's colour and style ("beam", "pulse" or "cutter") for our own
+## or a contact we have identified; light grey beams for one we can't (effects._shot with tactical.faction_seen).
+func weapon(id: int) -> Array:
+	var race := ""
+	var own: Dictionary = picture.get("own", {}).get(str(id), {})
+	if not own.is_empty():
+		race = str(own.get("faction", ""))
+	else:
+		var v: Dictionary = picture.get("contacts", {}).get(str(id), {}).get("view", {})
+		if bool(v.get("identified", false)) and v.get("cls") != null:
+			var cls := str(v["cls"])
+			race = str(catalogue.get("classes", {}).get(cls, {}).get("faction", cls.split(".")[0]))
+	var f: Dictionary = catalogue.get("factions", {}).get(race, {})
+	return [_colour(f.get("phaser_color"), UNKNOWN_WEAPON), str(f.get("phaser_style", "beam"))]
+
+
 static func _colour(rgb: Variant, fallback: Color) -> Color:
 	if rgb is Array and (rgb as Array).size() >= 3:
 		return Color8(int(rgb[0]), int(rgb[1]), int(rgb[2]))
@@ -1008,6 +1059,11 @@ func _draw_glow() -> void:
 	if picture.is_empty():
 		return
 	_draw_transits()
+	for lit: Array in _lit:              # hulls catching weapon light: the art again, tinted by it, added on
+		glow.draw_set_transform_matrix(lit[1])
+		var tex: Texture2D = lit[0]
+		glow.draw_texture(tex, -tex.get_size() / 2.0, lit[2])
+	glow.draw_set_transform_matrix(Transform2D.IDENTITY)
 	for h: Array in _halos:              # torpedo light (blast.add_light)
 		var hr := float(h[1])
 		var hc: Color = h[2]

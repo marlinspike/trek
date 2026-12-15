@@ -8,7 +8,6 @@ extends Node2D
 ## Positions come from the map each frame (`where`, a ship's screen point) so a hit stays on the ship it struck.
 
 const SHIELD_FACINGS := [0.0, 60.0, 300.0, 120.0, 240.0, 180.0]   # each shield sector's bearing off the bow
-const BEAM_LIFE := 0.45
 const SHIELD_LIFE := 0.7
 const RIPPLE_LIFE := 1.2
 const COLLAPSE_LIFE := 1.1
@@ -23,6 +22,7 @@ var where: Callable            # (ship id) -> Variant: her screen point now, or 
 var length_px: Callable        # (ship id) -> float: how long she is drawn, pixels
 var heading: Callable          # (ship id) -> float: her course, degrees
 var is_ours: Callable          # (ship id) -> bool
+var weapon: Callable           # (ship id) -> [Color, style]: her race's phasers, as we can see her (map.weapon)
 var now := 0.0                 # the screen clock, seconds
 
 var _live: Array[Dictionary] = []
@@ -30,6 +30,8 @@ var _shader_shield: Shader = preload("res://shaders/shield.gdshader")
 var _soft: Texture2D = Art.soft(128, 0.25)
 var _spark: Texture2D = Art.soft(32, 0.05)
 var _blank: Texture2D
+var _rng := RandomNumberGenerator.new()
+var _landing := {}             # [shooter, ship hit] -> seconds until this tick's shot lands, for the vents
 
 
 func _ready() -> void:
@@ -65,13 +67,23 @@ func count() -> int:
 ## Take one tick's events (a `Ticked` news item's list).
 func take(events: Array) -> void:
 	var shielded := {}      # ship id -> this tick's shield hit, to tell a torpedo bursting on a shield
+	var through := {}       # [shooter, ship hit] -> did this tick's blow get through her shield to the hull?
+	_landing = {}
 	for e: Dictionary in events:
+		var attacker: Variant = e.get("attacker")
 		if e.get("kind") == "ShieldHit":
 			shielded[int(e["ship_id"])] = e
+			if attacker != null:
+				var key := [int(attacker), int(e["ship_id"])]
+				through[key] = bool(through.get(key, false)) or float(e.get("penetrated", 0.0)) > 0.5 \
+					or bool(e.get("collapsed", false))
+		elif e.get("kind") == "HullHit" and attacker != null and float(e.get("amount", 0.0)) > 0.0:
+			through[[int(attacker), int(e["ship_id"])]] = true
+	for e: Dictionary in events:            # shots first: the blows they land are reported before the shot itself
+		if e.get("kind") == "PhaserFired":
+			_beam(e, through)
 	for e: Dictionary in events:
 		match str(e.get("kind", "")):
-			"PhaserFired":
-				_beam(e)
 			"ShieldHit":
 				if bool(e.get("collapsed", false)):
 					_shield(e, "collapse")
@@ -80,6 +92,7 @@ func take(events: Array) -> void:
 			"HullHit":
 				if float(e.get("amount", 0.0)) > 0.0:
 					_hull(e)
+					_vent(e)
 			"Detonation":
 				_detonation(e, shielded)
 			"OrdnanceDestroyed":
@@ -93,6 +106,14 @@ func _process(delta: float) -> void:
 	for i in range(_live.size() - 1, -1, -1):
 		var fx: Dictionary = _live[i]
 		fx["age"] = float(fx["age"]) + delta * hurry
+		if fx["kind"] == "spark" or fx["kind"] == "vent":
+			if float(fx["age"]) > 0.0:
+				fx["off"] = (fx["off"] as Vector2) + (fx["v"] as Vector2) * delta * hurry
+				if fx["kind"] == "spark":
+					fx["v"] = (fx["v"] as Vector2) * pow(0.96, delta * 60.0)
+		elif fx["kind"] == "beam" and not bool(fx["shot"]["landed"]) and float(fx["age"]) >= float(Beams.timeline(fx["shot"])[1]):
+			fx["shot"]["landed"] = true
+			_splash(fx)
 		if fx["age"] >= fx["life"]:
 			if fx.has("node"):
 				(fx["node"] as Node).queue_free()
@@ -109,11 +130,33 @@ func _draw() -> void:
 		var t: float = float(fx["age"]) / float(fx["life"])
 		match str(fx["kind"]):
 			"beam":
-				_draw_beam(fx, t)
+				Beams.draw(self, fx["shot"], float(fx["age"]), view, where, length_px, _soft, now, float(fx["scale"]))
+			"spark":
+				_draw_spark(fx, t)
+			"vent":
+				_draw_vent(fx, t)
 			"flash":
 				_draw_flash(fx, t)
 			"breakup":
 				_draw_breakup(fx, t)
+
+
+## The light of shots landing, banks firing and ships going up, right now (effects.lights on the Pygame screen):
+## [screen point, reach px, colour, strength 0..1]. The map lights the hulls round each (map._light_on).
+func lights() -> Array:
+	var out := []
+	for fx: Dictionary in _live:
+		var t: float = float(fx["age"]) / float(fx["life"])
+		match str(fx["kind"]):
+			"beam":
+				out.append_array(Beams.lights(fx["shot"], float(fx["age"]), view, where, length_px))
+			"flash":
+				var at: Variant = _point(fx)
+				if at != null:
+					out.append([at, float(fx["px"]) * 5.0, fx["colour"], 0.7 * (1.0 - t)])
+			"breakup":
+				out.append([_screen(fx["at"]), 20.0 + float(fx["px"]) * 3.0, Color(1.0, 0.75, 0.5), 0.8 * pow(1.0 - t, 1.5)])
+	return out.filter(func(lt: Array) -> bool: return float(lt[3]) > 0.02)
 
 
 # ------------------------------------------------------------------ making them
@@ -129,7 +172,7 @@ func _screen(world: Vector2) -> Vector2:
 	return view.to_screen(world.x, world.y)
 
 
-func _beam(e: Dictionary) -> void:
+func _beam(e: Dictionary, through: Dictionary) -> void:
 	var sid := int(e["ship_id"])
 	var from: Variant = where.call(sid)
 	if from == null:
@@ -140,13 +183,59 @@ func _beam(e: Dictionary) -> void:
 	if scale <= 0.0:
 		return
 	var hits: Array = e.get("hits", [])
-	var to := int(hits[0]) if hits.size() > 0 else -1
-	var to_at: Variant = where.call(to) if to >= 0 else null
-	var power := clampf(float(e.get("power", 1.0)), 0.2, 1.0) * (0.5 if bool(e.get("defensive", false)) else 1.0)
-	var colour: Color = Look.PHASER_FRIEND if is_ours.call(sid) else Look.PHASER
-	_add("beam", BEAM_LIFE, scale, {"from": sid, "from_off": origin - (from as Vector2), "to": to,
-		"to_off": end - (to_at as Vector2) if to_at != null else Vector2.ZERO, "end": end, "colour": colour,
-		"power": power})
+	var to := int(hits[0]) if hits.size() > 0 and where.call(int(hits[0])) != null else -1
+	var look: Array = weapon.call(sid) if weapon.is_valid() else [Look.PHASER, "beam"]
+	var strip := float(length_px.call(sid)) / maxf(view.zoom, 1e-6) * 0.3
+	var shot := Beams.make(e, look[0], str(look[1]), strip, to, not bool(through.get([sid, to], false)),
+		_rng.randi_range(0, 65535))
+	_add("beam", float(Beams.timeline(shot)[3]), scale, {"shot": shot})
+	for hit: Variant in hits:
+		var key := [sid, int(hit)]
+		_landing[key] = maxf(float(_landing.get(key, 0.0)), float(Beams.timeline(shot)[1]))
+
+
+## A beam landing: sparks thrown off the shield where it stopped, or off the hull it reached (effects._splash).
+func _splash(fx: Dictionary) -> void:
+	var b: Dictionary = fx["shot"]
+	var to := int(b["to"])
+	if to < 0 or bool(b["defensive"]):
+		return
+	var at: Variant = where.call(to)
+	if at == null:
+		return
+	var px := maxf(float(length_px.call(to)), Beams.MIN_HULL_PX)
+	var from := view.to_screen(float(b["x0"]), float(b["y0"]))
+	var out := (from - (at as Vector2)).normalized()
+	var off := out * px * (0.62 if bool(b["on_shield"]) else 0.19)
+	var c: Color = (b["colour"] as Color).lerp(Color.WHITE, 0.5) if bool(b["on_shield"]) else Color8(255, 214, 140)
+	for i in int(4 + 6 * minf(1.0, Beams.weight(b))):
+		var v := out.rotated(_rng.randf_range(-1.2, 1.2)) * px * _rng.randf_range(0.3, 1.0)
+		_add("spark", _rng.randf_range(0.2, 0.5), float(fx["scale"]), {"ship": to, "off": off, "v": v, "colour": c})
+
+
+## A breach: gas and fire vent from the side the blow came from, more the harder it hit (effects._vent).
+func _vent(e: Dictionary) -> void:
+	var sid := int(e["ship_id"])
+	var at: Variant = where.call(sid)
+	if at == null:
+		return
+	var scale := director.moment(at, view.rect, false, now)
+	if scale <= 0.0:
+		return
+	var px := maxf(float(length_px.call(sid)), Beams.MIN_HULL_PX)
+	var attacker: Variant = e.get("attacker")
+	var dir := Vector2.from_angle(_rng.randf() * TAU)
+	var delay := 0.0
+	if attacker != null:
+		var them: Variant = where.call(int(attacker))
+		if them != null and (them as Vector2) != (at as Vector2):
+			dir = ((them as Vector2) - (at as Vector2)).normalized()
+		delay = float(_landing.get([int(attacker), sid], 0.0))
+	for i in int(3 + minf(7.0, float(e.get("amount", 0.0)) / 6.0)):
+		var v := dir.rotated(_rng.randf_range(-0.6, 0.6)) * px * _rng.randf_range(0.25, 0.7)
+		var fx := _add("vent", _rng.randf_range(0.9, 1.8), scale, {"ship": sid, "off": dir * px * 0.2, "v": v,
+			"size": _rng.randf_range(2.0, 4.0)})
+		fx["age"] = -(delay + _rng.randf_range(0.0, 0.25))      # it waits for the blow to land
 
 
 func _shield(e: Dictionary, how: String) -> void:
@@ -261,27 +350,26 @@ func _place_shields() -> void:
 		mat.set_shader_parameter("hit_angle", deg_to_rad(float(heading.call(int(fx["ship"]))) + float(fx["sector"])))
 
 
-func _draw_beam(fx: Dictionary, t: float) -> void:
-	var from: Variant = where.call(int(fx["from"]))
-	if from == null:
+func _draw_spark(fx: Dictionary, t: float) -> void:
+	if t < 0.0:
 		return
-	var a: Vector2 = (from as Vector2) + (fx["from_off"] as Vector2)
-	var z: Vector2 = fx["end"]
-	if int(fx["to"]) >= 0:
-		var to: Variant = where.call(int(fx["to"]))
-		if to != null:
-			z = (to as Vector2) + (fx["to_off"] as Vector2)
-	var reach := clampf(t / 0.12, 0.0, 1.0)            # the beam crosses the gap in its first moment
-	var fade := 1.0 - smoothstep(0.35, 1.0, t)
-	var k: float = float(fx["scale"]) * float(fx["power"]) * fade
+	var at: Variant = _point(fx)
+	if at == null:
+		return
 	var c: Color = fx["colour"]
-	var tip := a.lerp(z, reach)
-	draw_line(a, tip, director.capped(Color(c.r, c.g, c.b, 0.25 * k)), 3.5, true)
-	draw_line(a, tip, director.capped(Color(c.r * 1.25, c.g * 1.25, c.b * 1.25, 0.85 * k)), 1.3, true)
-	if reach >= 1.0:
-		var glow := 9.0 * k + 3.0
-		draw_texture_rect(_soft, Rect2(z - Vector2(glow, glow), Vector2(glow, glow) * 2.0), false,
-			director.capped(Color(c.r * 1.4, c.g * 1.4, c.b * 1.4, 0.8 * k)))
+	draw_circle(at, 2.0 if t < 0.5 else 1.0, Color(c.r, c.g, c.b, (1.0 - t) * float(fx["scale"])), true, -1.0, true)
+
+
+## Fire, cooling to grey gas, spreading as it drifts out (effects.draw: vents).
+func _draw_vent(fx: Dictionary, t: float) -> void:
+	if t < 0.0:
+		return
+	var at: Variant = _point(fx)
+	if at == null:
+		return
+	var c := Color8(255, 190, 120).lerp(Color8(150, 160, 175), minf(1.0, t * 2.5))
+	var r := maxf(1.0, float(fx["size"]) * (1.0 + 2.5 * t))
+	draw_circle(at, r, Color(c.r, c.g, c.b, 0.43 * pow(1.0 - t, 1.5) * float(fx["scale"])), true, -1.0, true)
 
 
 func _draw_flash(fx: Dictionary, t: float) -> void:

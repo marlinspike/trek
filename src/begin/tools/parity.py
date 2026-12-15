@@ -46,6 +46,8 @@ MOMENTS: tuple[Moment, ...] = (
            ((20.0, "pursue wraith"), (29.0, "type scan hydra")), note="a pursuit tether, and a scan being typed"),
     Moment("pointing", ("M24",), ("preset", "dreadnought-duel"), 30.0, ((28.0, "point 3"), (29.0, "type pursue him")),
            note="the mouse on the Hydra: \"pursue him\" previews her"),
+    Moment("weapon-light", ("M25",), ("preset", "dreadnought-duel"), 40.3, ((40.0, "fire phasers"),),
+           note="phasers landing light the hulls round them"),
     Moment("ambush-plasma", ("M6", "M8"), ("preset", "romulan-ambush"), 35.0, note="plasma rounds, cloaked hunters"),
 )
 
