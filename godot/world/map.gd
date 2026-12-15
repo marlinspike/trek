@@ -29,6 +29,7 @@ var _wakes: Dictionary = {}        # ship id -> Array of Vector3(x, y, cycle)
 var _shapes: Dictionary = {}       # class id -> Array of [role, PackedVector2Array in hull units]
 var _font: Font
 var _soft: Texture2D = Art.soft(64, 0.2)
+var _labels := Labels.new()
 
 
 func _ready() -> void:
@@ -161,14 +162,52 @@ func _draw() -> void:
 	var player := int(picture["player"]) if picture.get("player") != null else -1
 	if target >= 0 and all.has(target) and all.has(player):
 		_dashed(all[player]["at"], all[target]["at"], Color(Look.HOSTILE, 0.45))
-	var names := _group(all, {target: true, player: true})
+	var grouped := _group(all, {target: true, player: true})
 	for id: int in all:
-		_draw_ship(id, all[id], id == target, names.get(id, ""), id == player)
+		_draw_ship(id, all[id], id == target, id == player)
+	_draw_names(all, grouped, target, player)
 	_draw_scale()
 
 
+## Every name, placed so none covers another name or another ship (world/labels.gd, as ui/labels.py).
+func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int) -> void:
+	var names: Dictionary = grouped["names"]
+	var reach: Dictionary = grouped["reach"]
+	var me: Variant = all[player]["at"] if all.has(player) else null
+	var asks: Array = []
+	var hulls: Array = []
+	for id: int in all:
+		var s: Dictionary = all[id]
+		var p: Vector2 = s["at"]
+		var half := maxf(Art.hull_k(float(s["length"]), view.zoom) * 45.0, 14.0)
+		hulls.append([id, p.x, p.y, half])
+		var name: String = names.get(id, "")
+		if name == "":
+			continue
+		var w := _font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x
+		var ours := id == player
+		var rank := 0.0 if ours else (1.0 if id == target else 2.0 + (p.distance_to(me) / 1e5 if me != null else 0.0))
+		asks.append(Labels.ask(id, p, half + 4.0, w, 26.0 if ours else 14.0, rank, ours or id == target,
+			reach.get(id)))
+	var spots := _labels.place(asks, view.rect, hulls)
+	var ascent := _font.get_ascent(NAME_SIZE)
+	for id: int in spots:
+		var s: Dictionary = all[id]
+		var r: Rect2 = spots[id]
+		var alpha := 1.0 if bool(s["seen"]) else 0.45
+		if bool(s["cloaked"]):
+			alpha *= 0.35
+		var at := r.position + Vector2(0, ascent)
+		var name: String = names[id]
+		draw_string_outline(_font, at, name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, 4, Color(Look.BG, 0.85 * alpha))
+		draw_string(_font, at, name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, Color(s["colour"] as Color, alpha))
+		if id == player:
+			var warp := "w%.1f" % absf(float(s["warp"]))
+			draw_string(Look.font("mono"), at + Vector2(0, 14), warp, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.TEXT_DIM)
+
+
 ## Ships close together on screen share one name, "Gargoyle (DR)  +8"; the target and our own ship always keep
-## theirs (tactical._group_labels). Returns id -> the name to write ("" for none).
+## theirs (tactical._group_labels). Returns {names: id -> the name to write, reach: id -> its group's right edge}.
 func _group(all: Dictionary, keep: Dictionary) -> Dictionary:
 	var order: Array = all.keys()
 	order.sort_custom(func(a: int, b: int) -> bool:
@@ -177,6 +216,7 @@ func _group(all: Dictionary, keep: Dictionary) -> Dictionary:
 		return ka < kb if ka != kb else a < b)
 	var placed: Array = []          # [named id, screen point]
 	var more := {}
+	var reach := {}                 # a group's named ship -> screen x of its right-most ship (its name goes past it)
 	for id: int in order:
 		var p: Vector2 = all[id]["at"]
 		var near := -1
@@ -187,6 +227,7 @@ func _group(all: Dictionary, keep: Dictionary) -> Dictionary:
 					break
 		if near >= 0:
 			more[near] = int(more.get(near, 0)) + 1
+			reach[near] = maxf(float(reach.get(near, p.x)), p.x)
 			placed.append([near, p])
 		else:
 			placed.append([id, p])
@@ -195,7 +236,7 @@ func _group(all: Dictionary, keep: Dictionary) -> Dictionary:
 	for id: int in more:
 		var n := int(more[id])
 		out[id] = str(all[id]["name"]) + ("  +%d" % n if n > 0 else "")
-	return out
+	return {"names": out, "reach": reach}
 
 
 func _draw_wake(path: PackedVector2Array, s: Dictionary) -> void:
@@ -273,7 +314,7 @@ func _draw_grid() -> void:
 		y += step
 
 
-func _draw_ship(id: int, s: Dictionary, targeted: bool, name: String, ours: bool) -> void:
+func _draw_ship(id: int, s: Dictionary, targeted: bool, _ours: bool) -> void:
 	var p: Vector2 = s["at"]
 	if not view.rect.grow(80).has_point(p):
 		return
@@ -300,17 +341,6 @@ func _draw_ship(id: int, s: Dictionary, targeted: bool, name: String, ours: bool
 		_draw_shields(id, p, course, 62.0 * k)
 	if targeted:
 		_draw_brackets(p, maxf(px * 0.6, 18.0), Look.HOSTILE)
-	if name != "":
-		var size := NAME_SIZE
-		var at := p + Vector2(maxf(px * 0.45, 14.0) + 4.0, 4.0)
-		if ours:
-			var w := _font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-			at = p - Vector2(maxf(px * 0.45, 14.0) + 8.0 + w, -4.0)
-		draw_string_outline(_font, at, name, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, Color(Look.BG, 0.85 * alpha))
-		draw_string(_font, at, name, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(colour, alpha))
-		if ours:
-			var warp := "w%.1f" % absf(float(s["warp"]))
-			draw_string(Look.font("mono"), at + Vector2(0, 14), warp, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.TEXT_DIM)
 
 
 ## Our ships' shields: an arc for each one that is up, bluer the stronger it is (tactical._shield_ring).
