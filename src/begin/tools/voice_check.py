@@ -152,7 +152,7 @@ def godot_way(godot: str, folder: Path, env: dict[str, str]) -> tuple[list[dict[
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m begin.tools.voice_check", description=__doc__.split("\n")[0])
-    ap.add_argument("--godot", default=os.environ.get("GODOT", "godot"), help="the Godot 4.7 binary")
+    ap.add_argument("--godot", default=os.environ.get("GODOT", "godot"), help="the Godot 4.8 binary")
     ap.add_argument("--out", type=Path, default=None, help="folder for the recordings and the report")
     ap.add_argument("--voice", default="Samantha", help="the macOS voice that speaks the orders")
     ap.add_argument("--wavs", type=Path, default=None, help="recordings made elsewhere (p-N.wav and g-N.wav)")

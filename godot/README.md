@@ -1,6 +1,6 @@
 # The Godot screen
 
-A second screen for BEGIN : TREK, built with [Godot 4.7](https://godotengine.org). It holds no game: it plays
+A second screen for BEGIN : TREK, built with [Godot 4.8](https://godotengine.org). It holds no game: it plays
 the Python game through `python -m begin --serve`, exactly as `docs/protocol/README.md` describes, so everything
 the officers say and decide stays in one place. The Pygame window remains the game's release until the switch at
 the end of phase 4 of the plan.

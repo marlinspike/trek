@@ -27,7 +27,7 @@ SCREEN_DIR = "screen"                    # inside the downloadable build
 SCREEN_NAME = "begin-screen"             # Godot's program and the screen's pack, by this name
 HOME_DIR = "godot-home"                  # in the config folder: the screen's home folder
 KEPT = ("HOME", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME")
-NO_SCREEN = ("This copy of the game has no Godot screen. From the checkout, set GODOT to the Godot 4.7 program "
+NO_SCREEN = ("This copy of the game has no Godot screen. From the checkout, set GODOT to the Godot 4.8 program "
              "(or put Godot.app in godot/), or run godot/run.sh.")
 
 

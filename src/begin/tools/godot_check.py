@@ -89,7 +89,7 @@ def first_difference(a: Any, b: Any, path: str = "") -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m begin.tools.godot_check", description=__doc__.split("\n")[0])
-    ap.add_argument("--godot", default=os.environ.get("GODOT", "godot"), help="the Godot 4.7 binary")
+    ap.add_argument("--godot", default=os.environ.get("GODOT", "godot"), help="the Godot 4.8 binary")
     ap.add_argument("--battles", type=int, default=120)
     ap.add_argument("--first-seed", type=int, default=1)
     ap.add_argument("--seconds", type=float, default=30.0, help="battle seconds per battle")

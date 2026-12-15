@@ -49,8 +49,15 @@ def godot_program(templates: Path, out: Path) -> None:
     if sys.platform == "darwin":                 # a whole template app: only its program is wanted
         zipped = out.with_suffix(".zip")
         zipped.write_bytes(data)
-        with zipfile.ZipFile(zipped) as z:
-            data = z.read("macos_template.app/Contents/MacOS/godot_macos_release.universal")
+        arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x86_64"
+        with zipfile.ZipFile(zipped) as z:          # 4.8 ships one program per chip; 4.7 shipped one for both
+            names = set(z.namelist())
+            for name in (f"godot_macos_release.{arch}", "godot_macos_release.universal"):
+                if f"macos_template.app/Contents/MacOS/{name}" in names:
+                    data = z.read(f"macos_template.app/Contents/MacOS/{name}")
+                    break
+            else:
+                raise SystemExit(f"no macOS {arch} program in the templates")
         zipped.unlink()
     out.write_bytes(data)
     out.chmod(out.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
@@ -69,7 +76,7 @@ def export_pack(godot: str, out: Path, home: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--godot", default=os.environ.get("GODOT"), help="the Godot 4.7 program (the editor)")
+    ap.add_argument("--godot", default=os.environ.get("GODOT"), help="the Godot 4.8 program (the editor)")
     ap.add_argument("--templates", type=Path, required=True,
                     help="Godot's export templates: the .tpz file, or a folder of its files")
     ap.add_argument("--stage", type=Path, default=ROOT / "build" / "screen-stage")
