@@ -65,6 +65,8 @@ READS: dict[str, str] = {
     "session.battle.BattleSession.title": "picture:SessionFeed.title",
     "session.battle.BattleSession.trust": "picture:OfficerFeed.trust",
     "session.battle.BattleSession.update": "screen:the server keeps the battle's clock",
+    "session.moments.Moments.*": "screen:the server slows its own clock for a decisive moment (session/moments.py)",
+    "session.moments:fates": "screen:the server slows its own clock for a decisive moment (session/moments.py)",
     "session.prefs.BridgePrefs.classic": "picture:SessionFeed.classic",
     "session.prefs.BridgePrefs.focus": "picture:BridgePrefs.focus",
     "session.prefs.BridgePrefs.map_orders": "picture:BridgePrefs.map_orders",

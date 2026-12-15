@@ -49,6 +49,9 @@ var _cloak_flashes: Array = []      # [world point, when]: an enemy fired throug
 var _hail: Array = [-1, 0.0]        # [the ship on the channel, when it opened]
 var _lock: Array = [-1, 0.0]        # [target id, when she was picked]
 var _split: Dictionary = {}         # ships some of our banks or tubes are also locked on (split fire)
+var _streaks: Array = []            # ships dropping out of warp: {from (world), ship, born, colour}
+var _shimmers: Array = []           # transporters at work: {ship, born, life, appearing, looks, seed}
+var _glints: Array = []             # the line of glints crossing between the two ends
 var _halos: Array = []              # this frame's torpedo light, added on by the glow layer
 
 
@@ -300,9 +303,53 @@ func _draw_plasma() -> void:
 		Stealth.fire_flash(self, view.to_screen(w.x, w.y), maxf(14.0, 60.0 * Art.hull_k(300.0, view.zoom)), now - float(f[1]))
 
 
+## Warp streaks and transporter shimmer, on the added layer; each rides along with her ship.
+func _draw_transits() -> void:
+	var all := ships()
+	_streaks = _streaks.filter(func(st: Dictionary) -> bool: return now - float(st["born"]) < Transits.STREAK_LIFE)
+	for st: Dictionary in _streaks:
+		if all.has(int(st["ship"])):
+			var w: Vector2 = st["from"]
+			Transits.streak(glow, view.to_screen(w.x, w.y), all[int(st["ship"])]["at"], st["colour"], now - float(st["born"]))
+	_shimmers = _shimmers.filter(func(sh: Dictionary) -> bool: return now - float(sh["born"]) < float(sh["life"]))
+	for sh: Dictionary in _shimmers:
+		if all.has(int(sh["ship"])):
+			var s: Dictionary = all[int(sh["ship"])]
+			Transits.shimmer(glow, s["at"], float(s["length"]) * view.zoom, now - float(sh["born"]), float(sh["life"]),
+				bool(sh["appearing"]), sh["looks"][0], sh["looks"][1], int(sh["seed"]), now, _soft)
+	_glints = _glints.filter(func(g: Dictionary) -> bool: return now - float(g["born"]) < 1.2)
+	for g: Dictionary in _glints:                 # ten glints crossing, each a moment after the last
+		var a: Vector2 = g["from"]
+		var b: Vector2 = g["to"]
+		for k in 10:
+			var t := (k + 0.5) / 10.0
+			var age := now - float(g["born"]) - 0.15 - 0.4 * t
+			if age < 0.0 or age > 0.5:
+				continue
+			var w := a.lerp(b, t)
+			glow.draw_circle(view.to_screen(w.x, w.y), 1.5, Color(g["colour"] as Color, 1.0 - age / 0.5))
+
+
 ## This tick's events the map itself marks: a ship firing through her cloak (tactical, CloakFlash).
 func take(events: Array) -> void:
 	var own: Dictionary = picture.get("own", {})
+	var all := ships()
+	for e: Dictionary in events:
+		var kind := str(e.get("kind", ""))
+		if kind == "ShipArrived" and all.has(int(e["ship_id"])):
+			var s: Dictionary = all[int(e["ship_id"])]
+			var o: Array = e.get("origin", [0.0, 0.0])
+			_streaks.append({"from": Vector2(float(o[0]), float(o[1])), "ship": int(e["ship_id"]), "born": now,
+				"colour": (Look.FRIEND if bool(s["own"]) else Look.HOSTILE).lerp(Color.WHITE, 0.3)})
+		elif kind == "Beamed" and all.has(int(e["ship_id"])) and all.has(int(e["target"])):
+			var race := str(all[int(e["ship_id"])].get("faction", "federation"))
+			var looks: Array = Transits.SHIMMER.get(race, Transits.SHIMMER["federation"])
+			var seed := randi()
+			_shimmers.append({"ship": int(e["ship_id"]), "born": now, "life": 1.3, "appearing": false, "looks": looks, "seed": seed})
+			_shimmers.append({"ship": int(e["target"]), "born": now + 0.45, "life": 2.2, "appearing": true, "looks": looks, "seed": seed + 1})
+			var a: Vector2 = all[int(e["ship_id"])]["world"]
+			var b: Vector2 = all[int(e["target"])]["world"]
+			_glints.append({"from": a, "to": b, "born": now, "colour": looks[1]})
 	for e: Dictionary in events:
 		if str(e.get("kind", "")) == "CloakFlash":
 			if own.has(str(int(e["ship_id"]))):
@@ -960,6 +1007,7 @@ func _draw_threat(p: Vector2, prox: float) -> void:
 func _draw_glow() -> void:
 	if picture.is_empty():
 		return
+	_draw_transits()
 	for h: Array in _halos:              # torpedo light (blast.add_light)
 		var hr := float(h[1])
 		var hc: Color = h[2]

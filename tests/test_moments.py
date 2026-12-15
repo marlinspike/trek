@@ -6,7 +6,7 @@ from __future__ import annotations
 from begin.crew.hails import Comms, load_lines
 from begin.sim.events import CaptainMood
 from begin.sim.ship import Kind
-from begin.ui.moments import DIP, EASE, HOLD, LOW, Moments
+from begin.session.moments import DIP, EASE, HOLD, LOW, Moments
 
 
 def test_a_moment_dips_holds_and_eases_back() -> None:
@@ -124,3 +124,35 @@ def test_what_we_wrecked_stays_marked_on_her_hull(content) -> None:  # type: ign
     pic = sc.view._pictures.get(enemy.id)
     assert calls and pic is not None
     assert any(s.damage is not None and s.damage >= 50 for s in pic.systems if s.kind == Kind.DRIVE)
+
+
+def test_the_session_slows_for_a_moment_when_it_keeps_the_clock() -> None:
+    from begin.remote.server import open_battle
+
+    calm, moved = open_battle({"quick": 3}), open_battle({"quick": 3, "moments": True})
+    for s in (calm, moved):
+        s.paused = False
+        s.update(1.0)
+    assert not calm.moments.enabled and moved.moments.enabled
+    moved.moments.age = DIP                         # the bottom of a moment: a breath at LOW speed
+    before = moved.obs.tick
+    ran = moved.update(1.0)
+    assert ran == moved.obs.tick - before and ran <= round(10 * LOW) + 1 and calm.update(1.0) == 10
+
+
+def test_a_ship_finished_is_a_moment_for_every_screen() -> None:
+    from begin.remote.server import open_battle
+    from begin.session.moments import fates
+
+    s = open_battle({"preset": "dreadnought-duel", "moments": True})
+    s.paused = False
+    s.update(2.0)
+    seen = {c.id for c in s.obs.hostile_contacts() if c.visible}
+    assert seen and set(fates(s.obs, set()).values()) == {"alive"}
+    victim = s.world.ships[min(seen)]
+    from begin.sim.ship import ShipStatus
+
+    victim.status = ShipStatus.DESTROYED            # blown apart, which everyone can tell
+    for _ in range(3):
+        s.update(0.2)
+    assert s.moments.last == "gone" and s.moments.factor() < 1.0

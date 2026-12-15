@@ -62,7 +62,7 @@ class BridgeMixin(SceneState):
     def effective_speed(self: BattleScene) -> float:
         """The speed the battle runs at this frame: the captain's, eased down while they give an order."""
         k = self.focus_k
-        beat = self.moments.factor()            # [E] a decisive moment slows it for a breath (ui/moments.py)
+        beat = self.moments.factor()            # [E] a decisive moment slows it for a breath (session/moments.py)
         if k <= 0:
             return self.speed * beat
         floor = 0.0 if self.prefs.focus == "pause" else min(self.speed, FOCUS_SPEED)
