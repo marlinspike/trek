@@ -44,6 +44,7 @@ var _drift := 0.0
 var _ended := ""
 var _visible: Dictionary = {}
 var _skipped := false
+var _skipping := false
 var _captain_speed := 1.0
 var _over_at := -1.0              # screen seconds when the battle's outcome was decided
 var _battles := 0
@@ -84,6 +85,8 @@ func _ready() -> void:
 	if args.has("difficulty"):
 		battle.append_array(["--difficulty", args["difficulty"]])
 	link.start(str(args.get("python", Launcher.python())), battle, args.has("lockstep"))
+	if args.has("lockstep"):
+		link.wait_for_picture()             # filming: the first frame shows the battle, not a wait
 
 
 func _build_world() -> void:
@@ -192,6 +195,10 @@ func _on_picture(p: Dictionary) -> void:
 
 
 func _on_news(items: Array) -> void:
+	var newest := -1                       # a screen that fell behind gets many ticks at once: only the last
+	for item: Dictionary in items:         # half second of them is drawn and heard, the rest only logged
+		for e: Dictionary in item.get("events", []):
+			newest = maxi(newest, int(e.get("tick", -1)))
 	for item: Dictionary in items:
 		match str(item.get("kind", "")):
 			"Line":
@@ -200,6 +207,8 @@ func _on_news(items: Array) -> void:
 				sounds.play(str(item.get("name", "")), now, 0.0, float(item.get("level", 1.0)))
 			"Ticked":
 				var events: Array = item.get("events", [])
+				if _skipping or events.is_empty() or int(events[0].get("tick", newest)) < newest - 5:
+					continue                       # played past (before filming, or while the screen stalled)
 				effects.take(events)
 				sounds.events(events, now, func(pt: Vector2) -> Variant: return Director.heard(pt, view.rect), _ship_at, _visible)
 
@@ -283,11 +292,13 @@ func _process(delta: float) -> void:
 		_run_script()
 		if not _skipped:                   # --skip=seconds: play the battle up to there before the first frame
 			_skipped = true
+			_skipping = true
 			var until := float(args.get("skip", "0"))
 			while float(link.picture.get("tick", 0)) / 10.0 + 0.05 < until and link.state == "connected":
 				link.step_now(minf(0.5, until - float(link.picture.get("tick", 0)) / 10.0))
 				_run_script()
 				motion.record(link.picture, now)
+			_skipping = false
 		var session: Dictionary = link.picture.get("session", {})
 		if not bool(session.get("paused", true)):
 			link.step_now(delta * float(session.get("speed", 1.0)))
