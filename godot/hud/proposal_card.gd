@@ -4,9 +4,9 @@ extends PanelContainer
 ## captain is typing), or 1 to 4 for an officer's choices, and a thin bar for how long the offer stands. It
 ## shows whatever the picture's session says is waiting, so it goes away when the game says the moment passed.
 
-var _who := Label.new()
-var _what := Label.new()
-var _keys := Label.new()
+var _who: Label
+var _what: Label
+var _keys: Label
 var _bar := ColorRect.new()
 var _life := 8.0
 var _born := 0.0

@@ -230,6 +230,21 @@ def test_clock_step_is_only_for_lockstep_and_a_silent_screen_is_let_go() -> None
     assert server.stopped is not None and "silent" in server.stopped
 
 
+def test_small_lockstep_steps_add_up() -> None:
+    # a screen at a quarter speed, or above 60 frames a second, asks for less than one update each frame
+    with _served() as (server, (c,)):
+        first = server.n
+        for _ in range(8):
+            c.call("clock.step", seconds=STEP / 4)
+        assert server.n - first == 2
+        c.call("clock.step", seconds=STEP * 3)
+        assert server.n - first == 5
+        c.call("clock.set", speed=0.25)            # the clock's speed is sent exactly, not to a tenth like motion
+        c.call("clock.step", seconds=STEP)
+        c.pump(0.2)
+        assert c.picture["session"]["speed"] == 0.25
+
+
 def test_broken_framing_ends_that_screen() -> None:
     with _served() as (server, (c,)):
         c.sock.sendall(b"garbage without end" * 100)

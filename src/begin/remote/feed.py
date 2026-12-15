@@ -37,7 +37,7 @@ from ..sim.ship import Launcher, PhaserBank, PowerReport, Shield, Ship, Subsyste
 from ..sim.systems.disposition import Reading
 from ..sim.world import Outcome, PendingScan
 from ..tour.drill import LessonView
-from .values import JSON, number, plain
+from .values import JSON, NOT_MOTION, number, plain
 
 SYSTEM_DIGITS = 2       # health, charge and heat as a screen shows them
 
@@ -244,7 +244,7 @@ class SessionFeed:
     in_battle: bool
     tick_length: float                    # seconds of battle in a tick, for smooth motion between ticks
     paused: bool
-    speed: float
+    speed: float = field(metadata=NOT_MOTION)  # the captain's clock (0.25, 0.5, 1 ...): not rounded to a tenth
     chart_auto: bool
     condition: str | None
     proposal: ProposalFeed | None

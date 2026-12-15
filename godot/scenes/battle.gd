@@ -294,14 +294,17 @@ func _process(delta: float) -> void:
 			_skipped = true
 			_skipping = true
 			var until := float(args.get("skip", "0"))
-			while float(link.picture.get("tick", 0)) / 10.0 + 0.05 < until and link.state == "connected":
-				link.step_now(minf(0.5, until - float(link.picture.get("tick", 0)) / 10.0))
+			var stuck := 0             # a paused battle (or one that has ended) doesn't move: don't wait on it forever
+			while float(link.picture.get("tick", 0)) / 10.0 + 0.05 < until and link.state == "connected" and stuck < 20:
+				var before := float(link.picture.get("tick", 0))
+				link.step_now(minf(0.5, until - before / 10.0))
 				_run_script()
+				stuck = stuck + 1 if float(link.picture.get("tick", 0)) == before else 0
 				motion.record(link.picture, now)
 			_skipping = false
 		var session: Dictionary = link.picture.get("session", {})
 		if not bool(session.get("paused", true)):
-			link.step_now(delta * float(session.get("speed", 1.0)))
+			link.step_now(delta)       # the game applies the captain's speed itself, as it does in real time
 	map.now = now
 	effects.now = now
 	var p := link.picture
