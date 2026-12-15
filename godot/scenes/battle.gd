@@ -442,13 +442,15 @@ func _take_shot(path: String) -> void:
 	_quit()
 
 
-func _foes() -> Array:
+## Where the enemies are: every contact not known to be ours for the opening frame, and only those in sight for
+## the close-up (battle_scene._frame_all and _close_in).
+func _foes(in_sight := false) -> Array:
 	var out := []
 	var side := int(link.picture.get("side", 0))
 	var contacts: Dictionary = link.picture.get("contacts", {})
 	for id: String in contacts:
 		var v: Dictionary = contacts[id].get("view", {})
-		if v.get("side") != null and int(v["side"]) == side:
+		if v.get("side") != null and int(v["side"]) == side or in_sight and not bool(v.get("visible", false)):
 			continue
 		var at: Variant = motion.at("contact:" + id, now)
 		if at != null:
@@ -464,7 +466,7 @@ func _follow_ship(delta: float) -> void:
 		var at: Variant = motion.at("own:" + str(int(player)), now)
 		if at != null:
 			me = Vector2((at as Vector3).x, (at as Vector3).y)
-	view.follow(me, _foes(), delta)
+	view.follow(me, _foes(), _foes(true), delta)
 
 
 func _run_script() -> void:

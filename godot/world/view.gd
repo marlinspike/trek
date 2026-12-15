@@ -66,8 +66,9 @@ func pan(dx: float, dy: float) -> void:
 	centre += Vector2(-dx, -dy) / zoom * Vector2(1, -1)
 
 
-## Every frame: follow `me` (world point, or null) and frame the enemies at `foes` (world points).
-func follow(me: Variant, foes: Array, dt: float) -> void:
+## Every frame: follow `me` (world point, or null), frame the enemies at `foes` at the start and close in on those
+## in sight, `seen` (world points).
+func follow(me: Variant, foes: Array, seen: Array, dt: float) -> void:
 	if me == null:
 		return
 	var here: Vector2 = me
@@ -88,7 +89,7 @@ func follow(me: Variant, foes: Array, dt: float) -> void:
 		captain_zoom = zoom
 	var nearest := INF
 	var reach := Vector2.ZERO
-	for f: Vector2 in foes:
+	for f: Vector2 in seen:
 		var d := f.distance_to(here)
 		nearest = minf(nearest, d)
 		if d <= CLOSE_RANGE:

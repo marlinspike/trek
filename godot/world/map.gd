@@ -15,6 +15,8 @@ const WAKE_POINT := 0.25           # cycles between the points of an engine wake
 const WAKE_BANDS := 4
 const SHIELD_ARC := 26.0           # degrees each side of a shield's facing that its arc spans
 const SHIELD_FACINGS := [0.0, 60.0, 300.0, 120.0, 240.0, 180.0]
+const INBOUND_RANGE := 9000.0      # an enemy round this close and heading for one of ours is marked as a threat
+const INBOUND_CONE := 14.0         # degrees either side of dead on
 
 var view: View
 var motion: Motion
@@ -32,6 +34,7 @@ var _shapes: Dictionary = {}       # class id -> Array of [role, PackedVector2Ar
 var _font: Font
 var _soft: Texture2D = Art.soft(64, 0.2)
 var _labels := Labels.new()
+var _halos: Array = []              # this frame's torpedo light, added on by the glow layer
 
 
 func _ready() -> void:
@@ -361,20 +364,19 @@ func _dashed(a: Vector2, b: Vector2, c: Color) -> void:
 		x += 12.0
 
 
-## A scale bar at the foot of the map: a round number of world units.
+## A scale bar at the foot of the map: the first round distance at least 70 pixels long (tactical._scale_bar).
 func _draw_scale() -> void:
-	var units := 100.0 / view.zoom
-	var step := pow(10.0, floorf(log(units) / log(10.0)))
-	for m: float in [5.0, 2.0, 1.0]:
-		if step * m <= units:
-			step *= m
+	var units := 50000
+	for u: int in [500, 1000, 2000, 5000, 10000, 20000, 50000]:
+		if u * view.zoom >= 70.0:
+			units = u
 			break
-	var px := step * view.zoom
-	var at := Vector2(view.rect.position.x + 24, view.rect.end.y - 18)
-	draw_line(at, at + Vector2(px, 0), Look.TEXT_FAINT, 1.0)
-	draw_line(at, at + Vector2(0, -4), Look.TEXT_FAINT, 1.0)
-	draw_line(at + Vector2(px, 0), at + Vector2(px, -4), Look.TEXT_FAINT, 1.0)
-	draw_string(Look.font("mono"), at + Vector2(px + 6, 4), StatusBar._thousands(int(step)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Look.TEXT_FAINT)
+	var px := units * view.zoom
+	var at := Vector2(view.rect.position.x + 16, view.rect.end.y - 18)
+	draw_line(at, at + Vector2(px, 0), Look.TEXT_DIM, 1.0)
+	draw_line(at + Vector2(0, -4), at + Vector2(0, 2), Look.TEXT_DIM, 1.0)
+	draw_line(at + Vector2(px, -4), at + Vector2(px, 2), Look.TEXT_DIM, 1.0)
+	draw_string(Look.font("mono"), at + Vector2(px + 6, 4), StatusBar._thousands(units), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Look.TEXT_DIM)
 
 
 func _target() -> int:
@@ -545,6 +547,9 @@ func _draw_brackets(p: Vector2, r: float, c: Color) -> void:
 
 func _draw_ordnance() -> void:
 	var ord: Dictionary = picture.get("ordnance", {})
+	var factions: Dictionary = catalogue.get("factions", {})
+	var tags: Array = []                 # salvo counts already written this frame: never one over another
+	_halos.clear()
 	for id: String in ord:
 		var o: Dictionary = ord[id]
 		var at: Variant = motion.at("ordnance:" + id, now)
@@ -552,25 +557,109 @@ func _draw_ordnance() -> void:
 			continue
 		var w: Vector3 = at
 		var p := view.to_screen(w.x, w.y)
+		var probe := str(o.get("kind", "torpedo")) == "probe"
+		var f: Dictionary = factions.get(str(o.get("faction", "")), {})
+		if not probe and not bool(o.get("friendly", false)) and _inbound(Vector2(w.x, w.y), w.z):
+			_draw_threat(p, float(o.get("prox", 0.0)))
 		if not view.rect.grow(40).has_point(p):
 			continue
-		var probe := str(o.get("kind", "torpedo")) == "probe"
-		var friendly := bool(o.get("friendly", false))
-		var c: Color = Look.PROBE if probe else (Look.TORPEDO_FRIEND if friendly else Look.TORPEDO)
-		var trail: PackedVector2Array = _trails.get(id, PackedVector2Array())
-		if trail.size() >= 2 and not probe:
-			var n := trail.size()
-			var last := p
-			for i in range(n - 1, -1, -1):
-				var q := view.to_screen(trail[i].x, trail[i].y)
-				var fade := float(i) / float(n)
-				draw_line(last, q, Color(c, 0.5 * fade), 1.5, true)
-				last = q
 		if probe:
-			var r := 4.0
-			draw_polyline(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0), p + Vector2(0, -r)]), c, 1.2, true)
-		else:
-			draw_circle(p, 2.2, c)
+			var pc: Color = _colour(f.get("torpedo_color"), Look.PROBE)
+			draw_arc(p, 4.0, 0.0, TAU, 16, pc, 1.0, true)
+			draw_circle(p, 1.0, pc)
+			if str(o.get("code", "")) != "":
+				draw_string(Look.font("mono"), p + Vector2(7, -6 + 10), str(o["code"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.dim(pc, 0.9))
+			continue
+		var seeker := o.get("follow") != null
+		var c: Color = Look.EXHAUST if seeker else _colour(f.get("torpedo_color"), Look.TORPEDO)
+		_draw_trail(id, p, c, seeker)
+		var px := Rounds.size(float(o.get("yield_", 15.0)), view.zoom)
+		var col: Color = _colour(f.get("torpedo_color"), Look.TORPEDO)
+		_halos.append_array(Rounds.draw(self, p, w.z, col, str(f.get("torpedo_style", "photon")), px, now, int(id),
+			bool(o.get("armed", true))))
+		var count := int(o.get("count", 1))
+		if count > 1:                    # a salvo flying together, which anyone can count
+			var tag := "×%d" % count
+			var mono := Look.font("mono")
+			var box := Rect2(p + Vector2(px * 2.0 + 4.0, -6.0), Vector2(mono.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x, 14))
+			var free := view.rect.encloses(box)
+			for t: Rect2 in tags:
+				free = free and not t.intersects(box)
+			if free:
+				draw_string(mono, box.position + Vector2(0, mono.get_ascent(10)), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.dim(col, 0.9))
+				tags.append(box)
+
+
+## A faction's colour from the catalogue ([r, g, b] 0..255), or `fallback`.
+static func _colour(rgb: Variant, fallback: Color) -> Color:
+	if rgb is Array and (rgb as Array).size() >= 3:
+		return Color8(int(rgb[0]), int(rgb[1]), int(rgb[2]))
+	return fallback
+
+
+## The exhaust a torpedo leaves: a faint thread, fainter the older it is, and sparks that drift apart and fade
+## (tactical._torp_trail). A plasma-seeker's takes the colour of the plasma it follows.
+func _draw_trail(id: String, p: Vector2, c: Color, seeker: bool) -> void:
+	var trail: PackedVector2Array = _trails.get(id, PackedVector2Array())
+	if trail.size() < 2:
+		return
+	var path := PackedVector2Array()
+	for q: Vector2 in trail:
+		path.append(view.to_screen(q.x, q.y))
+	path.append(p)
+	var n := path.size() - 1
+	for i in n:
+		var k := float(i + 1) / n
+		draw_line(path[i], path[i + 1], Color(c, (110.0 if seeker else 70.0) * k * k / 255.0), 1.2 if seeker else 0.75, true)
+	var warm := c.lerp(Color.WHITE, 0.35)
+	var oid := int(id)
+	for i in trail.size():
+		var k := float(i + 1) / trail.size()
+		if k <= 0.05:
+			continue
+		var age := (1.0 - k) * TRAIL_TICKS / 10.0
+		var jit := age * 9.0 + 1.0
+		var h := (oid * 92821 + i * 68917) & 0xFFFF
+		var d := Vector2(((h & 0xFF) / 255.0 - 0.5) * jit, ((h >> 8) / 255.0 - 0.5) * jit)
+		draw_circle(path[i] + d, 1.0 if k < 0.6 else 2.0, Color(warm, 190.0 * k * k / 255.0))
+
+
+## Whether an enemy round is heading for one of our ships close enough to matter (tactical._inbound).
+func _inbound(at: Vector2, course: float) -> bool:
+	var own: Dictionary = picture.get("own", {})
+	for id: String in own:
+		var s: Dictionary = own[id]
+		if not bool(s.get("exists", true)) or not bool(s.get("alive", true)):
+			continue
+		var d := Vector2(float(s["x"]), float(s["y"])) - at
+		if d.length() > INBOUND_RANGE:
+			continue
+		if d.length() < 1.0 or absf(wrapf(rad_to_deg(atan2(d.x, d.y)) - course, -180.0, 180.0)) < INBOUND_CONE:
+			return true
+	return false
+
+
+## An enemy round inbound: its fuse radius ringed faintly, or a chevron at the map's edge pointing the way it
+## comes from when it is off screen (tactical._threat).
+func _draw_threat(p: Vector2, prox: float) -> void:
+	var beat := 0.6 + 0.4 * sin(now * 8.0)
+	var r := view.rect
+	if r.has_point(p):
+		var rad := prox * view.zoom
+		if rad > 10.0 and rad < 1500.0:
+			for i in range(0, 24, 2):
+				draw_arc(p, rad, TAU * i / 24.0, TAU * (i + 1) / 24.0, 4, Color(Look.HOSTILE, 70.0 * beat / 255.0), 1.0, true)
+		return
+	var c := r.get_center()
+	var d := p - c
+	var span := maxf(absf(d.x) / maxf(r.size.x / 2.0 - 14.0, 1.0), absf(d.y) / maxf(r.size.y / 2.0 - 14.0, 1.0))
+	if span <= 0.0:
+		return
+	var e := c + d / span
+	var ang := atan2(d.y, d.x)
+	var pts := PackedVector2Array([e + Vector2(cos(ang), sin(ang)) * 6.0, e + Vector2(cos(ang + 2.5), sin(ang + 2.5)) * 8.0,
+		e - Vector2(cos(ang), sin(ang)) * 2.0, e + Vector2(cos(ang - 2.5), sin(ang - 2.5)) * 8.0])
+	draw_colored_polygon(pts, Look.BG.lerp(Look.HOSTILE, 0.5 + 0.5 * beat))
 
 
 ## Engine glow: a steady soft light at each ship's stern in her side's colour, a touch brighter at higher warp.
@@ -578,6 +667,11 @@ func _draw_ordnance() -> void:
 func _draw_glow() -> void:
 	if picture.is_empty():
 		return
+	for h: Array in _halos:              # torpedo light (blast.add_light)
+		var hr := float(h[1])
+		var hc: Color = h[2]
+		glow.draw_texture_rect(_soft, Rect2(h[0] - Vector2(hr, hr), Vector2(hr, hr) * 2.0), false,
+			director.capped(Color(hc, float(h[3]))))
 	var all := ships()
 	for id: int in all:
 		var s: Dictionary = all[id]
