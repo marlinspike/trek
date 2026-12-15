@@ -149,7 +149,8 @@ func ships() -> Dictionary:
 			continue
 		var w: Vector3 = at
 		out[int(id)] = {"world": Vector2(w.x, w.y), "at": view.to_screen(w.x, w.y), "course": w.z,
-			"cls": s.get("cls", ""), "name": s.get("name", ""), "own": true, "seen": true,
+			"cls": s.get("cls", ""), "name": s.get("label", s.get("name", "")), "own": true, "seen": true,
+			"lines": s.get("lines", []), "aboard_hive": bool(s.get("aboard_hive", false)),
 			"colour": Look.FRIEND if int(id) == player else Look.ALLY, "length": _length(str(s.get("cls", ""))),
 			"warp": float(s.get("warp", 0.0)), "cloaked": bool(s.get("cloaked", false)), "faction": s.get("faction", "")}
 	var contacts: Dictionary = picture.get("contacts", {})
@@ -566,17 +567,26 @@ func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int,
 		var half := maxf(Art.hull_k(float(s["length"]), view.zoom) * 45.0, 14.0)
 		hulls.append([id, p.x, p.y, half])
 		var name: String = names.get(id, "")
-		if name == "":
+		if name == "" or bool(s.get("aboard_hive", false)):   # a shuttle latched to the hive ship: no name
 			continue
 		var w := _font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x
 		var note: Variant = s.get("note")
+		var tall := 26.0 if note is Dictionary else 14.0
 		if note is Dictionary:
 			w = maxf(w, minf(240.0, _note_font(note).get_string_size(str(note["words"]), HORIZONTAL_ALIGNMENT_LEFT,
 				-1, NOTE_SIZE).x))
 		var ours := id == player
+		if bool(s["own"]):                  # the lines under one of ours: room is kept for each (tactical._own_ship_label)
+			var rows := 0
+			for line: Dictionary in s.get("lines", []):
+				rows += 0 if bool(line.get("inline", false)) else 1
+				if str(line["tone"]) == "faint":
+					w = maxf(w, minf(200.0, _note_font(line).get_string_size(str(line["words"]), HORIZONTAL_ALIGNMENT_LEFT, -1, NOTE_SIZE).x))
+			tall = 14.0 + 12.0 * rows
+			if ours:
+				w = maxf(w, 90.0)
 		var rank := 0.0 if ours else (1.0 if id == target else 2.0 + (p.distance_to(me) / 1e5 if me != null else 0.0))
-		asks.append(Labels.ask(id, p, half + 4.0, w, 26.0 if ours or note is Dictionary else 14.0, rank,
-			ours or id == target, reach.get(id)))
+		asks.append(Labels.ask(id, p, half + 4.0, w, tall, rank, ours or id == target, reach.get(id)))
 	var k := 0
 	for r: Rect2 in keep_out:            # the captains' mood marks: names keep off them
 		k -= 1
@@ -593,9 +603,8 @@ func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int,
 		var name: String = names[id]
 		draw_string_outline(_font, at, name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, 4, Color(Look.BG, 0.85 * alpha))
 		draw_string(_font, at, name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, Color(s["colour"] as Color, alpha))
-		if id == player:
-			var warp := "w%.1f" % absf(float(s["warp"]))
-			draw_string(Look.font("mono"), at + Vector2(0, 14), warp, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.TEXT_DIM)
+		if bool(s["own"]):
+			_draw_own_lines(s, at, id == selected_ally)
 		var note: Variant = s.get("note")
 		if note is Dictionary:      # the line under her name: a firing solution, lost, what is out (core/map_words.py)
 			var room := view.rect.end.x - 4.0 - r.position.x
@@ -604,10 +613,41 @@ func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int,
 	return spots.values()
 
 
+## The lines under one of our ships' names, as the game words them (ShipFeed.lines, core/map_words.own_lines).
+func _draw_own_lines(s: Dictionary, at: Vector2, selected: bool) -> void:
+	var y := at.y
+	var x := at.x
+	for line: Dictionary in s.get("lines", []):
+		if bool(line.get("inline", false)):
+			x += 8.0
+		else:
+			y += 12.0 + (2.0 if y == at.y else 0.0)
+			x = at.x
+		var tone := str(line["tone"])
+		var c: Color = Look.TEXT_DIM if tone == "faint" and selected else _own_tone(tone)
+		var font := _note_font(line)
+		var words := str(line["words"])
+		draw_string(font, Vector2(x, y), words, HORIZONTAL_ALIGNMENT_LEFT, view.rect.end.x - 4.0 - x, NOTE_SIZE, c)
+		x += font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, NOTE_SIZE).x
+
+
+## The map's colour for a tone of the lines under our ships' names (tactical._own_tone).
+static func _own_tone(tone: String) -> Color:
+	match tone:
+		"dim": return Look.TEXT_DIM
+		"cloak": return Stealth.CLOAK
+		"exhaust": return Look.EXHAUST
+		"faint": return Look.TEXT_FAINT
+		"alert": return Look.ALERT
+		"hive": return Look.HIVE
+	return Look.TEXT
+
+
 func _note_font(note: Dictionary) -> Font:
 	match str(note.get("weight", "regular")):
 		"semibold": return Look.font("ui-semibold")
 		"medium": return Look.font("ui-medium")
+		"mono": return Look.font("mono")
 	return Look.font("ui")
 
 
@@ -1038,7 +1078,8 @@ func _draw_ordnance() -> void:
 
 
 ## A faction's colour from the catalogue ([r, g, b] 0..255), or `fallback`.
-## A ship's phasers as our side can see her: her race's colour and style ("beam", "pulse" or "cutter") for our own
+## A ship's weapons as our side can see her: her race's phaser colour and style ("beam", "pulse" or "cutter") and
+## her torpedoes' colour, for our own
 ## or a contact we have identified; light grey beams for one we can't (effects._shot with tactical.faction_seen).
 func weapon(id: int) -> Array:
 	var race := ""
@@ -1051,7 +1092,8 @@ func weapon(id: int) -> Array:
 			var cls := str(v["cls"])
 			race = str(catalogue.get("classes", {}).get(cls, {}).get("faction", cls.split(".")[0]))
 	var f: Dictionary = catalogue.get("factions", {}).get(race, {})
-	return [_colour(f.get("phaser_color"), UNKNOWN_WEAPON), str(f.get("phaser_style", "beam"))]
+	return [_colour(f.get("phaser_color"), UNKNOWN_WEAPON), str(f.get("phaser_style", "beam")),
+		_colour(f.get("torpedo_color"), Look.TORPEDO)]
 
 
 static func _colour(rgb: Variant, fallback: Color) -> Color:

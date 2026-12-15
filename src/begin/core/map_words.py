@@ -19,7 +19,8 @@ class Note:
 
     words: str
     tone: str
-    weight: str           # regular | medium | semibold
+    weight: str           # regular | medium | semibold | mono
+    inline: bool = False  # on the same line as the note before it, after it
 
 
 def crippled(badges: Sequence[tuple[str, str]], aboard: int) -> Note | None:
@@ -71,4 +72,39 @@ def contact_note(solution: float, exhaust: bool, visible: bool, age: float, hive
     return hobbled
 
 
-__all__ = ["ADAPT_NOTE", "Note", "contact_note", "crippled", "hive", "relay_words"]
+def own_label(name: str, status: str | None, docked: bool) -> str:
+    """One of our ships' names on the map: '— destroyed' (or her other fate) once she is out of it, '· docked'."""
+    label = name if status is None else f"{name} — {status}"
+    return label + " · docked" if docked else label
+
+
+def shuttle_words(members: Sequence[str], phase: str, label: str, where: str) -> str:
+    """An away team's shuttle in flight: who is aboard and what they are doing ('Worf, Data · crossing to Cube 73')."""
+    crew = ", ".join(m.capitalize() for m in members)
+    doing = {"outbound": f"crossing to {where}", "aboard": f"{label} aboard {where}", "return": "coming home"}.get(phase, phase)
+    return f"{crew} · {doing}"
+
+
+def own_lines(*, player: bool, warp: float, cloaked: bool, leaking: bool, mission: str = "",
+              shuttle: tuple[str, bool] | None = None, boarders: int = 0) -> tuple[Note, ...]:
+    """The lines under one of our ships' names. Ours: her warp, CLOAKED beside it, and plasma venting from a damaged
+    drive. Another of ours: her away team's doings if she is a shuttle in flight (`shuttle` is (words, noticed)), or
+    the standing orders she was given. Any of them: enemy boarders on her decks."""
+    out: list[Note] = []
+    if player:
+        out.append(Note(f"w{warp:.1f}", "dim", "mono"))
+        if cloaked:
+            out.append(Note("CLOAKED", "cloak", "semibold", inline=True))
+        if leaking:
+            out.append(Note("venting plasma", "exhaust", "regular"))
+    elif shuttle is not None:
+        out.append(Note(shuttle[0], "alert" if shuttle[1] else "hive", "regular"))
+    elif mission:
+        out.append(Note(mission, "faint", "regular"))
+    if boarders > 0:
+        out.append(Note(f"boarders aboard: {boarders}", "alert", "medium"))
+    return tuple(out)
+
+
+__all__ = ["ADAPT_NOTE", "Note", "contact_note", "crippled", "hive", "own_label", "own_lines", "relay_words",
+           "shuttle_words"]

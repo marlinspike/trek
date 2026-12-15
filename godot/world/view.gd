@@ -20,6 +20,7 @@ const MAX_CLOSE_ZOOM := 0.25
 const EASE := 1.6
 const ZOOM_GAIN := 1.15
 const LINGER := 3.0
+const LIFT_EASE := 3.0            # how quickly the map makes room above the cards (per second; battle_scene.LIFT_EASE)
 const EDGE := 60.0                 # pixels kept clear round the map's edge when framing
 
 var rect := Rect2(0, 0, 1600, 900) # the map's part of the screen
@@ -29,6 +30,7 @@ var captain_zoom := START_ZOOM     # the zoom the captain chose (or the start fr
 var close := false
 var released := false              # the captain took the zoom during a close fight: leave it alone until it opens
 var following := true              # C keeps our ship centred; the arrow keys pan and let her go (camera.follow)
+var lift := 0.0                   # pixels our ship sits above the middle in a close-up, clear of a card low on the map
 var _quiet := 0.0
 var _framed := false
 
@@ -68,13 +70,15 @@ func pan(dx: float, dy: float) -> void:
 
 ## Every frame: follow `me` (world point, or null), frame the enemies at `foes` at the start and close in on those
 ## in sight, `seen` (world points).
-func follow(me: Variant, foes: Array, seen: Array, dt: float) -> void:
+## `cover`: pixels at the foot of the map under an officer's card, which a knife fight is framed above.
+func follow(me: Variant, foes: Array, seen: Array, dt: float, cover := 0.0) -> void:
 	if me == null:
 		return
 	var here: Vector2 = me
 	if following:
-		centre = here
+		centre = here - Vector2(0, lift / zoom)
 	if foes.is_empty():
+		lift -= lift * minf(1.0, dt * LIFT_EASE)
 		return
 	var half := rect.size / 2.0 - Vector2(EDGE, EDGE)
 	if not _framed:
@@ -101,9 +105,12 @@ func follow(me: Variant, foes: Array, seen: Array, dt: float) -> void:
 		close = false
 		released = false
 	var want := captain_zoom
+	var room := half - Vector2(0, cover / 2.0 if close else 0.0)
 	if close and not released and reach != Vector2.ZERO:
-		var fit := minf(half.x / (reach.x + CLOSE_MARGIN), half.y / (reach.y + CLOSE_MARGIN))
+		var fit := minf(room.x / (reach.x + CLOSE_MARGIN), room.y / (reach.y + CLOSE_MARGIN))
 		if fit > captain_zoom * ZOOM_GAIN:
 			want = minf(fit, MAX_CLOSE_ZOOM)
 	if absf(log(want / zoom)) > 0.002:
 		zoom = exp(lerpf(log(zoom), log(want), 1.0 - exp(-EASE * dt)))
+	var lift_want := cover / 2.0 if close and following else 0.0   # a knife fight sits above the card (camera.lift)
+	lift += (lift_want - lift) * minf(1.0, dt * LIFT_EASE)

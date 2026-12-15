@@ -72,7 +72,11 @@ Words a screen shows are worded by the game, so every screen says the same thing
 carries `note`, the line under her name on the map ("FIRING SOLUTION · 12s", "lost 8s", "ENGINES OUT · BLIND",
 "OUR 12 ABOARD", a Borg ship's state) with a `tone` and a font `weight`, and `our_boarders`. Since protocol 5
 each of our ships carries her helm's standing order (`helm_mode`, `helm_target`, `helm_keep`) and who has the conn
-(`conn`), so a screen can draw the captain's pursue or elude tether as the Pygame map does.
+(`conn`), so a screen can draw the captain's pursue or elude tether as the Pygame map does. Since protocol 6 each
+of our ships carries her map `label` ("Yorktown · docked", "Uranus — destroyed") and the `lines` under it (our
+warp and CLOAKED, an ally's standing orders, a shuttle's away team, "boarders aboard: 3"), notes like a contact's,
+where `inline` puts a note on the same line as the one before. Both `orders.say` and `orders.preview` take
+`pointing`, the ship under the mouse, so "fire at him" means her.
 
 The screen commands with the battle methods: `orders.say {text: "red alert"}` is a line typed at the console,
 exactly as the Pygame console takes it, and the officers answer in the news. `orders.fire_phasers`,

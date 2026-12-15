@@ -507,7 +507,10 @@ func _follow_ship(delta: float) -> void:
 		var at: Variant = motion.at("own:" + str(int(player)), now)
 		if at != null:
 			me = Vector2((at as Vector3).x, (at as Vector3).y)
-	view.follow(me, _foes(), _foes(true), delta)
+	var cover := 0.0                       # the officer's card at the foot of the map (battle_scene._bottom_cover)
+	if proposal != null and proposal.is_visible_in_tree():
+		cover = minf(proposal.size.y + 18.0, view.rect.size.y * 0.45)
+	view.follow(me, _foes(), _foes(true), delta, cover)
 
 
 func _run_script() -> void:

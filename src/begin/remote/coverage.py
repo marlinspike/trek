@@ -184,6 +184,8 @@ READS: dict[str, str] = {
     "core.map_words.Note.*": "picture:ContactFeed.note",
     "core.map_words:contact_note": "picture:ContactFeed.note",
     "core.map_words:crippled": "picture:ContactFeed.note",
+    "core.map_words:own_label": "picture:ShipFeed.label",
+    "sim.map_lines:own_ship_lines": "picture:ShipFeed.lines",
     "core.map_words:hive": "picture:ContactFeed.note",
     "core.map_words:relay_words": "picture:ContactFeed.note",
     "sim.condition.Picture.crew": "picture:SeenFeed.crew",

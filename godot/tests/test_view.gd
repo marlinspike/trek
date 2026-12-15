@@ -57,3 +57,17 @@ func test_the_arrow_keys_pan_off_our_ship_and_c_brings_the_map_back() -> void:
 	v.following = true
 	v.follow(Vector2(100, 200), [], [], 0.016)
 	assert_vector(v.centre).is_equal(Vector2(100, 200))
+
+
+func test_a_knife_fight_sits_above_the_card() -> void:
+	var v := View.new()
+	v.rect = Rect2(0, 0, 1600, 900)
+	var me := Vector2(0, 0)
+	for i in 300:
+		v.follow(me, [Vector2(800, 0)], [Vector2(800, 0)], 0.05, 200.0)
+	assert_that(v.close).is_true()
+	assert_that(v.lift).is_equal_approx(100.0, 2.0)
+	assert_that(v.to_screen(0, 0).y).is_equal_approx(450.0 - v.lift, 1.0)
+	for i in 300:
+		v.follow(me, [Vector2(800, 0)], [Vector2(800, 0)], 0.05, 0.0)
+	assert_that(v.lift).is_less(2.0)

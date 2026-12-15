@@ -14,7 +14,7 @@ const COLLAPSE_LIFE := 1.1
 const HULL_LIFE := 0.45
 const BLAST_LIFE := 0.9
 const BREAKUP_LIFE := 2.4
-const FIZZLE_LIFE := 0.35
+const FIZZLE := Color8(150, 150, 150)   # a round shot down before it could go off properly
 
 var view: View
 var director: Director
@@ -96,7 +96,9 @@ func take(events: Array) -> void:
 			"Detonation":
 				_detonation(e, shielded)
 			"OrdnanceDestroyed":
-				_small_flash(Vector2(e["x"], e["y"]), Look.BLAST, 10.0, FIZZLE_LIFE)
+				_fizzle(Vector2(e["x"], e["y"]), 90.0)
+			"TorpedoLaunched":
+				_launch(e)
 
 
 func _process(delta: float) -> void:
@@ -135,6 +137,10 @@ func _draw() -> void:
 				Beams.draw(self, fx["shot"], float(fx["age"]), view, where, length_px, _soft, now, float(fx["scale"]))
 			"spark":
 				_draw_spark(fx, t)
+			"ring":
+				_draw_ring(fx, t)
+			"pop":
+				_draw_pop(fx, t)
 			"vent":
 				_draw_vent(fx, t)
 			"flash":
@@ -215,6 +221,32 @@ func _splash(fx: Dictionary) -> void:
 	for i in int(4 + 6 * minf(1.0, Beams.weight(b))):
 		var v := out.rotated(_rng.randf_range(-1.2, 1.2)) * px * _rng.randf_range(0.3, 1.0)
 		_add("spark", _rng.randf_range(0.2, 0.5), float(fx["scale"]), {"ship": to, "off": off, "v": v, "colour": c})
+
+
+## A round shot down: a small dull ring, a grey star of debris and a few grey sparks, no fireball (effects._fizzle).
+func _fizzle(p: Vector2, radius: float) -> void:
+	var s := _screen(p)
+	var scale := director.moment(s, view.rect, false, now)
+	if scale <= 0.0:
+		return
+	_add("ring", 0.4, scale, {"at": p, "radius": radius, "colour": FIZZLE})
+	_add("pop", 0.7, scale, {"at": p, "spin": _rng.randf_range(0.0, PI / 4.0)})
+	for i in 6:
+		var v := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(60.0, 220.0) * view.zoom
+		_add("spark", _rng.randf_range(0.3, 0.7), scale, {"at": p, "off": Vector2.ZERO, "v": v, "colour": FIZZLE})
+
+
+## A tube's flash as a round leaves: the round's own light (effects.ingest, TorpedoLaunched).
+func _launch(e: Dictionary) -> void:
+	var sid := int(e["ship_id"])
+	var at: Variant = where.call(sid)
+	if at == null:
+		return
+	var scale := director.moment(at, view.rect, false, now)
+	if scale <= 0.0:
+		return
+	var look: Array = weapon.call(sid) if weapon.is_valid() else [Look.PHASER, "beam", Look.TORPEDO]
+	_add("flash", 0.3, scale, {"ship": sid, "off": Vector2.ZERO, "px": 14.0, "colour": (look[2] as Color).lerp(Color.WHITE, 0.4)})
 
 
 ## A system hit inside her: a small blast where that system sits in her hull (`off`, pixels from her centre; null:
@@ -317,7 +349,9 @@ func _detonation(e: Dictionary, shielded: Dictionary) -> void:
 	var s := _screen(p)
 	var source := str(e.get("source", "torpedo"))
 	if str(e.get("cause", "")) == "intercepted":
-		_small_flash(p, Look.BLAST, 12.0, FIZZLE_LIFE)
+		var dull := director.moment(s, view.rect, false, now)
+		if dull > 0.0:                      # set off by a beam: a faint grey ring, no flash
+			_add("ring", 0.5, dull, {"at": p, "radius": float(e.get("radius", 150.0)), "colour": Look.dim(FIZZLE, 0.6)})
 		return
 	if source == "ship" or source == "destruct":
 		var scale := director.moment(s, view.rect, true, now, BREAKUP_LIFE)
@@ -375,6 +409,25 @@ func _place_shields() -> void:
 		var mat: ShaderMaterial = fx["mat"]
 		mat.set_shader_parameter("life", 1.0 - t)
 		mat.set_shader_parameter("hit_angle", deg_to_rad(float(heading.call(int(fx["ship"]))) + float(fx["sector"])))
+
+
+## A dull ring spreading from a round shot down, fading as it goes (effects.draw: rings).
+func _draw_ring(fx: Dictionary, t: float) -> void:
+	var p := _screen(fx["at"])
+	var rad := maxf(3.0, float(fx["radius"]) * view.zoom * (0.35 + 0.65 * sqrt(t)))
+	var c: Color = fx["colour"]
+	draw_arc(p, rad, 0.0, TAU, 48, Color(c.r, c.g, c.b, (1.0 - t) * float(fx["scale"])), maxf(1.0, 3.0 * (1.0 - t)), true)
+
+
+## A round shot down: a small grey star of debris, the same size on screen at any zoom (effects.Pop).
+func _draw_pop(fx: Dictionary, t: float) -> void:
+	var p := _screen(fx["at"])
+	var c := Color(FIZZLE.r, FIZZLE.g, FIZZLE.b, (1.0 - t) * float(fx["scale"]))
+	var r0 := 3.0 + 4.0 * t
+	var r1 := 7.0 + 5.0 * t
+	for k in 4:
+		var a := float(fx["spin"]) + k * PI / 2.0
+		draw_line(p + Vector2.from_angle(a) * r0, p + Vector2.from_angle(a) * r1, c, 2.0, true)
 
 
 func _draw_spark(fx: Dictionary, t: float) -> void:

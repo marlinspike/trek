@@ -31,6 +31,8 @@ from ..session.command import Recording
 from ..session.interface import Session
 from ..session.prefs import BridgePrefs
 from ..sim.allies import AllyStanding
+from ..sim.away import AwayOp
+from ..sim.map_lines import own_ship_lines
 from ..sim.commands.targeting import split_locks
 from ..sim.condition import picture as seen
 from ..sim.observation import ContactView, Observation, OrdnanceView
@@ -140,6 +142,9 @@ class ShipFeed:
     split_locks: dict[int, tuple[tuple[int, ...], tuple[int, ...]]]   # target -> (banks, tubes), when divided
     incoming: tuple[int, ...]             # enemy torpedoes close enough to matter and not flying away
     ally_order: AllyStanding | None       # the standing orders the flagship has given her
+    label: str                            # her name as the map shows it ('— destroyed', '· docked')
+    lines: tuple[Note, ...]               # the lines under her name on the map (core/map_words.own_lines)
+    aboard_hive: bool                     # a shuttle latched to the hive ship's hull: the map leaves her unnamed
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,7 +308,10 @@ def picture(session: Session, watching: Iterable[str] = ()) -> Picture:
     """The battle as `session`'s side sees it now. `watching` names the live displays the screen keeps open."""
     obs = session.obs
     player = session.player_id
-    own = {s.id: _ship(s, obs, session) for s in obs.own_ships(alive_only=False)}
+    names = {x.id: x.name for x in obs.own_ships(alive_only=False)}
+    names.update({c.id: c.label if c.identified else f"#{c.id}" for c in obs.contacts().values()})
+    ops = {op.shuttle: op for op in obs.away_ops() if op.shuttle is not None}
+    own = {s.id: _ship(s, obs, session, names, ops) for s in obs.own_ships(alive_only=False)}
     contacts = {c.id: _contact(c, obs, player) for c in obs.contacts().values()}
     return Picture(
         tick=obs.tick, time=obs.time, side=obs.side, player=player, outcome=obs.outcome,
@@ -339,10 +347,14 @@ def encode(p: Picture) -> JSON:
 
 # ------------------------------------------------------------------ own ships
 
-def _ship(s: Ship, obs: Observation, session: Session) -> ShipFeed:
+def _ship(s: Ship, obs: Observation, session: Session, names: dict[int, str], ops: dict[int, AwayOp]) -> ShipFeed:
     repairing, hull = obs.repairs(s.id)
     officer = session.repair_officer(s)
+    op = ops.get(s.id) if s.alive and s.cls.craft else None
     return ShipFeed(
+        label=map_words.own_label(s.name, None if s.alive else s.status.value, s.alive and s.docked_to is not None),
+        lines=own_ship_lines(obs, s, s.id == session.player_id, op, names),
+        aboard_hive=op is not None and op.phase == "aboard",
         id=s.id, name=s.name, cls=s.cls.id, faction=s.faction, side=s.side, x=s.x, y=s.y, course=s.course, warp=s.warp,
         desired_course=s.desired_course, desired_warp=s.desired_warp, max_warp=s.max_attainable_warp,
         structure=s.structure, structure_max=s.structure_max, crew=s.crew, alive=s.alive, exists=s.exists,
