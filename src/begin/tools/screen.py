@@ -6,15 +6,18 @@ sends what the captain types. Nothing here touches the game in-process.
 
     python -m begin.tools.screen --preset dreadnought-duel
     python -m begin.tools.screen --quick 7 --script "red alert; @5; fire all phasers; @10"
+    python -m begin.tools.screen --menu --script '/call tours.commission {"tour": "shakedown"}; /call tours.launch'
 
 Typed lines go to the console as orders. Lines that start with "/" are the screen's own: /run, /pause,
-/speed N, /ship (our ship from the picture), /quit. In a script, "@N" lets N seconds of battle pass (the server
+/speed N, /ship (our ship from the picture), /call METHOD {params as JSON} (any method in
+docs/protocol/methods.md, printing its reply), /quit. In a script, "@N" lets N seconds of battle pass (the server
 runs in lockstep, so a script plays the same battle every time).
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import queue
 import sys
 import threading
@@ -41,7 +44,9 @@ def describe(item: dict[str, Any]) -> str | None:
     return None
 
 
-def ship_line(picture: dict[str, Any]) -> str:
+def ship_line(picture: dict[str, Any] | None) -> str:
+    if picture is None:
+        return "No battle under way."
     sid = picture.get("player")
     me = picture.get("own", {}).get(str(sid)) if sid is not None else None
     if me is None:
@@ -55,8 +60,14 @@ class TextScreen:
         self.client = client
         self.out = out
         self.seen = 0
+        self.battle: dict[str, Any] | None = None
 
     def show_news(self) -> None:
+        if self.client.battle is not self.battle:
+            self.battle = self.client.battle
+            if self.battle is not None:
+                print(f"* Battle begins: {json.dumps(self.battle['start'].get('preset') or self.battle['start'])}",
+                      file=self.out, flush=True)
         for item in self.client.news[self.seen:]:
             text = describe(item)
             if text:
@@ -79,9 +90,18 @@ class TextScreen:
             elif line.startswith("/speed"):
                 c.call("clock.set", speed=float(line.split()[1]))
             elif line == "/ship":
-                print(ship_line(c.picture), file=self.out, flush=True)
+                print(ship_line(c.picture if c.battle is not None else None), file=self.out, flush=True)
             elif line.startswith("@"):
                 c.step(float(line[1:]))
+            elif line.startswith("/call"):
+                _, method, *rest = line.split(maxsplit=2)
+                params = json.loads(rest[0]) if rest else {}
+                if not isinstance(params, dict):
+                    raise ValueError("params must be a JSON object")
+                reply = c.call(method, **params)
+                print(json.dumps(reply, indent=1)[:4000], file=self.out, flush=True)
+                if method in ("battle.start", "tours.launch"):
+                    c.wait_battle()
             else:
                 c.say(line)
         except (ServerError, ValueError, IndexError) as e:
@@ -97,8 +117,8 @@ def _keyboard(lines: queue.Queue[str | None]) -> None:
 
 
 def play(args: argparse.Namespace) -> int:
-    battle = (["--preset", args.preset] if args.preset else ["--quick", str(args.quick)] if args.quick is not None
-              else ["--quick", "1"])
+    battle = ([] if args.menu else ["--preset", args.preset] if args.preset
+              else ["--quick", str(args.quick)] if args.quick is not None else ["--quick", "1"])
     if args.difficulty:
         battle += ["--difficulty", args.difficulty]
     script = [x.strip() for x in (args.script or "").split(";") if x.strip()]
@@ -110,7 +130,7 @@ def play(args: argparse.Namespace) -> int:
             for line in script:
                 if not screen.command(line):
                     break
-            print(ship_line(client.picture), flush=True)
+            print(ship_line(client.picture if client.battle is not None else None), flush=True)
             return 0
         lines: queue.Queue[str | None] = queue.Queue()
         threading.Thread(target=_keyboard, args=(lines,), daemon=True).start()
@@ -144,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m begin.tools.screen", description=__doc__.split("\n")[0])
     ap.add_argument("--preset")
     ap.add_argument("--quick", type=int)
+    ap.add_argument("--menu", action="store_true", help="start at the menu, with no battle (use /call)")
     ap.add_argument("--difficulty", choices=("ensign", "captain", "admiral"))
     ap.add_argument("--script", help="orders separated by ';' ('@5' lets 5 seconds pass); runs in lockstep")
     return play(ap.parse_args(argv))

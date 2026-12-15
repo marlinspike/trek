@@ -110,8 +110,10 @@ def _through_socket(start: dict[str, Any], plan: Script, tail: float, journal: P
         except ServerError:
             pass
     c.step(tail)
-    exact = c.picture == feed.encode(feed.picture(server.session))
-    got = fingerprint(server.session), _words(c.news)
+    session = server.session
+    assert session is not None
+    exact = c.picture == feed.encode(feed.picture(session))
+    got = fingerprint(session), _words(c.news)
     c.close()
     t.join(10)
     return got[0], got[1], int(exact), 0.0
@@ -180,6 +182,7 @@ def check_slow() -> bool:
         want = None
         while time.monotonic() < settle:
             c.pump(0.05)
+            assert server.session is not None
             want = feed.encode(feed.picture(server.session))
             if c.picture == want:
                 break

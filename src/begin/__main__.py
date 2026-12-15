@@ -12,8 +12,9 @@ Extra options exist for development and testing:
   --llm-test             ask Spock one question through the configured model and print the answer
   --llm-usage            print the language model's token totals (with log_tokens=on)
   --llm-voice-test [FACTION]  hail an enemy captain (default klingon) through the model that would answer
-  --serve                play the battle (--preset, --quick or --patrol) as a game server for a screen in
-                         another program, which starts it (see remote/server.py); --lockstep: the screen keeps time
+  --serve                the game as a server for a screen in another program, which starts it (see
+                         remote/server.py): the menus, or the battle --preset, --quick or --patrol names;
+                         --lockstep: the screen keeps time
 """
 
 from __future__ import annotations
@@ -101,23 +102,18 @@ def _headless_runs(args: argparse.Namespace) -> int | None:
 
 
 def _serve(args: argparse.Namespace) -> int:
-    """The battle the command line names, served to the screen that started this process."""
+    """Serve the screen that started this process: the battle the command line names, or the menus."""
     from .remote.server import serve
-    from .settings import Settings
 
-    start: dict[str, object]
+    start: dict[str, object] | None = None
     if args.preset:
         start = {"preset": args.preset}
     elif args.quick is not None:
         start = {"quick": args.quick}
     elif args.patrol is not None:
         start = {"patrol": args.patrol, "situation": args.situation}
-    else:
-        print("--serve needs a battle: --preset, --quick or --patrol.", file=sys.stderr)
-        return 2
-    settings = Settings.load()
-    start.update(difficulty=args.difficulty or settings.difficulty, chatter=settings.chatter,
-                 bridge=settings.bridge, career=settings.career, hidden=settings.hidden, llm=settings.llm)
+    if start is not None and args.difficulty:
+        start["difficulty"] = args.difficulty
     return serve(start, lockstep=args.lockstep)
 
 

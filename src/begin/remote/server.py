@@ -1,17 +1,25 @@
-"""The game as a server: a battle that screens in other programs watch and command over a socket [E].
+"""The game as a server: screens in other programs watch and command it over a socket [E].
 
-`python -m begin --serve` plays one battle with no window. A screen (the Godot screen, or the text screen in
-tools/screen.py) starts it with two things in its environment: `BEGIN_SCREEN`, the host:port where the screen
-listens, and `BEGIN_TOKEN`, a one-time password. The server connects back and its first message,
-`server.hello`, carries the password, so the screen knows it is talking to the server it started. When the screen
-closes its end, or its process dies, the server ends.
+`python -m begin --serve` runs the game with no window: from its main menu, or straight into one battle
+(`--preset`, `--quick`, `--patrol`). A screen (the Godot screen, or the text screen in tools/screen.py) starts it
+with two things in its environment: `BEGIN_SCREEN`, the host:port where the screen listens, and `BEGIN_TOKEN`, a
+one-time password. The server connects back and its first message, `server.hello`, carries the password, so the
+screen knows it is talking to the server it started. When the last screen closes its end, or its process dies,
+the server ends.
 
 The conversation (each message framed as in remote/framing.py, and JSON-RPC 2.0 inside):
 
-- server → screen `server.hello`: protocol version, game version, content digest, the side, the catalogue;
+- server → screen `server.hello`: the password, protocol and game versions, lockstep or not, whether a battle
+  is under way and whether the menu services (remote/outside.py) are offered;
+- server → screen `battle.started` {start, content, side, catalogue} when a battle begins, and `battle.ended`
+  {why} when the screens leave it;
 - server → screen `battle.picture` {full} once, then {tick, changes} as the battle moves (remote/changes.py);
 - server → screen `battle.news` {items}: the officers' words, sounds, printouts, each tick's events;
-- screen → server: the methods in remote/methods.py, and `clock.step` (lockstep only) and `screen.alive`.
+- screen → server: the menu services in remote/outside.py, the battle methods in remote/methods.py, and
+  `clock.step` (lockstep only) and `screen.alive`.
+
+docs/protocol/README.md walks through it for someone writing a screen; docs/protocol/methods.md lists every
+method (remote/reference.py writes it).
 
 Several screens may be attached at once, each bound to a side; each gets its own picture and changes, so a
 second screen (a second monitor now, a second player later) costs one more picture a tick. Nothing here assumes
@@ -42,7 +50,9 @@ from pathlib import Path
 from typing import IO, Any
 
 from .. import __version__
+from ..battle import BattleSetup
 from ..session.battle import BattleSession
+from ..settings import Settings
 from ..session.news import News
 from . import catalogue as cat
 from . import feed
@@ -50,6 +60,7 @@ from . import news as wire_news
 from .changes import diff
 from .framing import BadMessage, FrameError, Reader, frame
 from .methods import METHODS, Desk, ParamError
+from .outside import OUTSIDE, NotNow, Outside, session_start
 from .schema import PROTOCOL_VERSION, digest
 from .values import JSON
 
@@ -87,53 +98,107 @@ class Screen:
 
 
 class Server:
-    """One battle, any number of screens."""
+    """Any number of screens; a battle when one is under way, the menus and tours when not."""
 
-    def __init__(self, session: BattleSession, start: Start, *, lockstep: bool = False,
-                 journal: Path | None = None, heartbeat: float = HEARTBEAT) -> None:
-        self.session = session
-        self.start = start
+    def __init__(self, session: BattleSession | None = None, start: Start | None = None, *,
+                 lockstep: bool = False, journal: Path | None = None, heartbeat: float = HEARTBEAT,
+                 outside: Outside | None = None, logs: Path | None = None) -> None:
         self.lockstep = lockstep
         self.heartbeat = heartbeat
+        self.outside = outside
+        self.logs = logs                 # where a battle begun later keeps its journal (None: no journal)
         self.screens: list[Screen] = []
         self.sel = selectors.DefaultSelector()
-        self.n = 0                       # session updates so far: the journal's clock
+        self.session: BattleSession | None = None
+        self.start: Start = {}
+        self.n = 0                       # session updates this battle: the journal's clock
         self.ticks_sent = -1
         self.news: list[News] = []
+        self.catalogue: JSON = None
+        self.content_digest = ""
+        self._journal: IO[str] | None = None
+        self.journal_path: Path | None = None
+        self._clock = time.monotonic()
+        self._idle = 0.0
+        self._dirty = False              # an order changed the game since the last pictures went
+        self.stopped: str | None = None
+        if session is not None:
+            self.begin_battle(session, start or {}, journal=journal)
+
+    # -------------------------------------------------------------- the battle
+
+    def begin_battle(self, session: BattleSession, start: Start, journal: Path | None = None) -> None:
+        """A battle begins: every screen hears `battle.started` with its catalogue, then its whole picture."""
+        if self.session is not None:
+            self.end_battle("another battle began")
+        self.session, self.start = session, start
+        self.n, self.ticks_sent, self._dirty = 0, -1, False
+        self.news = []
         session.subscribe(self.news.append)
         obs = session.obs
         self.catalogue = cat.encode(cat.catalogue(obs.content, obs.rules))
         self.content_digest = digest(self.catalogue)
-        self._journal: IO[str] | None = None
+        if journal is None and self.logs is not None:
+            journal = journal_path(self.logs)
         self.journal_path = journal
         if journal is not None:
             journal.parent.mkdir(parents=True, exist_ok=True)
             self._journal = journal.open("w", encoding="utf-8")
             self._write({"journal": 1, "protocol": PROTOCOL_VERSION, "game": __version__, "start": start})
+        if self.screens:                 # else the opening lines wait for the first screen to attach
+            held = self._held()
+            for s in self.screens:
+                self._welcome(s, held)
         self._clock = time.monotonic()
-        self._idle = 0.0
-        self._dirty = False              # an order changed the game since the last pictures went
-        self.stopped: str | None = None
+
+    def _welcome(self, screen: Screen, held: list[News]) -> None:
+        assert self.session is not None
+        screen.desk.side = self.session.side
+        screen.desk.sent = None
+        screen.queue(_notice("battle.started", {
+            "start": self.start, "content": self.content_digest, "side": self.session.side,
+            "catalogue": self.catalogue}))
+        self._send_news(screen, held)
+        self._picture(screen, whole=True)
+        self._flush(screen)
+
+    def end_battle(self, why: str) -> None:
+        """The battle is over for the screens (they left it): close it and its journal, tell them."""
+        session = self.session
+        if session is None:
+            return
+        self._broadcast()
+        self._write({"end": self.n, "tick": session.obs.tick, "why": why})
+        if self._journal is not None:
+            self._journal.close()
+            self._journal = None
+        self.session = None
+        session.close()
+        for s in list(self.screens):
+            s.desk.sent = None
+            s.queue(_notice("battle.ended", {"why": why}))
+            self._flush(s)
 
     # -------------------------------------------------------------- screens
 
     def attach(self, sock: socket.socket, side: int | None = None, token: str | None = None,
                name: str = "screen") -> Screen:
-        """Take on a connected screen, bound to `side` (the battle's own side if None): greet it, and send it the
-        whole picture. A side with no session here is refused: one battle is one side's session for now."""
-        side = self.session.side if side is None else side
-        if side != self.session.side:
-            raise ValueError(f"this battle has no session for side {side}")
+        """Take on a connected screen, bound to `side` (the battle's own side if None): greet it, and if a battle
+        is under way, send it the battle. A side with no session here is refused: one battle is one side's
+        session for now."""
+        if self.session is not None:
+            side = self.session.side if side is None else side
+            if side != self.session.side:
+                raise ValueError(f"this battle has no session for side {side}")
         sock.setblocking(False)
-        screen = Screen(sock, Desk(side=side), name=name)
+        screen = Screen(sock, Desk(side=side if side is not None else 0), name=name)
         self.screens.append(screen)
         self.sel.register(sock, selectors.EVENT_READ, screen)
         screen.queue(_notice("server.hello", {
-            "token": token, "protocol": PROTOCOL_VERSION, "game": __version__, "content": self.content_digest,
-            "side": side, "lockstep": self.lockstep, "step": STEP, "catalogue": self.catalogue}))
-        if len(self.screens) == 1:
-            self._send_news(screen, self._held())
-        self._picture(screen, whole=True)
+            "token": token, "protocol": PROTOCOL_VERSION, "game": __version__, "lockstep": self.lockstep,
+            "step": STEP, "battle": self.session is not None, "outside": self.outside is not None}))
+        if self.session is not None:
+            self._welcome(screen, self._held() if len(self.screens) == 1 else [])
         self._flush(screen)
         return screen
 
@@ -187,8 +252,9 @@ class Server:
         self._broadcast()
 
     def _update(self) -> None:
-        self.session.update(STEP)
-        self.n += 1
+        if self.session is not None:
+            self.session.update(STEP)
+            self.n += 1
 
     def _hear(self, timeout: float) -> None:
         wanted = {s.sock: s for s in self.screens}
@@ -279,6 +345,14 @@ class Server:
     def _call(self, screen: Screen, name: str, params: dict[str, Any]) -> JSON:
         if name == "screen.alive":
             return None
+        if self.outside is not None and name in OUTSIDE:
+            return OUTSIDE[name].handler(self.outside, self, screen.desk, params)
+        method = METHODS.get(name)
+        if name != "clock.step" and method is None:
+            raise _NoMethod(name)
+        session = self.session
+        if session is None:
+            raise _NotNow(f"{name} needs a battle, and none is under way")
         if name == "clock.step":
             if not self.lockstep:
                 raise _NotNow("clock.step is only for a server started in lockstep")
@@ -288,20 +362,20 @@ class Server:
             for _ in range(round(seconds / STEP)):
                 self._update()
                 self._broadcast()
-            return {"tick": self.session.obs.tick, "n": self.n}
-        method = METHODS.get(name)
-        if method is None:
-            raise _NoMethod(name)
-        result = method.handler(self.session, screen.desk, params)
+            return {"tick": session.obs.tick if self.session is not None else None, "n": self.n}
+        assert method is not None
+        result = method.handler(session, screen.desk, params)
         if method.changes:
             self._dirty = True
-            self._write({"n": self.n, "tick": self.session.obs.tick, "side": screen.desk.side,
+            self._write({"n": self.n, "tick": session.obs.tick, "side": screen.desk.side,
                          "method": name, "params": params})
         return result
 
     # -------------------------------------------------------------- telling the screens
 
     def _broadcast(self) -> None:
+        if self.session is None:
+            return
         news, self.news[:] = list(self.news), []
         tick = self.session.obs.tick
         now = time.monotonic()
@@ -322,6 +396,8 @@ class Server:
             screen.queue(_notice("battle.news", {"items": [wire_news.encode(n) for n in news]}))
 
     def _picture(self, screen: Screen, whole: bool = False) -> None:
+        if self.session is None:
+            return
         if not whole and len(screen.out) > SKIP_PICTURES:
             screen.desk.behind = True  # skip this picture: the next changes, once it catches up, cover it
             return
@@ -355,6 +431,7 @@ class Server:
         if self.stopped is not None:
             return
         self.stopped = why
+        self.end_battle(why)
         for s in list(self.screens):
             s.queue(_notice("server.bye", {"why": why}))
             with contextlib.suppress(OSError):
@@ -362,11 +439,6 @@ class Server:
                 s.sock.settimeout(1.0)
                 s.sock.sendall(s.out)
             self.detach(s, why)
-        self._write({"end": self.n, "tick": self.session.obs.tick, "why": why})
-        if self._journal is not None:
-            self._journal.close()
-            self._journal = None
-        self.session.close()
 
     def _write(self, entry: JSON) -> None:
         if self._journal is not None:
@@ -378,8 +450,7 @@ class _NoMethod(Exception):
     pass
 
 
-class _NotNow(Exception):
-    pass
+_NotNow = NotNow
 
 
 def _is_id(v: object) -> bool:
@@ -397,17 +468,22 @@ def _error(rid: object, code: int, message: str) -> JSON:
 # ------------------------------------------------------------------ starting a battle
 
 
-def open_battle(start: Start, config: Path | None = None) -> BattleSession:
+def open_battle(start: Start, config: Path | None = None, settings: Settings | None = None,
+                setup: BattleSetup | None = None) -> BattleSession:
     """The session `start` describes: {"preset": id} or {"quick": seed} or {"patrol": seed, "situation": ...},
-    with "difficulty" and the session's own settings ("chatter", "bridge", "career", "hidden", "llm"). The same
-    start always gives the same battle, which is what lets a journal replay it."""
+    with "difficulty" and the session's own settings ("chatter", "bridge", "career", "hidden"); or the battle
+    `setup` gives (a tour's stop). The same start always gives the same battle, which is what lets a journal
+    replay it. With `settings`, the session keeps the captain's career and rapport in them as it goes, as the
+    Pygame screen's does; without, it works on copies of the start's."""
     from ..battle import patrol_battle, quick_battle, start as begin_battle
     from ..content import default_content
     from ..presets import load_presets
     from ..session.prefs import BridgePrefs
 
     content = default_content()
-    if "preset" in start:
+    if setup is not None:
+        pass
+    elif "preset" in start:
         match = [p for p in load_presets() if p.id == start["preset"]]
         if not match:
             raise ValueError(f"Unknown preset '{start['preset']}'.")
@@ -419,6 +495,9 @@ def open_battle(start: Start, config: Path | None = None) -> BattleSession:
     else:
         raise ValueError("A battle starts from a preset, a quick battle's seed or a patrol's seed.")
     battle = begin_battle(content, setup, start.get("difficulty"))
+    if settings is not None:
+        return BattleSession(battle, hidden=settings.hidden, llm=settings.llm, chatter=settings.chatter,
+                             prefs=BridgePrefs.from_dict(settings.bridge), career=settings.career, config=config)
     return BattleSession(battle, hidden=dict(start.get("hidden") or {}), llm=dict(start.get("llm") or {}),
                          chatter=bool(start.get("chatter", False)),
                          prefs=BridgePrefs.from_dict(start.get("bridge") or {}),
@@ -430,14 +509,6 @@ def journal_path(folder: Path) -> Path:
     return folder / "logs" / f"journal-{stamp}-{os.getpid()}.jsonl"
 
 
-def _recorded(start: Start) -> Start:
-    """What the journal keeps of a start: everything but the language model's settings, which can hold an
-    address and say nothing about the battle; only whether one was on."""
-    out = {k: v for k, v in start.items() if k != "llm"}
-    out["llm"] = bool(start.get("llm"))
-    return out
-
-
 def replay(path: Path, config: Path | None = None) -> BattleSession:
     """The battle a journal recorded, played again: the same updates, the same orders in the same ones. Exact
     when no language model answered (their answers aren't journaled yet)."""
@@ -446,6 +517,8 @@ def replay(path: Path, config: Path | None = None) -> BattleSession:
     if head.get("journal") != 1:
         raise ValueError(f"{path} is not a journal this game can play")
     start = dict(head["start"])
+    if "tour" in start:
+        raise ValueError("a tour stop's battle is built from the tour's saved state, which a journal doesn't keep")
     start.pop("llm", None)
     session = open_battle(start, config=config)
     session.subscribe(lambda n: None)
@@ -464,9 +537,10 @@ def replay(path: Path, config: Path | None = None) -> BattleSession:
 # ------------------------------------------------------------------ python -m begin --serve
 
 
-def serve(start: Start, *, lockstep: bool = False, config: Path | None = None,
+def serve(start: Start | None, *, lockstep: bool = False, config: Path | None = None,
           environ: dict[str, str] | None = None) -> int:
-    """Connect back to the screen named in the environment and serve it one battle. Returns an exit code."""
+    """Connect back to the screen named in the environment and serve it: the battle `start` names, or the menus
+    (and every battle begun from them) when it is None. Returns an exit code."""
     env = os.environ if environ is None else environ
     where, token = env.get("BEGIN_SCREEN"), env.get("BEGIN_TOKEN")
     if not where or not token:
@@ -480,17 +554,24 @@ def serve(start: Start, *, lockstep: bool = False, config: Path | None = None,
         print(f"Couldn't reach the screen at {where}: {e}", file=sys.stderr)
         return 1
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    from ..content import default_content
     from ..paths import config_dir
+    from ..settings import Settings as LoadedSettings
 
     folder = config if config is not None else config_dir()
-    try:
-        session = open_battle(start, config=folder)
-    except ValueError as e:
-        sock.sendall(frame(_notice("server.bye", {"why": str(e)})))
-        sock.close()
-        print(e, file=sys.stderr)
-        return 2
-    server = Server(session, _recorded(start), lockstep=lockstep, journal=journal_path(folder))
+    settings = LoadedSettings.load()
+    outside = Outside(default_content(), settings, folder)
+    server = Server(lockstep=lockstep, outside=outside, logs=folder)
+    if start is not None:
+        start = session_start(start, settings)
+        try:
+            session = open_battle(start, config=folder, settings=settings)
+        except ValueError as e:
+            sock.sendall(frame(_notice("server.bye", {"why": str(e)})))
+            sock.close()
+            print(e, file=sys.stderr)
+            return 2
+        server.begin_battle(session, start)
     server.attach(sock, token=token)
     parent = os.getppid()
     last_check = [time.monotonic()]

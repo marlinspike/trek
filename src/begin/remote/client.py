@@ -44,6 +44,8 @@ class Client:
         self.pictures = 0                 # picture messages taken (a slow screen's test counts them)
         self.news: list[JSON] = []        # every item heard, in order
         self.bye: str | None = None
+        self.battle: JSON = None          # the battle.started notice of the battle under way, if any
+        self.ended: str | None = None     # why the last battle ended for the screens
         self._next = 0
         self._replies: dict[Any, JSON] = {}
         self._inbox: list[JSON] = []
@@ -89,7 +91,7 @@ class Client:
 
     def wait_hello(self, timeout: float = 30.0) -> JSON:
         end = time.monotonic() + timeout
-        while self.hello is None or self.picture is None:
+        while self.hello is None or (self.hello.get("battle") and self.picture is None):
             if time.monotonic() > end:
                 raise TimeoutError("the server didn't say hello")
             self.pump(end - time.monotonic())
@@ -109,6 +111,10 @@ class Client:
             self.news.extend(params["items"])
         elif method == "server.hello":
             self.hello = params
+        elif method == "battle.started":
+            self.battle, self.picture, self.ended = params, None, None
+        elif method == "battle.ended":
+            self.battle, self.ended = None, params.get("why")
         elif method == "server.bye":
             self.bye = params.get("why")
         self._inbox.append(m)
@@ -121,6 +127,15 @@ class Client:
 
     def say(self, text: str) -> None:
         self.call("orders.say", text=text)
+
+    def wait_battle(self, timeout: float = 30.0) -> JSON:
+        """Wait for a battle begun (by `battle.start` or `tours.launch`) to send its whole picture."""
+        end = time.monotonic() + timeout
+        while self.battle is None or self.picture is None:
+            if time.monotonic() > end:
+                raise TimeoutError("no battle began")
+            self.pump(end - time.monotonic())
+        return self.battle
 
     def step(self, seconds: float) -> JSON:
         return self.call("clock.step", seconds=seconds)
