@@ -272,8 +272,11 @@ static func _light(ci: CanvasItem, soft: Texture2D, p: Vector2, radius: float, c
 	ci.draw_texture_rect(soft, Rect2(p - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false, _lit(c, k))
 
 
+## A colour to add at strength `k`. The Pygame overlay adds in screen (sRGB) terms; this layer adds in linear
+## light (HDR 2D), where a faint addition shows several times brighter, so add what reads as `k` on screen.
 static func _lit(c: Color, k: float) -> Color:
-	return Color(c.r, c.g, c.b, clampf(k, 0.0, 1.0))
+	var a := clampf(k, 0.0, 1.0)
+	return Color(Color(c.r * a, c.g * a, c.b * a).srgb_to_linear(), 1.0)
 
 
 static func _ease_out(t: float) -> float:
