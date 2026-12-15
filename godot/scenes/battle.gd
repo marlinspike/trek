@@ -50,7 +50,7 @@ var _skipping := false
 var _captain_speed := 1.0
 var _over_at := -1.0              # screen seconds when the battle's outcome was decided
 var _battles := 0
-var _memory: Array = []           # [screen minutes, Godot's memory in MB], once a minute, for the soak
+var _memory: Array = []           # [screen minutes, memory MB, objects, resources, nodes, orphan nodes] each minute
 var _next_sample := 0.0
 var _captain_paused := false
 
@@ -341,7 +341,10 @@ func _process(delta: float) -> void:
 	sounds.tick(now, warp / 9.0, not paused)
 	if now >= _next_sample:
 		_next_sample = now + 60.0
-		_memory.append([snappedf(now / 60.0, 0.01), snappedf(OS.get_static_memory_usage() / 1048576.0, 0.01)])
+		_memory.append([snappedf(now / 60.0, 0.01), snappedf(OS.get_static_memory_usage() / 1048576.0, 0.01),
+			Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
+			Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+			Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)])
 	if bool(p.get("outcome", {}).get("over", false)) and args.has("again"):
 		if _over_at < 0.0:
 			_over_at = now

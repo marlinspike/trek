@@ -21,6 +21,12 @@ It opens a quick battle; arguments after `--` choose another and drive it for fi
 ```sh
 ./godot/run.sh -- --preset=dreadnought-duel                 # a preset; --quick=7 a quick battle
 ./godot/run.sh -- --quick=3 --auto --again --minutes=60 --report=soak.json   # the soak: officers fight, back to back
+```
+
+The report has the frame times (and every frame over 100 ms, with when it came), the calm counters, and once a
+minute Godot's memory with its object, resource, node and orphan-node counts.
+
+```sh
 ./godot/run.sh --write-movie clip.png --fixed-fps 60 -- --lockstep --skip=20 --script="0:run;25:fire phasers"
 ```
 
@@ -31,7 +37,7 @@ wheel zooms, M mutes.
 ## The calm rules
 
 The screen is meant for thinking. `world/director.gd` lets only one big moment (a ship breaking up, a shield giving
-way, a heavy blast) fill the screen at a time and draws any other meanwhile small; sizes and sounds fall off
+way, a heavy blast) fill the screen at a time, for as long as it plays, and draws any other meanwhile small; sizes and sounds fall off
 toward the map's edges exactly as the Pygame screen's sounds do; nothing is drawn brighter than a glow cap; the
 camera never shakes; and when the battle pauses or the captain starts typing, everything still playing ends
 within half a second and the nebula stops drifting. Engine glow is steady, and a torpedo bursting on a shield is

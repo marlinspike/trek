@@ -80,6 +80,14 @@ func set_map(rect: Rect2) -> void:
 
 
 ## Play `name` now (or after `delay` seconds); pan -1 (left) to 1 (right), level 0 to 1 before the volume.
+## Quitting: stop every sound, so nothing is left playing (and unfreed) when the engine shuts down.
+func _exit_tree() -> void:
+	for p in _players:
+		p.stop()
+	if _hum != null:
+		_hum.stop()
+
+
 func play(name: String, now: float, pan: float = 0.0, level: float = 1.0, delay: float = 0.0) -> void:
 	if delay > 0.005:
 		_later.append([now + delay, name, pan, level])

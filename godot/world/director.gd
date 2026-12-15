@@ -11,7 +11,7 @@ extends RefCounted
 ## It also keeps the counters the pressure test reads: how many big moments overlapped (must be none), the
 ## brightest glow drawn, and how long the screen took to settle.
 
-const BIG_HOLD := 1.6        # seconds a big moment has the screen to itself
+const BIG_HOLD := 1.6        # seconds a big moment has the screen to itself, or longer if it plays longer
 const HELD_BACK := 0.35      # a second big moment meanwhile is drawn at this share
 const UNDER_BIG := 0.6       # small effects while a big one plays
 const SETTLE := 0.4          # seconds for the screen to come to rest when paused or while typing
@@ -40,8 +40,9 @@ static func heard(p: Vector2, rect: Rect2) -> Variant:
 
 
 ## How large and bright to draw a moment of this weight (0..1) at screen point `p`: 0 means don't draw it.
-## `big` moments take turns; `now` is the screen clock in seconds.
-func moment(p: Vector2, rect: Rect2, big: bool, now: float) -> float:
+## `big` moments take turns, each keeping the screen for as long as it plays (`life`, at least BIG_HOLD);
+## `now` is the screen clock in seconds.
+func moment(p: Vector2, rect: Rect2, big: bool, now: float, life := 0.0) -> float:
 	var h: Variant = heard(p, rect)
 	if h == null:
 		return 0.0
@@ -51,7 +52,7 @@ func moment(p: Vector2, rect: Rect2, big: bool, now: float) -> float:
 			counters["held_back"] += 1
 			return level * HELD_BACK
 		counters["big"] += 1
-		big_until = now + BIG_HOLD
+		big_until = now + maxf(BIG_HOLD, life)
 		return level
 	return level * (UNDER_BIG if now < big_until else 1.0)
 

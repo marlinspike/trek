@@ -14,6 +14,13 @@ func test_only_one_big_moment_fills_the_screen_at_a_time() -> void:
 	assert_int(d.counters["held_back"]).is_equal(1)
 
 
+func test_a_long_big_moment_keeps_the_screen_for_its_whole_life() -> void:
+	var d := Director.new()
+	d.moment(Vector2(800, 350), MAP, true, 10.0, 2.4)                  # a ship breaking up plays 2.4 s
+	assert_float(d.moment(Vector2(700, 300), MAP, true, 12.2)).is_equal_approx(Director.HELD_BACK, 0.0001)
+	assert_float(d.moment(Vector2(700, 300), MAP, true, 12.41)).is_equal_approx(1.0, 0.0001)
+
+
 func test_what_happens_off_the_map_is_smaller_and_far_off_not_at_all() -> void:
 	var d := Director.new()
 	assert_float(d.moment(Vector2(800, 350), MAP, false, 0.0)).is_equal_approx(1.0, 0.0001)

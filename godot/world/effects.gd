@@ -155,7 +155,7 @@ func _shield(e: Dictionary, how: String) -> void:
 	if at == null:
 		return
 	var big := how == "collapse"
-	var scale := director.moment(at, view.rect, big, now)
+	var scale := director.moment(at, view.rect, big, now, COLLAPSE_LIFE)
 	if scale <= 0.0:
 		return
 	var life := COLLAPSE_LIFE if big else (RIPPLE_LIFE if how == "ripple" else SHIELD_LIFE)
@@ -204,7 +204,7 @@ func _detonation(e: Dictionary, shielded: Dictionary) -> void:
 		_small_flash(p, Look.BLAST, 12.0, FIZZLE_LIFE)
 		return
 	if source == "ship" or source == "destruct":
-		var scale := director.moment(s, view.rect, true, now)
+		var scale := director.moment(s, view.rect, true, now, BREAKUP_LIFE)
 		if scale > 0.0:
 			var px := clampf(float(e.get("radius", 500.0)) * view.zoom * 0.6, 30.0, 220.0)
 			_add("breakup", BREAKUP_LIFE, scale, {"at": p, "px": px, "big": true, "seed": int(e.get("tick", 0))})
@@ -219,7 +219,7 @@ func _detonation(e: Dictionary, shielded: Dictionary) -> void:
 			_small_flash(p, Color(1.2, 1.3, 1.5), 16.0, 0.25)
 			return
 	var heavy := float(e.get("yield_", 10.0)) >= Director.BIG_YIELD
-	var scale := director.moment(s, view.rect, heavy, now)
+	var scale := director.moment(s, view.rect, heavy, now, BLAST_LIFE)
 	if scale <= 0.0:
 		return
 	var px := clampf(float(e.get("radius", 300.0)) * view.zoom * 0.5, 12.0, 90.0)
