@@ -39,6 +39,8 @@ var now := 0.0                    # screen clock, seconds
 var typing := false
 var _script: Array = []           # [battle seconds, order]
 var _frame_ms: PackedFloat32Array = []
+var _slow: Array = []              # every frame over SLOW_MS: [screen seconds, battle tick, ms], to find stalls
+const SLOW_MS := 100.0
 var _last_frame_usec := 0
 var _drift := 0.0
 var _ended := ""
@@ -64,6 +66,7 @@ func _ready() -> void:
 	_build_ui()
 	_layout()
 	get_viewport().size_changed.connect(_layout)
+	order_line.minimum_size_changed.connect(_layout)
 	sounds.load_from()
 	add_child(sounds)
 	sounds.heard_world = func(p: Array) -> Variant: return view.to_screen(float(p[0]), float(p[1]))
@@ -155,10 +158,12 @@ func _layout() -> void:
 	var size := get_viewport().get_visible_rect().size
 	view.rect = Rect2(0, 0, size.x, size.y - LOG_HEIGHT)
 	sounds.set_map(view.rect)
+	# the order line sits on the bottom edge at its own height (it grows a row for Tab's choices), the log above it
+	var line_h := order_line.get_combined_minimum_size().y
+	order_line.position = Vector2(10, size.y - 8 - line_h)
+	order_line.size = Vector2(size.x - 20, line_h)
 	log_panel.position = Vector2(10, size.y - LOG_HEIGHT + 4)
-	log_panel.size = Vector2(size.x - 20, LOG_HEIGHT - 60)
-	order_line.position = Vector2(10, size.y - 74)
-	order_line.size = Vector2(size.x - 20, 64)
+	log_panel.size = Vector2(size.x - 20, maxf(60.0, order_line.position.y - 6 - log_panel.position.y))
 	proposal.position = Vector2(size.x / 2.0 - 250, size.y - LOG_HEIGHT - 150)
 	(backdrop.material as ShaderMaterial).set_shader_parameter("res", size)
 
@@ -285,7 +290,10 @@ func _ship_px(id: int) -> float:
 func _process(delta: float) -> void:
 	var usec := Time.get_ticks_usec()
 	if _last_frame_usec > 0:
-		_frame_ms.append((usec - _last_frame_usec) / 1000.0)
+		var ms := (usec - _last_frame_usec) / 1000.0
+		_frame_ms.append(ms)
+		if ms > SLOW_MS and _slow.size() < 200:
+			_slow.append([snappedf(now, 0.01), link.picture.get("tick", 0), snappedf(ms, 0.1)])
 	_last_frame_usec = usec
 	now += delta
 	if args.has("lockstep") and link.state == "connected" and not link.picture.is_empty():
@@ -447,6 +455,7 @@ func _write_report() -> void:
 	var out := {
 		"frames": sorted.size(), "frame_ms_median": sorted[sorted.size() / 2],
 		"frame_ms_p95": sorted[int(sorted.size() * 0.95)], "frame_ms_max": sorted[sorted.size() - 1],
+		"slow_frames": _slow,
 		"share_under_16_7ms": float(under) / sorted.size(), "counters": director.counters,
 		"tick": link.picture.get("tick", 0), "log_lines": log_panel.lines, "ended": _ended,
 		"battles": _battles, "memory_mb": _memory, "screen_seconds": now,

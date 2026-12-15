@@ -27,7 +27,6 @@ var now := 0.0                 # the screen clock, seconds
 
 var _live: Array[Dictionary] = []
 var _shader_shield: Shader = preload("res://shaders/shield.gdshader")
-var _shader_ring: Shader = preload("res://shaders/ring.gdshader")
 var _soft: Texture2D = Art.soft(128, 0.25)
 var _spark: Texture2D = Art.soft(32, 0.05)
 var _blank: Texture2D
@@ -40,6 +39,22 @@ func _ready() -> void:
 	var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
 	img.fill(Color.WHITE)
 	_blank = ImageTexture.create_from_image(img)
+	_warm_up()
+
+
+## Draw the shield shader once, a pixel wide and all but invisible, so the GPU builds it now and not at the first
+## shield hit (a first-use build can hold a frame for most of a second on some drivers).
+func _warm_up() -> void:
+	var sprite := Sprite2D.new()
+	sprite.texture = _blank
+	sprite.scale = Vector2(0.125, 0.125)
+	sprite.position = Vector2(1, 1)
+	sprite.modulate = Color(1, 1, 1, 0.004)
+	var mat := ShaderMaterial.new()
+	mat.shader = _shader_shield
+	sprite.material = mat
+	add_child(sprite)
+	get_tree().create_timer(0.5).timeout.connect(sprite.queue_free)
 
 
 ## How many effects are playing (the pressure test and the settle check read it).
