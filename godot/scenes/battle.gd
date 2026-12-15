@@ -39,6 +39,7 @@ var now := 0.0                    # screen clock, seconds
 var typing := false
 var _script: Array = []           # [battle seconds, order]
 var _frame_ms: PackedFloat32Array = []
+var _quitting := false
 var _slow: Array = []              # every frame over SLOW_MS: [screen seconds, battle tick, ms], to find stalls
 const SLOW_MS := 100.0
 var _last_frame_usec := 0
@@ -56,6 +57,7 @@ var _captain_paused := false
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false      # closing the window goes through _quit, so sounds end cleanly
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
@@ -162,8 +164,9 @@ func _layout() -> void:
 	var line_h := order_line.get_combined_minimum_size().y
 	order_line.position = Vector2(10, size.y - 8 - line_h)
 	order_line.size = Vector2(size.x - 20, line_h)
-	log_panel.position = Vector2(10, size.y - LOG_HEIGHT + 4)
-	log_panel.size = Vector2(size.x - 20, maxf(60.0, order_line.position.y - 6 - log_panel.position.y))
+	var log_h := log_panel.whole_lines(order_line.position.y - 6 - (size.y - LOG_HEIGHT + 4))
+	log_panel.position = Vector2(10, order_line.position.y - 6 - log_h)
+	log_panel.size = Vector2(size.x - 20, log_h)
 	proposal.position = Vector2(size.x / 2.0 - 250, size.y - LOG_HEIGHT - 150)
 	(backdrop.material as ShaderMaterial).set_shader_parameter("res", size)
 
@@ -223,7 +226,7 @@ func _on_closed(why: String) -> void:
 	print("link closed: " + why)
 	_write_report()
 	if args.has("lockstep") or args.has("quit-after"):
-		get_tree().quit()
+		_quit()
 
 
 func _say(text: String) -> void:
@@ -288,6 +291,8 @@ func _ship_px(id: int) -> float:
 # ------------------------------------------------------------------ every frame
 
 func _process(delta: float) -> void:
+	if _quitting:
+		return
 	var usec := Time.get_ticks_usec()
 	if _last_frame_usec > 0:
 		var ms := (usec - _last_frame_usec) / 1000.0
@@ -355,11 +360,11 @@ func _process(delta: float) -> void:
 				link.request("battle.start", next))
 	if args.has("minutes") and now >= float(args["minutes"]) * 60.0:
 		_write_report()
-		get_tree().quit()
+		_quit()
 		return
 	if args.has("quit-after") and float(p.get("tick", 0)) / 10.0 >= float(args["quit-after"]):
 		_write_report()
-		get_tree().quit()
+		_quit()
 
 
 func _foes() -> Array:
@@ -445,6 +450,23 @@ func _answer(yes: bool, choice: int) -> void:
 
 
 # ------------------------------------------------------------------ the pressure test's numbers
+
+## Quit cleanly: silence the sounds, give the audio side a few frames to let their playbacks go, then quit.
+## Closing the window comes here too.
+func _quit() -> void:
+	if _quitting:
+		return
+	_quitting = true
+	sounds.silence()
+	for i in 3:
+		await get_tree().process_frame
+	get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_quit()
+
 
 func _write_report() -> void:
 	if not args.has("report") or _frame_ms.is_empty():

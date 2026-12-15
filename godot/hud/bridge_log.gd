@@ -28,6 +28,14 @@ func _ready() -> void:
 	_bridge.size_flags_stretch_ratio = 1.27
 
 
+## The tallest height up to `room` that shows whole lines, so the oldest line in view is never cut in half.
+func whole_lines(room: float) -> float:
+	var line := _bridge.get_theme_font("normal_font").get_height(14) + 2.0
+	var pad := get_theme_stylebox("panel").get_minimum_size().y if has_theme_stylebox("panel") else 0.0
+	var n := maxi(1, int(floor((room - pad) / line)))
+	return n * line + pad + 1.0
+
+
 ## Add a `Line` news item.
 func add_line(item: Dictionary) -> void:
 	var box := _bridge if str(item.get("channel", "computer")) == "bridge" else _computer

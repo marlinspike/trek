@@ -80,12 +80,20 @@ func set_map(rect: Rect2) -> void:
 
 
 ## Play `name` now (or after `delay` seconds); pan -1 (left) to 1 (right), level 0 to 1 before the volume.
-## Quitting: stop every sound, so nothing is left playing (and unfreed) when the engine shuts down.
-func _exit_tree() -> void:
+## Quitting: stop every sound and let go of its stream, so the audio side has nothing left to free when the
+## engine shuts down (a playback still held then is reported as leaked). The screen waits a few frames after this.
+func silence() -> void:
+	_later.clear()
 	for p in _players:
 		p.stop()
+		p.stream = null
 	if _hum != null:
 		_hum.stop()
+		_hum.stream = null
+
+
+func _exit_tree() -> void:
+	silence()
 
 
 func play(name: String, now: float, pan: float = 0.0, level: float = 1.0, delay: float = 0.0) -> void:
