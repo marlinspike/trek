@@ -53,6 +53,9 @@ var _shapes: Dictionary = {}       # class id -> Array of [role, PackedVector2Ar
 var _font: Font
 var _soft: Texture2D = Art.soft(64, 0.2)
 var _labels := Labels.new()
+var _name_at: Dictionary = {}       # each name's drawn offset from its ship (tactical._name_at)
+const NAME_GLIDE := 0.25            # [E] share of the way to its new place a name moves each frame
+const NAME_SNAP := 400.0            # pixels: further than this (the view jumped) a name just goes there
 var _solutions: Dictionary = {}     # contact id -> [when our seeker hit her, the window's length]
 var _flicker: Dictionary = {}       # our ship id -> when she last fired through her cloak
 var _cloak_flashes: Array = []      # [world point, when]: an enemy fired through his cloak
@@ -593,9 +596,24 @@ func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int,
 		hulls.append([-1000 + k, r.get_center().x, r.get_center().y, r.size.x / 2.0])
 	var spots := _labels.place(asks, view.rect, hulls)
 	var ascent := _font.get_ascent(NAME_SIZE)
+	var glide := {}
 	for id: int in spots:
 		var s: Dictionary = all[id]
 		var r: Rect2 = spots[id]
+		# [E] a name that changes sides glides there round its ship over a few frames instead of jumping
+		var ship: Vector2 = s["at"]
+		var want := r.position - ship
+		var was: Variant = _name_at.get(id)
+		var off := want
+		if was is Vector2 and (want - (was as Vector2)).length() <= NAME_SNAP:
+			off = (was as Vector2).lerp(want, NAME_GLIDE)
+			var moving := Rect2(ship + off, r.size)
+			for other: int in spots:
+				if other != id and moving.intersects(spots[other]):
+					off = want                      # gliding would cross another name: go straight there
+					break
+		glide[id] = off
+		r = Rect2((ship + off).round(), r.size)
 		var alpha := 1.0 if bool(s["seen"]) else 0.45
 		if bool(s["cloaked"]):
 			alpha *= 0.35
@@ -610,6 +628,7 @@ func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int,
 			var room := view.rect.end.x - 4.0 - r.position.x
 			draw_string(_note_font(note), at + Vector2(0, 14), str(note["words"]), HORIZONTAL_ALIGNMENT_LEFT, room,
 				NOTE_SIZE, Color(Look.note_tone(str(note["tone"])), alpha if bool(s["seen"]) else 1.0))
+	_name_at = glide
 	return spots.values()
 
 

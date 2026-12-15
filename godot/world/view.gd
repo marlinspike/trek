@@ -20,6 +20,11 @@ const MAX_CLOSE_ZOOM := 0.25
 const EASE := 1.6
 const ZOOM_GAIN := 1.15
 const LINGER := 3.0
+# [E] once close in, the view is held (closeup.HOLD_IN): it widens at once when an enemy would leave the frame, but
+# closes in further only when the fight wants clearly more zoom for a while, so a crowded fight doesn't breathe
+const HOLD_IN := 1.35
+const HOLD_OUT := 0.92
+const HOLD_SETTLE := 2.5
 const LIFT_EASE := 3.0            # how quickly the map makes room above the cards (per second; battle_scene.LIFT_EASE)
 const EDGE := 60.0                 # pixels kept clear round the map's edge when framing
 
@@ -32,6 +37,8 @@ var released := false              # the captain took the zoom during a close fi
 var following := true              # C keeps our ship centred; the arrow keys pan and let her go (camera.follow)
 var lift := 0.0                   # pixels our ship sits above the middle in a close-up, clear of a card low on the map
 var _quiet := 0.0
+var _held := -1.0                  # the zoom the close-up holds (-1: none)
+var _closer_for := 0.0            # seconds the fight has wanted a clearly closer view
 var _framed := false
 
 
@@ -106,11 +113,33 @@ func follow(me: Variant, foes: Array, seen: Array, dt: float, cover := 0.0) -> v
 		released = false
 	var want := captain_zoom
 	var room := half - Vector2(0, cover / 2.0 if close else 0.0)
-	if close and not released and reach != Vector2.ZERO:
-		var fit := minf(room.x / (reach.x + CLOSE_MARGIN), room.y / (reach.y + CLOSE_MARGIN))
-		if fit > captain_zoom * ZOOM_GAIN:
-			want = minf(fit, MAX_CLOSE_ZOOM)
+	if close and not released:
+		var need := _held if _held > 0.0 else captain_zoom
+		if reach != Vector2.ZERO:
+			need = captain_zoom
+			var fit := minf(room.x / (reach.x + CLOSE_MARGIN), room.y / (reach.y + CLOSE_MARGIN))
+			if fit > captain_zoom * ZOOM_GAIN:
+				need = minf(fit, MAX_CLOSE_ZOOM)
+		want = _hold(need, dt)
+	else:
+		_held = -1.0
+		_closer_for = 0.0
 	if absf(log(want / zoom)) > 0.002:
 		zoom = exp(lerpf(log(zoom), log(want), 1.0 - exp(-EASE * dt)))
 	var lift_want := cover / 2.0 if close and following else 0.0   # a knife fight sits above the card (camera.lift)
 	lift += (lift_want - lift) * minf(1.0, dt * LIFT_EASE)
+
+
+## The zoom to hold, given what the fight needs this frame (closeup._hold).
+func _hold(need: float, dt: float) -> float:
+	if _held <= 0.0 or need < _held * HOLD_OUT:
+		_held = need
+		_closer_for = 0.0
+	elif need > _held * HOLD_IN:
+		_closer_for += dt
+		if _closer_for >= HOLD_SETTLE:
+			_held = need
+			_closer_for = 0.0
+	else:
+		_closer_for = 0.0
+	return _held

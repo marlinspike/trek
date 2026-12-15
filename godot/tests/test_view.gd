@@ -71,3 +71,19 @@ func test_a_knife_fight_sits_above_the_card() -> void:
 	for i in 300:
 		v.follow(me, [Vector2(800, 0)], [Vector2(800, 0)], 0.05, 0.0)
 	assert_that(v.lift).is_less(2.0)
+
+
+func test_a_close_view_is_held_while_ships_wheel() -> void:
+	var v := _view()
+	v.follow(Vector2.ZERO, [Vector2(9000, 0)], [Vector2(9000, 0)], 0.016)
+	for i in 600:
+		v.follow(Vector2.ZERO, [Vector2(1500, 1500)], [Vector2(1500, 1500)], 1.0 / 60.0)
+	var held := v.zoom
+	# she comes closer for a second: the fight wants more zoom, but not for long enough to move the view
+	for i in 60:
+		v.follow(Vector2.ZERO, [Vector2(900, 900)], [Vector2(900, 900)], 1.0 / 60.0)
+	assert_float(v.zoom).is_equal_approx(held, held * 0.01)
+	# she swings out wide: the view widens at once
+	for i in 30:
+		v.follow(Vector2.ZERO, [Vector2(2000, 2000)], [Vector2(2000, 2000)], 1.0 / 60.0)
+	assert_float(v.zoom).is_less(held * 0.95)
