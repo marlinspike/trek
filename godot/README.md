@@ -35,7 +35,8 @@ order line (Tab completes, Up and Down recall), Y and N answer a proposal, 1 to 
 wheel zooms, M mutes.
 
 `python -m begin --screen` opens the same screen from the game's side (GODOT naming the Godot program), with the
-same home-folder rule; whatever follows `--screen` goes to the screen (`--screen --preset=fleet-action`).
+same home-folder rule; whatever follows `--screen` goes to the screen (`--screen --preset=fleet-action`), except what comes before a `--`,
+which goes to Godot (`--screen --audio-driver Dummy -- --quick=3`).
 
 ## If the game stops
 

@@ -42,10 +42,15 @@ class Screen:
     sounds: Path                         # the game's sounds as WAV files
 
     def command(self, extra: list[str]) -> list[str]:
-        """The command line that opens the screen; `extra` goes to the screen itself (after `--`). Godot's
+        """The command line that opens the screen; `extra` goes to the screen itself (after `--`), except what comes
+        before a `--` in it, which goes to Godot. Godot's
         program finds the pack beside it by its own name (an exported Godot takes no --main-pack)."""
         where = [] if self.pack is not None else ["--path", str(self.project)]
-        return [str(self.program), *where, *(["--", *extra] if extra else [])]
+        engine: list[str] = []
+        if "--" in extra:                    # `--screen --audio-driver Dummy -- --quick=3`: Godot's, then the screen's
+            cut = extra.index("--")
+            engine, extra = extra[:cut], extra[cut + 1:]
+        return [str(self.program), *where, *engine, *(["--", *extra] if extra else [])]
 
 
 def program_name(name: str, windows: bool) -> str:

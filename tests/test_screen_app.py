@@ -26,6 +26,8 @@ def test_the_downloadable_build_opens_the_screen_packed_inside_it(tmp_path: Path
     # an exported Godot finds its pack beside it by name and refuses --main-pack
     assert s.command([]) == [str(s.program)]
     assert s.command(["--quick=3"]) == [str(s.program), "--", "--quick=3"]
+    assert s.command(["--audio-driver", "Dummy", "--", "--quick=3"]) == [str(s.program), "--audio-driver", "Dummy",
+                                                                         "--", "--quick=3"]
 
 
 def test_windows_looks_for_the_exe(tmp_path: Path) -> None:
