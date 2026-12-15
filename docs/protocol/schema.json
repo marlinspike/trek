@@ -1,0 +1,6512 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "BEGIN : TREK game server protocol",
+ "version": 1,
+ "picture": {
+  "$ref": "#/$defs/Picture"
+ },
+ "catalogue": {
+  "$ref": "#/$defs/Catalogue"
+ },
+ "news": {
+  "anyOf": [
+   {
+    "$ref": "#/$defs/Line_kind"
+   },
+   {
+    "$ref": "#/$defs/Notice_kind"
+   },
+   {
+    "$ref": "#/$defs/Voice_kind"
+   },
+   {
+    "$ref": "#/$defs/Cue_kind"
+   },
+   {
+    "$ref": "#/$defs/Printout_kind"
+   },
+   {
+    "$ref": "#/$defs/Prompt_kind"
+   },
+   {
+    "$ref": "#/$defs/Show_kind"
+   },
+   {
+    "$ref": "#/$defs/Request_kind"
+   },
+   {
+    "$ref": "#/$defs/Ticked_kind"
+   },
+   {
+    "$ref": "#/$defs/Commanding_kind"
+   }
+  ]
+ },
+ "event": {
+  "anyOf": [
+   {
+    "$ref": "#/$defs/Beamed_kind"
+   },
+   {
+    "$ref": "#/$defs/CaptainMood_kind"
+   },
+   {
+    "$ref": "#/$defs/CloakFlash_kind"
+   },
+   {
+    "$ref": "#/$defs/CommandRejected_kind"
+   },
+   {
+    "$ref": "#/$defs/ContactChanged_kind"
+   },
+   {
+    "$ref": "#/$defs/DeflectorPulsed_kind"
+   },
+   {
+    "$ref": "#/$defs/Detonation_kind"
+   },
+   {
+    "$ref": "#/$defs/EngineBoostEnded_kind"
+   },
+   {
+    "$ref": "#/$defs/HailAnswered_kind"
+   },
+   {
+    "$ref": "#/$defs/HiveEvent_kind"
+   },
+   {
+    "$ref": "#/$defs/HullHit_kind"
+   },
+   {
+    "$ref": "#/$defs/HullRepaired_kind"
+   },
+   {
+    "$ref": "#/$defs/Message_kind"
+   },
+   {
+    "$ref": "#/$defs/MoraleShift_kind"
+   },
+   {
+    "$ref": "#/$defs/ObjectiveEnded_kind"
+   },
+   {
+    "$ref": "#/$defs/OrdnanceDestroyed_kind"
+   },
+   {
+    "$ref": "#/$defs/PhaserFired_kind"
+   },
+   {
+    "$ref": "#/$defs/ProbeLaunched_kind"
+   },
+   {
+    "$ref": "#/$defs/ProjectCompleted_kind"
+   },
+   {
+    "$ref": "#/$defs/ScanCompleted_kind"
+   },
+   {
+    "$ref": "#/$defs/SeekerLock_kind"
+   },
+   {
+    "$ref": "#/$defs/ShieldHit_kind"
+   },
+   {
+    "$ref": "#/$defs/ShipArrived_kind"
+   },
+   {
+    "$ref": "#/$defs/ShipStatusChanged_kind"
+   },
+   {
+    "$ref": "#/$defs/SubsystemDamaged_kind"
+   },
+   {
+    "$ref": "#/$defs/SubsystemRepaired_kind"
+   },
+   {
+    "$ref": "#/$defs/TorpedoLaunched_kind"
+   }
+  ]
+ },
+ "$defs": {
+  "Activity": {
+   "type": "object",
+   "properties": {
+    "officer_id": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "doing": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "since": {
+     "type": "integer"
+    },
+    "progress": {
+     "type": "string"
+    },
+    "plan": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/HelmPlan"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "target": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "aim": {
+     "anyOf": [
+      {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        {
+         "type": "integer"
+        }
+       ],
+       "minItems": 4,
+       "maxItems": 4
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "gauge": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "officer_id",
+    "role",
+    "doing",
+    "kind",
+    "since",
+    "progress"
+   ],
+   "additionalProperties": false
+  },
+  "AllyStanding": {
+   "type": "object",
+   "properties": {
+    "movement": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "move_target": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "move_value": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "destination": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "party": {
+     "type": "integer"
+    },
+    "target": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "hold_fire": {
+     "type": "boolean"
+    },
+    "weapon": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "group": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "recover": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "issued": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "party",
+    "hold_fire",
+    "issued"
+   ],
+   "additionalProperties": false
+  },
+  "Assessment": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "shields": {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "hull": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "power_out": {
+     "type": "boolean"
+    },
+    "systems": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "integer"
+       },
+       {
+        "type": "boolean"
+       }
+      ],
+      "minItems": 3,
+      "maxItems": 3
+     }
+    }
+   },
+   "required": [
+    "tick",
+    "shields",
+    "power_out",
+    "systems"
+   ],
+   "additionalProperties": false
+  },
+  "Beamed_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "target": {
+     "type": "integer"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "kind": {
+     "const": "Beamed"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "target",
+    "count",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "BridgePrefs": {
+   "type": "object",
+   "properties": {
+    "mode": {
+     "type": "string"
+    },
+    "wheel": {
+     "type": "boolean"
+    },
+    "focus": {
+     "type": "string"
+    },
+    "proposals": {
+     "type": "string"
+    },
+    "map_orders": {
+     "type": "boolean"
+    },
+    "subtitles": {
+     "type": "string"
+    },
+    "readbacks": {
+     "type": "string"
+    },
+    "preview": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "mode",
+    "wheel",
+    "focus",
+    "proposals",
+    "map_orders",
+    "subtitles",
+    "readbacks",
+    "preview"
+   ],
+   "additionalProperties": false
+  },
+  "CaptainModel": {
+   "type": "object",
+   "properties": {
+    "competence": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "competence_dev": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "discipline": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "creativity": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "deviation": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "competence",
+    "competence_dev",
+    "discipline",
+    "creativity",
+    "deviation"
+   ],
+   "additionalProperties": false
+  },
+  "CaptainMood_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "mood": {
+     "type": "string"
+    },
+    "cause": {
+     "type": "string"
+    },
+    "blame": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "const": "CaptainMood"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "mood",
+    "cause",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "Catalogue": {
+   "type": "object",
+   "properties": {
+    "classes": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/ShipClass"
+     }
+    },
+    "torpedoes": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/TorpedoDef"
+     }
+    },
+    "probes": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/ProbeDef"
+     }
+    },
+    "factions": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/Faction"
+     }
+    },
+    "rules": {
+     "$ref": "#/$defs/Rules"
+    },
+    "layouts": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Layout"
+      }
+     }
+    },
+    "plasma_life": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "dt": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "classes",
+    "torpedoes",
+    "probes",
+    "factions",
+    "rules",
+    "layouts",
+    "plasma_life",
+    "dt"
+   ],
+   "additionalProperties": false
+  },
+  "Channel": {
+   "type": "object",
+   "properties": {
+    "ship_id": {
+     "type": "integer"
+    },
+    "captain": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "ship": {
+     "type": "string"
+    },
+    "faction": {
+     "type": "string"
+    },
+    "cls_name": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "mood": {
+     "type": "string"
+    },
+    "outcome": {
+     "type": "string"
+    },
+    "lines": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+     }
+    },
+    "tick": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "ship_id",
+    "captain",
+    "title",
+    "ship",
+    "faction",
+    "cls_name",
+    "status",
+    "mood",
+    "outcome",
+    "lines",
+    "tick"
+   ],
+   "additionalProperties": false
+  },
+  "ChannelFeed": {
+   "type": "object",
+   "properties": {
+    "channel": {
+     "$ref": "#/$defs/Channel"
+    },
+    "mood_words": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "channel",
+    "mood_words"
+   ],
+   "additionalProperties": false
+  },
+  "Choice": {
+   "type": "object",
+   "properties": {
+    "label": {
+     "type": "string"
+    },
+    "line": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "label",
+    "line"
+   ],
+   "additionalProperties": false
+  },
+  "CloakFlash_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "x": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "y": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "kind": {
+     "const": "CloakFlash"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "x",
+    "y",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "CollectiveRules": {
+   "type": "object",
+   "properties": {
+    "adapt": {
+     "type": "object",
+     "additionalProperties": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    },
+    "floor": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "relearn": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "regen_hull": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "regen_hurt": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "regen_quiet": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "assimilate": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "takeover": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "party": {
+     "type": "integer"
+    },
+    "beam_every": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "sleep_cycles": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "chain": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "tune_cut": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "shift_after": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "grace": {
+     "type": "integer"
+    },
+    "weak_kinds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "strike_rolls": {
+     "type": "integer"
+    },
+    "strike_accuracy": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "strike_damage": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "strike_repair": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "strike_chain": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "adapt",
+    "floor",
+    "relearn",
+    "regen_hull",
+    "regen_hurt",
+    "regen_quiet",
+    "assimilate",
+    "takeover",
+    "party",
+    "beam_every",
+    "sleep_cycles",
+    "chain",
+    "tune_cut",
+    "shift_after",
+    "grace",
+    "weak_kinds",
+    "strike_rolls",
+    "strike_accuracy",
+    "strike_damage",
+    "strike_repair",
+    "strike_chain"
+   ],
+   "additionalProperties": false
+  },
+  "CommandRejected_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "command": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "issuer": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "CommandRejected"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "command",
+    "reason",
+    "issuer",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "Commanding_kind": {
+   "type": "object",
+   "properties": {
+    "ship_id": {
+     "type": "integer"
+    },
+    "kind": {
+     "const": "Commanding"
+    }
+   },
+   "required": [
+    "ship_id",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "CommsFeed": {
+   "type": "object",
+   "properties": {
+    "channels": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/ChannelFeed"
+     }
+    },
+    "focus": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "pinned": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "channels",
+    "focus",
+    "pinned"
+   ],
+   "additionalProperties": false
+  },
+  "ContactChanged_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "side": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "acquired": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "ContactChanged"
+    }
+   },
+   "required": [
+    "tick",
+    "side",
+    "ship_id",
+    "acquired",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "ContactFeed": {
+   "type": "object",
+   "properties": {
+    "view": {
+     "$ref": "#/$defs/ContactView"
+    },
+    "name": {
+     "type": "string"
+    },
+    "fate": {
+     "type": "string"
+    },
+    "demeanour": {
+     "type": "string"
+    },
+    "is_hive": {
+     "type": "boolean"
+    },
+    "opening": {
+     "type": "string"
+    },
+    "weak_point": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "dormant": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "pending_scan": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/PendingScan"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "adaptation": {
+     "type": "object",
+     "additionalProperties": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    },
+    "reading": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Reading"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "seen": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/SeenFeed"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "view",
+    "name",
+    "fate",
+    "demeanour",
+    "is_hive",
+    "opening",
+    "weak_point",
+    "dormant",
+    "pending_scan",
+    "adaptation",
+    "reading",
+    "seen"
+   ],
+   "additionalProperties": false
+  },
+  "ContactView": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "integer"
+    },
+    "label": {
+     "type": "string"
+    },
+    "visible": {
+     "type": "boolean"
+    },
+    "identified": {
+     "type": "boolean"
+    },
+    "side": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "cls": {
+     "anyOf": [
+      {
+       "type": "string",
+       "description": "a ship class id (see the catalogue)"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "x": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "y": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "vx": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "vy": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "course": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "warp": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "age": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "scan": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ScanRecord"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "cloaked_hint": {
+     "type": "boolean"
+    },
+    "assessed": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Assessment"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "haze": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "uncertainty": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "exhaust": {
+     "type": "boolean"
+    },
+    "solution": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "label",
+    "visible",
+    "identified",
+    "side",
+    "cls",
+    "x",
+    "y",
+    "vx",
+    "vy",
+    "course",
+    "warp",
+    "age",
+    "scan",
+    "cloaked_hint",
+    "haze",
+    "uncertainty",
+    "exhaust",
+    "solution"
+   ],
+   "additionalProperties": false
+  },
+  "Countdown": {
+   "type": "object",
+   "properties": {
+    "ship": {
+     "type": "integer"
+    },
+    "x": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "y": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "left": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "radius": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "ship",
+    "x",
+    "y",
+    "left",
+    "radius"
+   ],
+   "additionalProperties": false
+  },
+  "Cue_kind": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "level": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "kind": {
+     "const": "Cue"
+    }
+   },
+   "required": [
+    "name",
+    "level",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "DeflectorPulsed_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "x": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "y": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "facing": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "arc": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "found": {
+     "type": "integer"
+    },
+    "kind": {
+     "const": "DeflectorPulsed"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "x",
+    "y",
+    "facing",
+    "arc",
+    "range",
+    "found",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "Detonation_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "x": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "y": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "radius": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "source": {
+     "type": "string"
+    },
+    "yield_": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "owner": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "cause": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "Detonation"
+    }
+   },
+   "required": [
+    "tick",
+    "x",
+    "y",
+    "radius",
+    "source",
+    "yield_",
+    "cause",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "Doctrine": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "weapon_bias": {
+     "type": "object",
+     "additionalProperties": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    },
+    "focus_fire": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "probe_use": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "retreat_threshold_scale": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "surrender_willingness": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "point_defense": {
+     "type": "string"
+    },
+    "cloak_ambush": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "self_destruct": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "prefers_disabling": {
+     "type": "boolean"
+    },
+    "styles": {
+     "type": "object",
+     "additionalProperties": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    }
+   },
+   "required": [
+    "id",
+    "weapon_bias",
+    "focus_fire",
+    "probe_use",
+    "retreat_threshold_scale",
+    "surrender_willingness",
+    "point_defense",
+    "cloak_ambush",
+    "self_destruct",
+    "prefers_disabling",
+    "styles"
+   ],
+   "additionalProperties": false
+  },
+  "Dogma": {
+   "type": "object",
+   "properties": {
+    "aggression": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "bravery": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "loyalty": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "fanaticism": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "boarding": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "deviation": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "aggression",
+    "bravery",
+    "loyalty",
+    "fanaticism",
+    "boarding",
+    "deviation"
+   ],
+   "additionalProperties": false
+  },
+  "EngineBoostEnded_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "lost": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "EngineBoostEnded"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "lost",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "Faction": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "long_name": {
+     "type": "string"
+    },
+    "command": {
+     "type": "string"
+    },
+    "doctrine": {
+     "$ref": "#/$defs/Doctrine"
+    },
+    "torpedoes": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "probes": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "officer_names": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "captain_names": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "dogma": {
+     "$ref": "#/$defs/Dogma"
+    },
+    "computer_sophistication": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "captains": {
+     "$ref": "#/$defs/CaptainModel"
+    },
+    "sensor_scale": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "pd_discipline": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "phaser_color": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "integer"
+      },
+      {
+       "type": "integer"
+      }
+     ],
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "phaser_style": {
+     "type": "string"
+    },
+    "torpedo_color": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "integer"
+      },
+      {
+       "type": "integer"
+      }
+     ],
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "torpedo_style": {
+     "type": "string"
+    },
+    "orders": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "morale_start": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_steadiness": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "temper": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "obstinacy": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "temperament_dev": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "collective": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/CollectiveRules"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "random": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "long_name",
+    "command",
+    "doctrine",
+    "torpedoes",
+    "probes",
+    "officer_names",
+    "captain_names",
+    "dogma",
+    "computer_sophistication",
+    "captains",
+    "sensor_scale",
+    "pd_discipline",
+    "phaser_color",
+    "phaser_style",
+    "torpedo_color",
+    "torpedo_style",
+    "orders",
+    "morale_start",
+    "morale_steadiness",
+    "temper",
+    "obstinacy",
+    "temperament_dev",
+    "random"
+   ],
+   "additionalProperties": false
+  },
+  "GroupSeenFeed": {
+   "type": "object",
+   "properties": {
+    "label": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    },
+    "total": {
+     "type": "integer"
+    },
+    "whole": {
+     "type": "integer"
+    },
+    "out": {
+     "type": "integer"
+    },
+    "known": {
+     "type": "integer"
+    },
+    "back_in": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "health": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "label",
+    "state",
+    "total",
+    "whole",
+    "out",
+    "known",
+    "back_in",
+    "health"
+   ],
+   "additionalProperties": false
+  },
+  "HailAnswered_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "target": {
+     "type": "integer"
+    },
+    "intent": {
+     "type": "string"
+    },
+    "outcome": {
+     "type": "string"
+    },
+    "mood": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "HailAnswered"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "target",
+    "intent",
+    "outcome",
+    "mood",
+    "reason",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "HelmPlan": {
+   "type": "object",
+   "properties": {
+    "course": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "warp": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "reason": {
+     "type": "string"
+    },
+    "threats": {
+     "type": "integer"
+    },
+    "dodged": {
+     "type": "integer"
+    },
+    "want": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "range_now": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "since": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "course",
+    "warp",
+    "reason",
+    "threats",
+    "dodged",
+    "want",
+    "range_now",
+    "since"
+   ],
+   "additionalProperties": false
+  },
+  "HiveEvent_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "kind": {
+     "const": "HiveEvent"
+    },
+    "target": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "detail": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "kind",
+    "detail",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "HullDef": {
+   "type": "object",
+   "properties": {
+    "class_id": {
+     "type": "string"
+    },
+    "length": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "shapes": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Shape"
+     }
+    },
+    "bridge": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "core": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "nose": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "aft": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "nacelles": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       {
+        "type": [
+         "number",
+         "null"
+        ]
+       }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+     }
+    },
+    "banks": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/MountDef"
+     }
+    },
+    "tubes": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/MountDef"
+     }
+    },
+    "launchers": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/MountDef"
+     }
+    }
+   },
+   "required": [
+    "class_id",
+    "length",
+    "shapes",
+    "bridge",
+    "core",
+    "nose",
+    "aft",
+    "nacelles",
+    "banks",
+    "tubes",
+    "launchers"
+   ],
+   "additionalProperties": false
+  },
+  "HullHit_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "amount": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "crew_lost": {
+     "type": "integer"
+    },
+    "attacker": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "const": "HullHit"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "amount",
+    "crew_lost",
+    "attacker",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "HullRepaired_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "fraction": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "done": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "HullRepaired"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "fraction",
+    "done",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "Layout": {
+   "type": "object",
+   "properties": {
+    "sid": {
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "reactor",
+      "battery",
+      "drive",
+      "impulse",
+      "sensors",
+      "computer",
+      "shield",
+      "phaser",
+      "tube",
+      "launcher",
+      "transporter",
+      "tractor",
+      "cloak"
+     ]
+    },
+    "index": {
+     "type": "integer"
+    },
+    "pos": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    }
+   },
+   "required": [
+    "sid",
+    "kind",
+    "index",
+    "pos"
+   ],
+   "additionalProperties": false
+  },
+  "LessonView": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "officer": {
+     "type": "string"
+    },
+    "step": {
+     "type": "integer"
+    },
+    "steps": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Step"
+     }
+    }
+   },
+   "required": [
+    "title",
+    "officer",
+    "step",
+    "steps"
+   ],
+   "additionalProperties": false
+  },
+  "Line_kind": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string"
+    },
+    "tone": {
+     "type": "string"
+    },
+    "channel": {
+     "type": "string"
+    },
+    "mono": {
+     "type": "boolean"
+    },
+    "tick": {
+     "type": "integer"
+    },
+    "kind": {
+     "const": "Line"
+    }
+   },
+   "required": [
+    "text",
+    "tone",
+    "channel",
+    "mono",
+    "tick",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "Message_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "text": {
+     "type": "string"
+    },
+    "tone": {
+     "enum": [
+      "info",
+      "good",
+      "caution",
+      "alert",
+      "crew"
+     ]
+    },
+    "speaker": {
+     "type": "string"
+    },
+    "ship_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "visible_to": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "const": "Message"
+    }
+   },
+   "required": [
+    "tick",
+    "text",
+    "tone",
+    "speaker",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "MissionView": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "ward_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ward_name": {
+     "type": "string"
+    },
+    "ward_x": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "ward_y": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "ward_range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "ward_bearing": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "ward_hull": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "ward_shield": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ShieldView"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "aboard": {
+     "type": "integer"
+    },
+    "saved": {
+     "type": "integer"
+    },
+    "people": {
+     "type": "integer"
+    },
+    "time_left": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "beaming": {
+     "type": "boolean"
+    },
+    "blocked": {
+     "type": "string"
+    },
+    "to": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "to_range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "runner_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "runner_escape": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "runner_intercept": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "runner_meet": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "hunter_ids": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    }
+   },
+   "required": [
+    "kind",
+    "state",
+    "title",
+    "ward_name",
+    "ward_x",
+    "ward_y",
+    "ward_range",
+    "ward_bearing",
+    "ward_hull",
+    "aboard",
+    "saved",
+    "people",
+    "beaming",
+    "blocked",
+    "to",
+    "to_range",
+    "hunter_ids"
+   ],
+   "additionalProperties": false
+  },
+  "MoraleShift_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "morale": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "rising": {
+     "type": "boolean"
+    },
+    "cause": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "MoraleShift"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "morale",
+    "rising",
+    "cause",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "MountDef": {
+   "type": "object",
+   "properties": {
+    "pos": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "arc_center": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "arc_width": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "pos",
+    "arc_center",
+    "arc_width"
+   ],
+   "additionalProperties": false
+  },
+  "Notice_kind": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string"
+    },
+    "tone": {
+     "type": "string"
+    },
+    "seconds": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "kind": {
+     "const": "Notice"
+    }
+   },
+   "required": [
+    "text",
+    "tone",
+    "seconds",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "ObjectiveEnded_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "officer": {
+     "type": "string"
+    },
+    "goal": {
+     "type": "string"
+    },
+    "group": {
+     "type": "string"
+    },
+    "targets": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    },
+    "outcome": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "ObjectiveEnded"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "officer",
+    "goal",
+    "group",
+    "targets",
+    "outcome",
+    "reason",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "OfficerFeed": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "aliases": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "trust": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "title",
+    "aliases",
+    "trust"
+   ],
+   "additionalProperties": false
+  },
+  "OrdnanceDestroyed_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "x": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "y": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "kind": {
+     "const": "OrdnanceDestroyed"
+    },
+    "by_ship": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "tick",
+    "x",
+    "y",
+    "kind",
+    "by_ship",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "OrdnanceView": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "integer"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "friendly": {
+     "type": "boolean"
+    },
+    "owner": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "x": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "y": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "course": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "speed": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "armed": {
+     "type": "boolean"
+    },
+    "yield_": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "prox": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "target": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "code": {
+     "type": "string"
+    },
+    "fuse": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "count": {
+     "type": "integer"
+    },
+    "faction": {
+     "type": "string"
+    },
+    "follow": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "kind",
+    "friendly",
+    "owner",
+    "x",
+    "y",
+    "course",
+    "speed",
+    "armed",
+    "yield_",
+    "prox",
+    "target",
+    "code",
+    "fuse",
+    "count",
+    "faction"
+   ],
+   "additionalProperties": false
+  },
+  "Outcome": {
+   "type": "object",
+   "properties": {
+    "over": {
+     "type": "boolean"
+    },
+    "winner": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tick": {
+     "type": "integer"
+    },
+    "reason": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "over",
+    "tick",
+    "reason"
+   ],
+   "additionalProperties": false
+  },
+  "PendingScan": {
+   "type": "object",
+   "properties": {
+    "ship_id": {
+     "type": "integer"
+    },
+    "target_id": {
+     "type": "integer"
+    },
+    "done_tick": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ship_id",
+    "target_id",
+    "done_tick",
+    "by"
+   ],
+   "additionalProperties": false
+  },
+  "PhaserFired_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "bank": {
+     "type": "integer"
+    },
+    "origin": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "facing": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "spread": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "hits": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    },
+    "end": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "defensive": {
+     "type": "boolean"
+    },
+    "power": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "kind": {
+     "const": "PhaserFired"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "bank",
+    "origin",
+    "facing",
+    "spread",
+    "range",
+    "hits",
+    "end",
+    "defensive",
+    "power",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "Picture": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "time": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "side": {
+     "type": "integer"
+    },
+    "player": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "outcome": {
+     "$ref": "#/$defs/Outcome"
+    },
+    "own": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/ShipFeed"
+     }
+    },
+    "contacts": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/ContactFeed"
+     }
+    },
+    "ordnance": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/OrdnanceView"
+     }
+    },
+    "gone": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    },
+    "destroyed": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    },
+    "surrendered": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    },
+    "countdowns": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Countdown"
+     }
+    },
+    "plasma": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        {
+         "type": "integer"
+        }
+       ],
+       "minItems": 3,
+       "maxItems": 3
+      }
+     }
+    },
+    "venting": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        {
+         "type": "integer"
+        }
+       ],
+       "minItems": 3,
+       "maxItems": 3
+      }
+     }
+    },
+    "harmonics": {
+     "type": "integer"
+    },
+    "session": {
+     "$ref": "#/$defs/SessionFeed"
+    },
+    "extra": {
+     "type": "object",
+     "additionalProperties": {}
+    }
+   },
+   "required": [
+    "tick",
+    "time",
+    "side",
+    "player",
+    "outcome",
+    "own",
+    "contacts",
+    "ordnance",
+    "gone",
+    "destroyed",
+    "surrendered",
+    "countdowns",
+    "plasma",
+    "venting",
+    "harmonics",
+    "session",
+    "extra"
+   ],
+   "additionalProperties": false
+  },
+  "PowerReport": {
+   "type": "object",
+   "properties": {
+    "warp_budget": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "warp_used": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "reactor": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "generation": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "life_support": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "shields": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "cloak": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "tractor": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "weapons": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "stored": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "capacity": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "shields_starved": {
+     "type": "boolean"
+    },
+    "life_failing": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "warp_budget",
+    "warp_used",
+    "reactor",
+    "generation",
+    "life_support",
+    "shields",
+    "cloak",
+    "tractor",
+    "weapons",
+    "stored",
+    "capacity",
+    "shields_starved",
+    "life_failing"
+   ],
+   "additionalProperties": false
+  },
+  "Printout_kind": {
+   "type": "object",
+   "properties": {
+    "lines": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "live": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "const": "Printout"
+    }
+   },
+   "required": [
+    "lines",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "ProbeDef": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "velocity": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "damage": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "arm_time": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "max_time_fuse": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "max_prox": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "homing": {
+     "type": "boolean"
+    },
+    "scan_range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "velocity",
+    "damage",
+    "arm_time",
+    "max_time_fuse",
+    "max_prox",
+    "homing",
+    "scan_range"
+   ],
+   "additionalProperties": false
+  },
+  "ProbeLaunched_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "probe_id": {
+     "type": "integer"
+    },
+    "code": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "ProbeLaunched"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "probe_id",
+    "code",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "ProjectCompleted_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "project": {
+     "type": "string"
+    },
+    "tube": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "const": "ProjectCompleted"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "project",
+    "tube",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "Prompt_kind": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "const": "Prompt"
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "Proposal": {
+   "type": "object",
+   "properties": {
+    "officer": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "station": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    },
+    "line": {
+     "type": "string"
+    },
+    "urgent": {
+     "type": "boolean"
+    },
+    "age": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "bonus": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "choices": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Choice"
+     }
+    },
+    "about": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "officer",
+    "name",
+    "station",
+    "text",
+    "line",
+    "urgent",
+    "age",
+    "bonus",
+    "choices"
+   ],
+   "additionalProperties": false
+  },
+  "ProposalFeed": {
+   "type": "object",
+   "properties": {
+    "proposal": {
+     "$ref": "#/$defs/Proposal"
+    },
+    "life": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "proposal",
+    "life"
+   ],
+   "additionalProperties": false
+  },
+  "Reading": {
+   "type": "object",
+   "properties": {
+    "fear": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "anger": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "resolve": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "distrust": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "hull_lost": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "odds": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "pliancy": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "fear",
+    "anger",
+    "resolve",
+    "distrust",
+    "hull_lost",
+    "odds",
+    "pliancy"
+   ],
+   "additionalProperties": false
+  },
+  "Recording": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "steps": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+     }
+    }
+   },
+   "required": [
+    "name",
+    "steps"
+   ],
+   "additionalProperties": false
+  },
+  "RepairRates": {
+   "type": "object",
+   "properties": {
+    "reactor": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "battery": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "phaser": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "tube": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "launcher": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "drive": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "shield": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "transporter": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "sensors": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "cloak": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "impulse": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "tractor": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "reactor",
+    "battery",
+    "phaser",
+    "tube",
+    "launcher",
+    "drive",
+    "shield",
+    "transporter",
+    "sensors",
+    "cloak",
+    "impulse",
+    "tractor"
+   ],
+   "additionalProperties": false
+  },
+  "Request_kind": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "value": {},
+    "kind": {
+     "const": "Request"
+    }
+   },
+   "required": [
+    "name",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "Rules": {
+   "type": "object",
+   "properties": {
+    "ticks_per_cycle": {
+     "type": "integer"
+    },
+    "damage_model": {
+     "enum": [
+      "remake",
+      "classic165"
+     ]
+    },
+    "units_per_warp": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "warp_snap": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "min_warp": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "warp_spill": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "life_support_failure_cycles": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "shield_reinforce_cost": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "temp_floor": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "temp_limit": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "temp_rate": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "boost_endurance": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "boost_cycles": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "boost_repair_share": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "shield_regen_min": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "phaser_dam_mult": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "phaser_half": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "spread_min": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "spread_max": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "bank_bears_cone": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "splash_mult": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "splash_radius_per_damage": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "prox_floor": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "probe_prox_floor": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "probe_time_floor": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "destruct_divisor": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "destruct_countdown": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "cloak_reflect": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "sensor_haze_limit": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "sensor_haze_error": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "probe_reflect": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "cloak_reveal_cycles": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "cloak_hit_reveal_cycles": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "seeker_lock_cycles": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "deflector_pulse_range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "deflector_pulse_arc": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "deflector_pulse_energy": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "deflector_pulse_cooldown": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "deflector_pulse_reveal": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "tractor_range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "dock_range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "beam_range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "tube_arcs": {
+     "type": "boolean"
+    },
+    "beam_kill_base": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "beam_kill_per_damage": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "beam_kill_max": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "pd_kill_scale": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "hull_per_mass": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "hull_base": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "crew_loss_scale": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "subsystem_rolls_per_damage": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "targeted_max_accuracy": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "crew_deck_kill": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "aimed_structure": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "crew_deck_structure": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "aimed_repair": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "aimed_torpedo_accuracy": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "shield_gap": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "prize_window": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "weapons_need_full_repair": {
+     "type": "boolean"
+    },
+    "hull_repair_rate": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "hull_repair_under_fire": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "hull_repair_docked": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "hull_field_limit": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "battle_quiet_cycles": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "battle_enemy_range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_hull_loss": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_crew_loss": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_system_lost": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_shield_down": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_ally_lost": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_damage_dealt": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_enemy_lost": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_kill_bonus": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_repaired": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_hull_patched": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_recovery": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_address": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_address_cycles": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_repair": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_reload": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_accuracy": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_nerve": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "escape_distance": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "escape_cycles": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "captain_hold_cycles": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "scan_range_fraction": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "extra": {
+     "type": "object",
+     "additionalProperties": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    }
+   },
+   "required": [
+    "ticks_per_cycle",
+    "damage_model",
+    "units_per_warp",
+    "warp_snap",
+    "min_warp",
+    "warp_spill",
+    "life_support_failure_cycles",
+    "shield_reinforce_cost",
+    "temp_floor",
+    "temp_limit",
+    "temp_rate",
+    "boost_endurance",
+    "boost_cycles",
+    "boost_repair_share",
+    "shield_regen_min",
+    "phaser_dam_mult",
+    "phaser_half",
+    "spread_min",
+    "spread_max",
+    "bank_bears_cone",
+    "splash_mult",
+    "splash_radius_per_damage",
+    "prox_floor",
+    "probe_prox_floor",
+    "probe_time_floor",
+    "destruct_divisor",
+    "destruct_countdown",
+    "cloak_reflect",
+    "sensor_haze_limit",
+    "sensor_haze_error",
+    "probe_reflect",
+    "cloak_reveal_cycles",
+    "cloak_hit_reveal_cycles",
+    "seeker_lock_cycles",
+    "deflector_pulse_range",
+    "deflector_pulse_arc",
+    "deflector_pulse_energy",
+    "deflector_pulse_cooldown",
+    "deflector_pulse_reveal",
+    "tractor_range",
+    "dock_range",
+    "beam_range",
+    "tube_arcs",
+    "beam_kill_base",
+    "beam_kill_per_damage",
+    "beam_kill_max",
+    "pd_kill_scale",
+    "hull_per_mass",
+    "hull_base",
+    "crew_loss_scale",
+    "subsystem_rolls_per_damage",
+    "targeted_max_accuracy",
+    "crew_deck_kill",
+    "aimed_structure",
+    "crew_deck_structure",
+    "aimed_repair",
+    "aimed_torpedo_accuracy",
+    "shield_gap",
+    "prize_window",
+    "weapons_need_full_repair",
+    "hull_repair_rate",
+    "hull_repair_under_fire",
+    "hull_repair_docked",
+    "hull_field_limit",
+    "battle_quiet_cycles",
+    "battle_enemy_range",
+    "morale_hull_loss",
+    "morale_crew_loss",
+    "morale_system_lost",
+    "morale_shield_down",
+    "morale_ally_lost",
+    "morale_damage_dealt",
+    "morale_enemy_lost",
+    "morale_kill_bonus",
+    "morale_repaired",
+    "morale_hull_patched",
+    "morale_recovery",
+    "morale_address",
+    "morale_address_cycles",
+    "morale_repair",
+    "morale_reload",
+    "morale_accuracy",
+    "morale_nerve",
+    "escape_distance",
+    "escape_cycles",
+    "captain_hold_cycles",
+    "scan_range_fraction",
+    "extra"
+   ],
+   "additionalProperties": false
+  },
+  "ScanCompleted_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "target_id": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "ScanCompleted"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "target_id",
+    "by",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "ScanRecord": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "shields": {
+     "type": "array",
+     "items": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    },
+    "subsystems": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer"
+     }
+    },
+    "crew": {
+     "type": "integer"
+    },
+    "structure_frac": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "charged_banks": {
+     "type": "integer"
+    },
+    "loaded_tubes": {
+     "type": "integer"
+    },
+    "probes_loaded": {
+     "type": "integer"
+    },
+    "confidence": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "tick",
+    "shields",
+    "subsystems",
+    "crew",
+    "structure_frac",
+    "charged_banks",
+    "loaded_tubes",
+    "probes_loaded",
+    "confidence"
+   ],
+   "additionalProperties": false
+  },
+  "SeekerLock_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "target": {
+     "type": "integer"
+    },
+    "side": {
+     "type": "integer"
+    },
+    "cycles": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "kind": {
+     "const": "SeekerLock"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "target",
+    "side",
+    "cycles",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "SeenFeed": {
+   "type": "object",
+   "properties": {
+    "systems": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/SystemSeenFeed"
+     }
+    },
+    "groups": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/GroupSeenFeed"
+     }
+    },
+    "hull": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "crew": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "crew_max": {
+     "type": "integer"
+    },
+    "engines_out": {
+     "type": "boolean"
+    },
+    "weapons_out": {
+     "type": "boolean"
+    },
+    "blind": {
+     "type": "boolean"
+    },
+    "dead_in_water": {
+     "type": "boolean"
+    },
+    "badges": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+     }
+    }
+   },
+   "required": [
+    "systems",
+    "groups",
+    "hull",
+    "crew",
+    "crew_max",
+    "engines_out",
+    "weapons_out",
+    "blind",
+    "dead_in_water",
+    "badges"
+   ],
+   "additionalProperties": false
+  },
+  "SessionFeed": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "in_battle": {
+     "type": "boolean"
+    },
+    "tick_length": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "paused": {
+     "type": "boolean"
+    },
+    "speed": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "chart_auto": {
+     "type": "boolean"
+    },
+    "condition": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "proposal": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ProposalFeed"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "recording": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Recording"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "style": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "style_broken": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "prefs": {
+     "$ref": "#/$defs/BridgePrefs"
+    },
+    "classic": {
+     "type": "boolean"
+    },
+    "mission": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/MissionView"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "in_command": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "officers": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/OfficerFeed"
+     }
+    },
+    "activity": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Activity"
+     }
+    },
+    "inbound": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": [
+         "number",
+         "null"
+        ]
+       }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+     }
+    },
+    "live_chart": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "displays": {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "allies": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    },
+    "bases": {
+     "type": "object",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "named_orders": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/TacticalOrder"
+     }
+    },
+    "running_order": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "lesson": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/LessonView"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "comms": {
+     "$ref": "#/$defs/CommsFeed"
+    }
+   },
+   "required": [
+    "title",
+    "in_battle",
+    "tick_length",
+    "paused",
+    "speed",
+    "chart_auto",
+    "condition",
+    "proposal",
+    "recording",
+    "style",
+    "style_broken",
+    "prefs",
+    "classic",
+    "mission",
+    "in_command",
+    "officers",
+    "activity",
+    "inbound",
+    "live_chart",
+    "displays",
+    "allies",
+    "bases",
+    "named_orders",
+    "running_order",
+    "lesson",
+    "comms"
+   ],
+   "additionalProperties": false
+  },
+  "Shape": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "enum": [
+      "poly",
+      "ellipse"
+     ]
+    },
+    "role": {
+     "enum": [
+      "hull",
+      "nacelle",
+      "detail"
+     ]
+    },
+    "points": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       {
+        "type": [
+         "number",
+         "null"
+        ]
+       }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+     }
+    },
+    "center": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "radii": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    }
+   },
+   "required": [
+    "kind",
+    "role",
+    "points",
+    "center",
+    "radii"
+   ],
+   "additionalProperties": false
+  },
+  "ShieldHit_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "sector": {
+     "type": "integer"
+    },
+    "absorbed": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "penetrated": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "collapsed": {
+     "type": "boolean"
+    },
+    "attacker": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "strength": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "kind": {
+     "const": "ShieldHit"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "sector",
+    "absorbed",
+    "penetrated",
+    "collapsed",
+    "strength",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "ShieldView": {
+   "type": "object",
+   "properties": {
+    "index": {
+     "type": "integer"
+    },
+    "facing": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "effective": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "up": {
+     "type": "boolean"
+    },
+    "destroyed": {
+     "type": "boolean"
+    },
+    "reinforced": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "index",
+    "facing",
+    "effective",
+    "up",
+    "destroyed",
+    "reinforced"
+   ],
+   "additionalProperties": false
+  },
+  "ShipArrived_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "kind": {
+     "const": "ShipArrived"
+    },
+    "origin": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "kind",
+    "origin",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "ShipClass": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "abbrev": {
+     "type": "string"
+    },
+    "faction": {
+     "type": "string"
+    },
+    "era": {
+     "type": "string"
+    },
+    "torpedo": {
+     "type": "string"
+    },
+    "probe": {
+     "type": "string"
+    },
+    "crew": {
+     "type": "integer"
+    },
+    "mass": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "max_warp": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "w1accel": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "decel": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "warp_power_use": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "w1turn": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "destruct": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "destruct_energy": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "scanner_reflect": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "scanner_range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "reactors": {
+     "type": "integer"
+    },
+    "reactor_output": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "batteries": {
+     "type": "integer"
+    },
+    "battery_capacity": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "banks": {
+     "type": "integer"
+    },
+    "banks_rate": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "banks_charge": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "banks_range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "tubes": {
+     "type": "integer"
+    },
+    "launchers": {
+     "type": "integer"
+    },
+    "drives": {
+     "type": "integer"
+    },
+    "warp_power": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "warp_efficiency": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "shields": {
+     "type": "integer"
+    },
+    "shield_strength": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "shield_absorption": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "shield_recharge": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "shield_energy": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "transporters": {
+     "type": "integer"
+    },
+    "beam_cap": {
+     "type": "integer"
+    },
+    "beam_range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "can_cloak": {
+     "type": "boolean"
+    },
+    "cloak_energy": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "armour": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "mass_capacity": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "docked_repair_ratio": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "life_support": {
+     "type": "integer"
+    },
+    "has_impulse": {
+     "type": "boolean"
+    },
+    "has_tractor": {
+     "type": "boolean"
+    },
+    "tractor_strength": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "tractor_energy": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "torps_carried": {
+     "type": "integer"
+    },
+    "probes_carried": {
+     "type": "integer"
+    },
+    "ship_names": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "repair": {
+     "$ref": "#/$defs/RepairRates"
+    },
+    "hull": {
+     "$ref": "#/$defs/HullDef"
+    },
+    "sensor_scale": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "craft": {
+     "type": "boolean"
+    },
+    "cloak_fire": {
+     "type": "boolean"
+    },
+    "story": {
+     "type": "boolean"
+    },
+    "tractor_range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "abbrev",
+    "faction",
+    "era",
+    "torpedo",
+    "probe",
+    "crew",
+    "mass",
+    "max_warp",
+    "w1accel",
+    "decel",
+    "warp_power_use",
+    "w1turn",
+    "destruct",
+    "destruct_energy",
+    "scanner_reflect",
+    "scanner_range",
+    "reactors",
+    "reactor_output",
+    "batteries",
+    "battery_capacity",
+    "banks",
+    "banks_rate",
+    "banks_charge",
+    "banks_range",
+    "tubes",
+    "launchers",
+    "drives",
+    "warp_power",
+    "warp_efficiency",
+    "shields",
+    "shield_strength",
+    "shield_absorption",
+    "shield_recharge",
+    "shield_energy",
+    "transporters",
+    "beam_cap",
+    "beam_range",
+    "can_cloak",
+    "cloak_energy",
+    "armour",
+    "mass_capacity",
+    "docked_repair_ratio",
+    "life_support",
+    "has_impulse",
+    "has_tractor",
+    "tractor_strength",
+    "tractor_energy",
+    "torps_carried",
+    "probes_carried",
+    "ship_names",
+    "repair",
+    "hull",
+    "sensor_scale",
+    "craft",
+    "cloak_fire",
+    "story",
+    "tractor_range"
+   ],
+   "additionalProperties": false
+  },
+  "ShipFeed": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "cls": {
+     "type": "string"
+    },
+    "faction": {
+     "type": "string"
+    },
+    "side": {
+     "type": "integer"
+    },
+    "x": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "y": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "course": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "warp": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "desired_course": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "desired_warp": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "max_warp": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "structure": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "structure_max": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "crew": {
+     "type": "integer"
+    },
+    "alive": {
+     "type": "boolean"
+    },
+    "exists": {
+     "type": "boolean"
+    },
+    "cloaked": {
+     "type": "boolean"
+    },
+    "evasive": {
+     "type": "boolean"
+    },
+    "hold_fire": {
+     "type": "boolean"
+    },
+    "engine_boost": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "pd_doctrine": {
+     "type": "string"
+    },
+    "morale": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_factor": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "morale_words": {
+     "type": "string"
+    },
+    "last_address": {
+     "type": "integer"
+    },
+    "boarding_party": {
+     "type": "integer"
+    },
+    "boarders": {
+     "type": "integer"
+    },
+    "boarder_side": {
+     "type": "integer"
+    },
+    "our_boarders": {
+     "type": "integer"
+    },
+    "repair_priority": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "repair_words": {
+     "type": "string"
+    },
+    "repair_officer": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "under_repair": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "hull_under_repair": {
+     "type": "boolean"
+    },
+    "delegated": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "docked_to": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "target": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "target_subsystem": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tractor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tractor_target": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "torps_remaining": {
+     "type": "integer"
+    },
+    "probes_remaining": {
+     "type": "integer"
+    },
+    "sensor_range": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "power": {
+     "$ref": "#/$defs/PowerReport"
+    },
+    "power_consumption": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "leaking": {
+     "type": "boolean"
+    },
+    "systems": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/SystemFeed"
+     }
+    },
+    "banks": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "tubes": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "launchers": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "shields": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "drives": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "transporters": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "split_locks": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "array",
+        "items": {
+         "type": "integer"
+        }
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "integer"
+        }
+       }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+     }
+    },
+    "incoming": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    },
+    "ally_order": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AllyStanding"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "cls",
+    "faction",
+    "side",
+    "x",
+    "y",
+    "course",
+    "warp",
+    "desired_course",
+    "desired_warp",
+    "max_warp",
+    "structure",
+    "structure_max",
+    "crew",
+    "alive",
+    "exists",
+    "cloaked",
+    "evasive",
+    "hold_fire",
+    "engine_boost",
+    "pd_doctrine",
+    "morale",
+    "morale_factor",
+    "morale_words",
+    "last_address",
+    "boarding_party",
+    "boarders",
+    "boarder_side",
+    "our_boarders",
+    "repair_priority",
+    "repair_words",
+    "repair_officer",
+    "under_repair",
+    "hull_under_repair",
+    "delegated",
+    "docked_to",
+    "target",
+    "target_subsystem",
+    "tractor",
+    "tractor_target",
+    "torps_remaining",
+    "probes_remaining",
+    "sensor_range",
+    "power",
+    "power_consumption",
+    "leaking",
+    "systems",
+    "banks",
+    "tubes",
+    "launchers",
+    "shields",
+    "drives",
+    "transporters",
+    "split_locks",
+    "incoming",
+    "ally_order"
+   ],
+   "additionalProperties": false
+  },
+  "ShipStatusChanged_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "status": {
+     "type": "string"
+    },
+    "cause": {
+     "type": "string"
+    },
+    "by_ship": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "from_side": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "const": "ShipStatusChanged"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "status",
+    "cause",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "Show_kind": {
+   "type": "object",
+   "properties": {
+    "overlay": {
+     "type": "string"
+    },
+    "ending": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "Show"
+    }
+   },
+   "required": [
+    "overlay",
+    "ending",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "Step": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string"
+    },
+    "wait": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "text",
+    "wait"
+   ],
+   "additionalProperties": false
+  },
+  "SubsystemDamaged_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "sid": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "damage": {
+     "type": "integer"
+    },
+    "destroyed": {
+     "type": "boolean"
+    },
+    "targeted": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "SubsystemDamaged"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "sid",
+    "label",
+    "damage",
+    "destroyed",
+    "targeted",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "SubsystemRepaired_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "sid": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "SubsystemRepaired"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "sid",
+    "label",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "SystemFeed": {
+   "type": "object",
+   "properties": {
+    "sid": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "damage": {
+     "type": "integer"
+    },
+    "health": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "intact": {
+     "type": "boolean"
+    },
+    "destroyed": {
+     "type": "boolean"
+    },
+    "pos": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "charge": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ready": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "lock": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "fire_mode": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "role": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "spread": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "arc": {
+     "anyOf": [
+      {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        {
+         "type": [
+          "number",
+          "null"
+         ]
+        }
+       ],
+       "minItems": 2,
+       "maxItems": 2
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "autoload": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "load_ordnance": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "load_prox": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "loaded": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "loaded_prox": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "temp": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "up": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "effective": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "flash": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reinforced": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "sid",
+    "kind",
+    "label",
+    "damage",
+    "health",
+    "intact",
+    "destroyed",
+    "pos"
+   ],
+   "additionalProperties": false
+  },
+  "SystemSeenFeed": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string"
+    },
+    "pos": {
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "damage": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "seen": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "seen_tick": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "aimed": {
+     "type": "boolean"
+    },
+    "out": {
+     "type": "boolean"
+    },
+    "whole": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "kind",
+    "pos",
+    "damage",
+    "seen",
+    "seen_tick",
+    "aimed",
+    "out",
+    "whole"
+   ],
+   "additionalProperties": false
+  },
+  "TacticalOrder": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "steps": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Step"
+     }
+    },
+    "note": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "steps",
+    "note"
+   ],
+   "additionalProperties": false
+  },
+  "Ticked_kind": {
+   "type": "object",
+   "properties": {
+    "events": {
+     "type": "array",
+     "items": {
+      "$ref": "#/event"
+     }
+    },
+    "stepped": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "Ticked"
+    }
+   },
+   "required": [
+    "events",
+    "stepped",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "TorpedoDef": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "velocity": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "damage": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "arm_time": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "max_time_fuse": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "max_prox": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "homing": {
+     "type": "boolean"
+    },
+    "speed_variance": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "warhead_type": {
+     "type": "integer"
+    },
+    "charge_time": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "load_energy": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "reveal_radius": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "reveal_cycles": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "special": {
+     "type": "boolean"
+    },
+    "blast_scale": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "velocity",
+    "damage",
+    "arm_time",
+    "max_time_fuse",
+    "max_prox",
+    "homing",
+    "speed_variance",
+    "warhead_type",
+    "charge_time",
+    "load_energy",
+    "reveal_radius",
+    "reveal_cycles",
+    "special",
+    "blast_scale"
+   ],
+   "additionalProperties": false
+  },
+  "TorpedoLaunched_kind": {
+   "type": "object",
+   "properties": {
+    "tick": {
+     "type": "integer"
+    },
+    "ship_id": {
+     "type": "integer"
+    },
+    "torpedo_id": {
+     "type": "integer"
+    },
+    "tube": {
+     "type": "integer"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "ordnance": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "TorpedoLaunched"
+    }
+   },
+   "required": [
+    "tick",
+    "ship_id",
+    "torpedo_id",
+    "tube",
+    "count",
+    "ordnance",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "Voice_kind": {
+   "type": "object",
+   "properties": {
+    "speaker": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    },
+    "tone": {
+     "type": "string"
+    },
+    "station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "officer": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "urgent": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "Voice"
+    },
+    "faction": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "speaker",
+    "text",
+    "tone",
+    "urgent",
+    "kind",
+    "kind"
+   ],
+   "additionalProperties": false
+  }
+ }
+}
