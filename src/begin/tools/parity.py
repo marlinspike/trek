@@ -30,6 +30,7 @@ class Moment:
     at: float                        # the cycle shown
     orders: tuple[tuple[float, str], ...] = field(default_factory=tuple)   # (cycle, order typed)
     note: str = ""
+    size: tuple[int, int] = SIZE     # the window
 
 
 MOMENTS: tuple[Moment, ...] = (
@@ -49,6 +50,30 @@ MOMENTS: tuple[Moment, ...] = (
     Moment("weapon-light", ("M25",), ("preset", "dreadnought-duel"), 40.3, ((40.0, "fire phasers"),),
            note="phasers landing light the hulls round them"),
     Moment("ambush-plasma", ("M6", "M8"), ("preset", "romulan-ambush"), 35.0, note="plasma rounds, cloaked hunters"),
+    # the side panels (step 2)
+    Moment("target-scanned", ("P2", "P5"), ("preset", "dreadnought-duel"), 40.0,
+           ((2.0, "target wraith"), (2.0, "scan"), (30.0, "target wraith shields")),
+           note="her schematic after a scan, aim on her shields"),
+    Moment("scan-view", ("P10",), ("preset", "dreadnought-duel"), 30.0,
+           ((2.0, "target wraith"), (2.0, "scan"), (30.0, "view scan")), note="the last scan, opened"),
+    Moment("damage-view", ("P9", "P1"), ("preset", "fleet-action"), 70.0, ((70.0, "view damage"),),
+           note="the damage assessment (I) after a fight"),
+    Moment("fleet-tab", ("P6",), ("preset", "fleet-action"), 12.0, ((2.0, "tell 2 escort"), (11.0, "tab fleet")),
+           note="an ally's orders"),
+    Moment("command-tab", ("P4",), ("preset", "dreadnought-duel"), 20.0,
+           ((2.0, "delegate helm"), (2.0, "delegate tactical"), (19.0, "tab command")),
+           note="two stations handed over, the officers' work under their names"),
+    Moment("orders-tab", ("P7",), ("preset", "dreadnought-duel"), 12.0,
+           ((1.0, "record strike"), (2.0, "fire phasers"), (3.0, "record stop"), (11.0, "tab orders")),
+           note="a recorded order as a card"),
+    Moment("split-fire", ("P3",), ("preset", "dreadnought-duel"), 35.0,
+           ((2.0, "target wraith"), (20.0, "split tubes 1-4 on wraith, rest on hydra")), note="split fire tags"),
+    Moment("short-window", ("P8",), ("preset", "fleet-action"), 20.0, ((19.0, "tab weapons"),), size=(1280, 720),
+           note="a short window: Target and Weapons fold into the tabs"),
+    Moment("tip", ("P1",), ("preset", "dreadnought-duel"), 10.0, ((9.0, "mouse 1250 192"),),
+           note="the torpedo line's tip"),
+    Moment("printout", ("P10", "P11"), ("preset", "dreadnought-duel"), 15.0, ((14.0, "status"),),
+           note="a text display in the map's corner"),
 )
 
 
@@ -77,14 +102,14 @@ def battle_args(m: Moment, godot: bool) -> list[str]:
 
 def shoot_pygame(m: Moment, out: Path, home: Path) -> None:
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", BEGIN_HOME=str(home))
-    subprocess.run([sys.executable, "-m", "begin", *battle_args(m, False), "--size", f"{SIZE[0]}x{SIZE[1]}",
+    subprocess.run([sys.executable, "-m", "begin", *battle_args(m, False), "--size", f"{m.size[0]}x{m.size[1]}",
                     "--screenshot", str(out), "--console", pygame_console(m)],
                    env=env, cwd=TREK, check=True, capture_output=True, timeout=600)
 
 
 def shoot_godot(m: Moment, out: Path, home: Path, godot: str) -> None:
     env = dict(os.environ, BEGIN_HOME=str(home))
-    cmd = [godot, "--path", str(TREK / "godot"), "--resolution", f"{SIZE[0]}x{SIZE[1]}", "--audio-driver", "Dummy",
+    cmd = [godot, "--path", str(TREK / "godot"), "--resolution", f"{m.size[0]}x{m.size[1]}", "--audio-driver", "Dummy",
            "--", "--lockstep", *battle_args(m, True), f"--python={sys.executable}", f"--script={godot_script(m)}",
            f"--skip={m.at:g}", f"--quit-after={m.at:g}", f"--shot={out}"]
     subprocess.run(cmd, env=env, check=True, capture_output=True, timeout=600)

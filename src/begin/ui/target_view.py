@@ -13,8 +13,10 @@ from typing import TYPE_CHECKING
 
 import pygame
 
+from ..console import target_words
+from ..console.target_words import GROUP_TIPS, KIND_GROUP, group_line, row_keys, soon
 from ..sim.commands import SelectTarget
-from ..sim.condition import GROUPS, GroupSeen, Picture, SystemSeen, picture
+from ..sim.condition import Picture, SystemSeen, picture
 from ..sim.ship import SHIELD_FACINGS, TARGETABLE_GROUPS, Kind
 from . import gfx, theme
 from .hulls import draw_hull, transform
@@ -24,76 +26,20 @@ if TYPE_CHECKING:
     from ..sim.ship import Ship
     from .battle_scene import BattleScene
 
-# which aim a click on a system of each kind means (transporters can't be aimed at)
-KIND_GROUP: dict[Kind, str] = {k: g for g, _ in GROUPS for k in TARGETABLE_GROUPS[g]}
-GROUP_TIPS = {
-    None: "Fire at her hull: the fastest way to destroy her",
-    "propulsion": "Her warp drives and impulse engine. Wrecked, she can't run; aimed hits are slow for her to mend",
-    "weapons": "Her phaser banks, torpedo tubes and probe launchers. A hurt bank or tube can't fire until mended",
-    "shields": "Her shield generators. A wrecked one leaves a hole to fire and beam through",
-    "power": "Her reactors and batteries. Without power her life support fails",
-    "sensors": "Her sensors and computer. Blind, she fights by guesswork",
-    "cloak": "Her cloaking device. Wrecked, she can't hide; her crews can't mend it in space",
-    "tractor": "Her tractor beam: cut it and she lets go of us",
-    "crew": "Life support and the crew decks: heavy casualties, little damage to the hull. The way to board her",
-    "relay": "Her vinculum relay: cut it and her drones go dormant",
-}
 ROW = 15                    # pixels per system row
-STATE_COLOR = {"out": theme.ALERT, "damaged": theme.CAUTION, "whole": theme.GOOD, "seen": theme.GOOD,
-               "unknown": theme.TEXT_FAINT}
 
 
-def soon(cycles: float) -> str:
-    """'~25s' for an estimate: rounded the way an officer would say it."""
-    if cycles < 10:
-        return f"~{max(1, round(cycles))}s"
-    if cycles < 60:
-        return f"~{int(round(cycles / 5.0)) * 5}s"
-    return f"~{int(round(cycles / 60.0))}m"
-
-
-def group_line(g: GroupSeen, pic: Picture, c: ContactView) -> tuple[str, str, theme.Color]:
-    """A row's state word or count, the detail at its right, and the state's colour."""
-    st = g.state
-    col = STATE_COLOR["out" if g.key == "propulsion" and pic.engines_out else st]
-    if g.key == "crew":
-        if c.assessed is not None and c.assessed.power_out:
-            return "failing", "power out: her crew has moments left", theme.ALERT
-        if pic.crew is None:
-            return "?", "scan to count her crew", theme.TEXT_FAINT
-        share = pic.crew / max(1, pic.crew_max)
-        return f"{pic.crew}", f"crew of {pic.crew_max}", theme.health_color(share)
-    if st == "unknown":
-        return "?", "not seen yet", col
-    if st == "out" or (g.key == "propulsion" and pic.engines_out):
-        state = "OUT"
-    elif g.known < g.total and g.whole < g.known:
-        state = f"{g.known - g.whole} hurt"        # what our hits showed; the rest not seen since
-    else:
-        state = f"{g.whole}/{g.total}"
-    if g.back_in is not None and (st in ("out", "damaged") or state == "OUT"):
-        return state, f"back in {soon(g.back_in)}", col
-    detail = f"{g.total - g.known} not seen" if g.known < g.total else ""
-    if g.key == "weapons" and c.scan is not None:
-        detail = f"{c.scan.charged_banks} charged · {c.scan.loaded_tubes} loaded"
-    if g.key == "shields" and g.out:
-        detail = f"{g.out} wrecked"
-    elif g.key == "cloak" and st == "out":
-        detail = "can't mend it in space"
-    return state, detail, col
+def tone_colour(tone: str) -> theme.Color:
+    """A target word's tone (console/target_words.py) as a colour."""
+    if tone.startswith("health:"):
+        return theme.health_color(float(tone.split(":", 1)[1]))
+    return {"alert": theme.ALERT, "caution": theme.CAUTION, "good": theme.GOOD, "hive": theme.HIVE}.get(
+        tone, theme.TEXT_FAINT)
 
 
 def rows_for(pic: Picture, relay: str | None, room: int) -> list[str | None]:
-    """The rows that fit, most useful first: hull, the relay once found, her tractor if she holds ships."""
-    keys: list[str | None] = [None]
-    tractor = pic.group("tractor") is not None
-    if relay:
-        keys += ["relay"] + (["tractor"] if tractor else [])     # a hive ship: her relay, and the beam that holds us
-    keys += [g.key for g in pic.groups if g.key not in ("tractor", "crew")]
-    keys.append("crew")
-    if tractor and not relay:
-        keys.append("tractor")
-    return keys[:max(1, room // ROW)]
+    """The rows that fit, most useful first."""
+    return row_keys(pic, relay)[:max(1, room // ROW)]
 
 
 def draw_systems(surf: pygame.Surface, area: pygame.Rect, hud: BattleScene, ship: Ship, c: ContactView) -> None:
@@ -134,7 +80,7 @@ def _schematic(surf: pygame.Surface, box: pygame.Rect, hud: BattleScene, ship: S
         _dot(surf, s, int(px), int(py), s.kind in aimed_kinds, pulse)
         g = KIND_GROUP.get(s.kind)
         if g is not None:
-            hud.ui.add(pygame.Rect(int(px) - 6, int(py) - 6, 12, 12), partial(_aim, hud, ship, c.id, g), _tip(s, g))
+            hud.ui.add(pygame.Rect(int(px) - 6, int(py) - 6, 12, 12), partial(_aim, hud, ship, c.id, g), target_words.system_tip(s, g))
     _arcs(surf, cx, cy, 58 * k, c)
 
 
@@ -173,28 +119,13 @@ def _arcs(surf: pygame.Surface, cx: int, cy: int, rad: float, c: ContactView) ->
         gfx.draw.arc(surf, col, rect, a0, a1, 2)
 
 
-def _tip(s: SystemSeen, group: str) -> str:
-    from ..sim.ship import KIND_LABEL
-
-    name = KIND_LABEL[s.kind]
-    if not s.known:
-        state = "not seen yet"
-    elif s.out:
-        state = "wrecked"
-    elif s.whole:
-        state = "whole"
-    else:
-        state = f"about {100 - (s.damage or 0):.0f}%"
-    return f"{name}: {state}. Click to aim at her {GROUP_TIPS[group].split('.')[0].lower().removeprefix('her ')}"
-
-
 def _rows(surf: pygame.Surface, r: pygame.Rect, hud: BattleScene, ship: Ship, c: ContactView, pic: Picture,
           aim: str | None, relay: str | None) -> None:
     y = r.y
-    keys = rows_for(pic, relay, r.height)
-    words = [_row_words(key, pic, c, relay) for key in keys]
-    label_w = max(theme.text_width(w[0], 11, "display") for w in words) + 10
-    for key, (name, state, detail, col) in zip(keys, words):
+    shown = target_words.rows(pic, c, relay)[:max(1, r.height // ROW)]
+    label_w = max(theme.text_width(w.name, 11, "display") for w in shown) + 10
+    for w in shown:
+        key, name, state, detail, col = w.key, w.name, w.state, w.detail, tone_colour(w.tone)
         row = pygame.Rect(r.x, y, r.width, ROW - 1)
         on = aim == key
         hover = row.collidepoint(hud.ui.mouse)
@@ -210,26 +141,9 @@ def _rows(surf: pygame.Surface, r: pygame.Rect, hud: BattleScene, ship: Ship, c:
             hot = detail.startswith("back in")
             theme.text(surf, theme.fit(detail, 10, room), (row.right - 5, row.y + 2),
                        theme.CAUTION if hot else theme.TEXT_FAINT, 10, anchor="topright")
-        tip = GROUP_TIPS.get(key, "")
-        if key == "relay" and relay:
-            tip = f"Her vinculum relay, in her {relay}: cut it and her drones go dormant"
         hud.ui.add(row, partial(_aim, hud, ship, c.id, key),
-                   (tip + (". Click again to fire at her hull" if on and key is not None else "") + " (R cycles)"))
+                   (w.tip + (". Click again to fire at her hull" if on and key is not None else "") + " (R cycles)"))
         y += ROW
-
-
-def _row_words(key: str | None, pic: Picture, c: ContactView, relay: str | None) -> tuple[str, str, str, theme.Color]:
-    if key is None:
-        if pic.hull is None:
-            return "Hull", "?", "not reached yet", theme.TEXT_FAINT
-        return "Hull", f"{pic.hull * 100:.0f}%", "", theme.health_color(pic.hull)
-    if key == "relay":
-        return "Relay", "found", f"in her {relay}" if relay else "", theme.HIVE
-    g = pic.group(key)
-    if g is None:
-        return key.title(), "", "", theme.TEXT_FAINT
-    state, detail, col = group_line(g, pic, c)
-    return g.label, state, detail, col
 
 
 __all__ = ["GROUP_TIPS", "KIND_GROUP", "draw_systems", "group_line", "rows_for", "soon"]

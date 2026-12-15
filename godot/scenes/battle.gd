@@ -21,8 +21,7 @@ const PICK_RADIUS := 22.0             # px: how near the mouse must be to point 
 const SPEEDS := [0.25, 0.5, 1.0, 2.0, 4.0]
 const FOCUS_SPEED := 0.25         # the battle's speed while the captain types (ui/battle/bridge.py)
 const FOCUS_LAPSE := 8.0          # seconds without a keystroke before focus lets the battle run again (bridge.py)
-const COLUMN := 0.0               # the map uses the whole screen; panels float over its edges
-const LOG_HEIGHT := 190.0
+const BOTTOM := 168.0             # the bridge log and order line under the map (battle_scene.layout)
 
 var link := GameLink.new()
 var motion := Motion.new()
@@ -40,6 +39,9 @@ var status: StatusBar
 var voice: VoiceLink
 var mic_pill: MicPill
 var ui: Control
+var side: SideColumn
+var bottom_bar: BottomBar
+var views: Views
 
 var args := {}
 var now := 0.0                    # screen clock, seconds
@@ -113,6 +115,9 @@ func _ready() -> void:
 func _build_world() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CANVAS
+	# every layer, the panels' too, is drawn before the HDR picture is turned into the screen's colours: a layer
+	# above this one would be drawn after it, in linear colours on an sRGB picture, and come out far too dark
+	env.background_canvas_max_layer = 10
 	env.glow_enabled = true
 	env.glow_hdr_threshold = 1.0
 	env.glow_intensity = 0.3          # well below the spike's 0.55: light, not mayhem
@@ -164,7 +169,11 @@ func _build_ui() -> void:
 	status.view = view
 	status.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(status)
+	bottom_bar = BottomBar.new()
+	bottom_bar.link = link
+	ui.add_child(bottom_bar)
 	log_panel = BridgeLog.new()
+	log_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())    # it sits inside the bottom panel
 	ui.add_child(log_panel)
 	order_line = OrderLine.new()
 	order_line.link = link
@@ -177,6 +186,20 @@ func _build_ui() -> void:
 	ui.add_child(proposal)
 	mic_pill = MicPill.new()
 	ui.add_child(mic_pill)
+	side = SideColumn.new()
+	side.link = link
+	side.typed.connect(_type_line)
+	side.centre.connect(func(id: int) -> void:
+		var at: Variant = _ship(id)
+		if at != null:
+			view.following = false
+			view.centre = Vector2(float(at["x"]), float(at["y"])))
+	ui.add_child(side)
+	views = Views.new()
+	views.side = side
+	views.link = link
+	views.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(views)
 	voice = VoiceLink.new()
 	voice.link = link
 	voice.order_line = order_line
@@ -185,20 +208,39 @@ func _build_ui() -> void:
 	add_child(voice)
 
 
+## One unit of the layout is one point of the window, as on the Pygame screen: a bigger window shows more map
+## with text the same size, a smaller one less, and a Retina screen draws each point with its 2x2 pixels.
+func _points() -> void:
+	var win := get_window()
+	var points := Vector2i((Vector2(win.size) / maxf(1.0, DisplayServer.screen_get_scale())).round())
+	if win.content_scale_size != points:
+		win.content_scale_size = points
+
+
+## The Pygame screen's layout (battle_scene.layout): the panels down the right, a column 29% of the window wide
+## (never under 420), the map beside it, and the bridge log and order line under the map.
 func _layout() -> void:
+	_points()
 	var size := get_viewport().get_visible_rect().size
-	view.rect = Rect2(0, 0, size.x, size.y - LOG_HEIGHT)
+	var col := maxf(420.0, floorf(size.x * 0.29))
+	view.rect = Rect2(8, 8, size.x - col - 24, size.y - BOTTOM - 16)
+	side.place(Rect2(size.x - col - 8, 8, col, size.y - 16))
+	views.map_rect = view.rect
 	sounds.set_map(view.rect)
 	# the order line sits on the bottom edge at its own height (it grows a row for Tab's choices), the log above it
 	var line_h := order_line.get_combined_minimum_size().y
-	order_line.position = Vector2(10, size.y - 8 - line_h)
-	order_line.size = Vector2(size.x - 20, line_h)
-	var log_h := log_panel.whole_lines(order_line.position.y - 6 - (size.y - LOG_HEIGHT + 4))
-	log_panel.position = Vector2(10, order_line.position.y - 6 - log_h)
-	log_panel.size = Vector2(size.x - 20, log_h)
-	proposal.position = Vector2(size.x / 2.0 - 250, size.y - LOG_HEIGHT - 150)
+	var bottom := Rect2(8, size.y - BOTTOM, size.x - col - 24, BOTTOM - 8)
+	bottom_bar.position = bottom.position
+	bottom_bar.size = bottom.size
+	order_line.position = Vector2(bottom.position.x + 8, bottom.end.y - 6 - line_h)
+	order_line.size = Vector2(bottom.size.x - 16, line_h)
+	var log_top := bottom.position.y + 40
+	var log_h := log_panel.whole_lines(order_line.position.y - 4 - log_top)
+	log_panel.position = Vector2(bottom.position.x + 10, log_top)
+	log_panel.size = Vector2(bottom.size.x - 20, log_h)
+	proposal.position = Vector2(view.rect.get_center().x - 250, view.rect.end.y - 150)
 	mic_pill.size = mic_pill.custom_minimum_size
-	mic_pill.position = Vector2(size.x - 14 - mic_pill.size.x, log_panel.position.y - 4 - mic_pill.size.y)
+	mic_pill.position = Vector2(view.rect.end.x - 6 - mic_pill.size.x, log_panel.position.y - 4 - mic_pill.size.y)
 	(backdrop.material as ShaderMaterial).set_shader_parameter("res", size)
 
 
@@ -210,6 +252,9 @@ func _on_hello(_params: Dictionary) -> void:
 
 func _on_battle(params: Dictionary) -> void:
 	map.catalogue = params.get("catalogue", {})
+	link.request("settings.get", {}, func(answer: Variant, _err: Variant) -> void:
+		if answer is Dictionary:
+			side.orders.keys = answer.get("keys", {}))
 	motion = Motion.new()                  # a new battle: nothing to blend from
 	map.motion = motion
 	map.reset()
@@ -226,6 +271,12 @@ func _on_picture(p: Dictionary) -> void:
 	motion.record(p, now)
 	map.show_picture(p)
 	status.picture = p
+	side.show_picture(p, map.catalogue)
+	bottom_bar.picture = p
+	views.picture = p
+	views.catalogue = map.catalogue
+	status.styles = map.catalogue.get("styles", {})
+	_refresh_printout(p)
 	_visible.clear()
 	for id: String in p.get("own", {}):
 		_visible[int(id)] = true
@@ -246,13 +297,66 @@ func _on_news(items: Array) -> void:
 				log_panel.add_line(item)
 			"Cue":
 				sounds.play(str(item.get("name", "")), now, 0.0, float(item.get("level", 1.0)))
+			"Printout":
+				_printout(item.get("lines", []), item.get("live"))
+			"Request":
+				_request(str(item.get("name", "")), item.get("value"))
 			"Ticked":
 				var events: Array = item.get("events", [])
 				if _skipping or events.is_empty() or int(events[0].get("tick", newest)) < newest - 5:
 					continue                       # played past (before filming, or while the screen stalled)
 				effects.take(events)
 				map.take(events)
+				side.weapons.take(events)
 				sounds.events(events, now, func(pt: Vector2) -> Variant: return Director.heard(pt, view.rect), _ship_at, _visible)
+
+
+## A text display from the game (status, damage, chart...), kept in the map's corner; a live one is re-read
+## from each picture (display.watch). Empty lines close the live display they name.
+func _printout(lines: Array, live: Variant, closing := false) -> void:
+	if closing or lines.is_empty():
+		if closing or (live != null and str(live) == side.printout_live):
+			side.printout = []
+			side.printout_live = ""
+			link.request("display.watch", {"displays": []})
+		return
+	side.printout = lines
+	side.printout_live = str(live) if live != null else ""
+	link.request("display.watch", {"displays": [side.printout_live] if side.printout_live != "" else []})
+
+
+func _refresh_printout(p: Dictionary) -> void:
+	var s: Dictionary = p.get("session", {})
+	if side.printout.is_empty():
+		var chart: Variant = s.get("live_chart")
+		if chart is Array and not chart.is_empty():
+			side.printout = chart
+			side.printout_live = "chart"
+		return
+	if side.printout_live == "chart":
+		var chart: Variant = s.get("live_chart")
+		if chart is Array:
+			side.printout = chart
+		return
+	var shown: Variant = s.get("displays", {}).get(side.printout_live) if side.printout_live != "" else null
+	if shown is Array and not shown.is_empty():
+		side.printout = shown
+
+
+## A console order that belongs to the screen, not the game (session/news.Request).
+func _request(name: String, value: Variant) -> void:
+	if name == "hud" and not (value is String and str(value).begins_with("jolt")):
+		if value != null:
+			side.hud_detail = str(value) == "detail"
+		log_panel.add_line({"text": "Panels show every number." if side.hud_detail else
+			"Panels show what matters; hover one for its numbers. 'hud detail' shows them all.", "tone": "dim"})
+
+
+## Open the order line with `words` in it, the caret at the end (an officer's name, 'address crew ').
+func _type_line(words: String) -> void:
+	order_line.field.text = words
+	order_line.field.caret_column = words.length()
+	order_line.field.grab_focus()
 
 
 func _on_closed(why: String) -> void:
@@ -336,6 +440,7 @@ func _focus(on: bool) -> void:
 	var focus := str(session.get("prefs", {}).get("focus", "slow"))
 	if on:
 		_captain_speed = float(session.get("speed", 1.0))
+		status.captain_speed = _captain_speed
 		_captain_paused = bool(session.get("paused", false))
 		if focus == "slow" and _captain_speed > FOCUS_SPEED:
 			link.request("clock.set", {"speed": FOCUS_SPEED})
@@ -478,9 +583,25 @@ func _take_shot(path: String) -> void:
 	_shooting = true
 	for i in 2:
 		await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(path)
+	shot_image(get_viewport()).save_png(path)
 	print("shot: " + path)
 	_quit()
+
+
+## The screen as it is shown. With HDR 2D the viewport holds linear colours and the screen gets them turned into
+## sRGB; its image holds the linear ones, far too dark in a picture file, so they are turned here the same way.
+static func shot_image(vp: Viewport) -> Image:
+	var img := vp.get_texture().get_image()
+	if vp.use_hdr_2d:
+		img.convert(Image.FORMAT_RGBAF)
+		var data := img.get_data().to_float32_array()
+		for i in range(0, data.size(), 4):
+			for c in 3:
+				var v := clampf(data[i + c], 0.0, 1.0)
+				data[i + c] = v * 12.92 if v <= 0.0031308 else 1.055 * pow(v, 1.0 / 2.4) - 0.055
+		img = Image.create_from_data(img.get_width(), img.get_height(), false, Image.FORMAT_RGBAF, data.to_byte_array())
+		img.convert(Image.FORMAT_RGBA8)
+	return img
 
 
 ## Where the enemies are: every contact not known to be ours for the opening frame, and only those in sight for
@@ -540,6 +661,15 @@ func _run_script() -> void:
 			press.keycode = key.to_upper().unicode_at(0) as Key if key.length() == 1 else OS.find_keycode_from_string(key.capitalize())
 			press.pressed = true
 			_unhandled_input(press)
+		elif line.begins_with("tab "):             # 'tab fleet' opens that tab in the side panel
+			for p: PanelKit in side.tabs.tabs():
+				if p.title.to_lower() == line.substr(4).strip_edges().to_lower():
+					side.tabs.show_panel(p)
+		elif line.begins_with("view "):            # 'view damage', 'view scan'
+			side.view = line.substr(5).strip_edges()
+		elif line.begins_with("mouse "):           # 'mouse 1300 210': the mouse rests there (a panel's tip shows)
+			var xy := line.substr(6).split(" ", false)
+			PanelKit.mouse_at = Vector2(float(xy[0]), float(xy[1]))
 		elif line.begins_with("point "):           # 'point 3': the mouse rests on ship 3, for "fire at him"
 			_pointing_script = int(line.substr(6))
 		elif line.begins_with("hear "):            # a recording, as if the mic had heard it
@@ -598,6 +728,13 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN:
 			var step := PAN_STEP
 			view.pan({KEY_LEFT: step, KEY_RIGHT: -step}.get(k.keycode, 0.0), {KEY_UP: step, KEY_DOWN: -step}.get(k.keycode, 0.0))
+		KEY_I:
+			side.toggle_view("damage")
+		KEY_ESCAPE:
+			if side.view != "":
+				side.view = ""
+			elif not side.printout.is_empty():
+				_printout([], null, true)
 		KEY_M:
 			sounds.muted = not sounds.muted
 			voice.set_muted(sounds.muted)           # M hushes the bridge with everything else

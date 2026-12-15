@@ -18,6 +18,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from ..console import hud_words
+from ..console.hud_words import Line
+from ..console import target_words
+from ..console.target_words import Row
 from ..console.orders import TacticalOrder
 from ..core import map_words
 from ..core.map_words import Note
@@ -64,7 +68,7 @@ class SystemFeed:
     fire_mode: str | None = None          # banks
     role: str | None = None               # banks: attack or point defence
     spread: float | None = None           # banks
-    arc: tuple[float, float] | None = None    # banks: the arc they bear on, (centre, width) in degrees off the bow
+    arc: tuple[float, float] | None = None    # banks and tubes: the arc they bear on, (centre, width) off the bow
     autoload: bool | None = None          # tubes
     load_ordnance: str | None = None      # tubes: what they load next
     load_prox: float | None = None
@@ -75,6 +79,22 @@ class SystemFeed:
     effective: float | None = None
     flash: float | None = None
     reinforced: bool | None = None
+    state: str | None = None              # tubes: loaded, arming, empty, damaged or dry (console/hud_words.tube_state)
+
+
+@dataclass(frozen=True, slots=True)
+class PanelWords:
+    """The side panels' words about one of our ships (console/hud_words.py), so both screens say the same."""
+
+    torpedoes: Line
+    torpedoes_more: Line                  # the same with every number, for 'hud detail' or a hovered panel
+    repairs: Line
+    morale: Line
+    drives_tip: str
+    power: str                            # charging or draining
+    pd: tuple[str, ...]                   # the point-defence button's label, fullest first
+    pd_click: str                         # the doctrine a click sets, and a right-click
+    pd_right: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,9 +162,11 @@ class ShipFeed:
     split_locks: dict[int, tuple[tuple[int, ...], tuple[int, ...]]]   # target -> (banks, tubes), when divided
     incoming: tuple[int, ...]             # enemy torpedoes close enough to matter and not flying away
     ally_order: AllyStanding | None       # the standing orders the flagship has given her
+    ally_summary: str                     # those orders in words, for the Fleet tab ("" on her own initiative)
     label: str                            # her name as the map shows it ('— destroyed', '· docked')
     lines: tuple[Note, ...]               # the lines under her name on the map (core/map_words.own_lines)
     aboard_hive: bool                     # a shuttle latched to the hive ship's hull: the map leaves her unnamed
+    panel: PanelWords                     # the side panels' words about her
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +181,8 @@ class SystemSeenFeed:
     aimed: bool                           # last hurt by our aimed fire: her crews repair it slowly
     out: bool
     whole: bool
+    aim: str | None = None                # the aim a click on it selects (None: it can't be aimed at)
+    tip: str | None = None                # what hovering it on the schematic says
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,6 +213,7 @@ class SeenFeed:
     blind: bool
     dead_in_water: bool
     badges: tuple[tuple[str, str], ...]   # short words for the map, worst first: (text, tone)
+    rows: tuple[Row, ...] = ()            # the schematic's rows, most useful first (console/target_words.py)
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,7 +228,7 @@ class ContactFeed:
     opening: str                          # a Borg ship's weakness we hold: harmonic | stolen | ""
     weak_point: str | None
     dormant: float
-    pending_scan: PendingScan | None
+    pending_scan: PendingScan | None      # our ship's scan of her, while it runs
     adaptation: dict[str, float]          # a hive ship: how far it has adapted to each of our weapons
     reading: Reading | None               # the counsellor's read of her captain
     seen: SeenFeed | None                 # her systems as our scans and hits have shown them
@@ -224,6 +249,7 @@ class Countdown:
 
 @dataclass(frozen=True, slots=True)
 class OfficerFeed:
+    id: str
     name: str
     title: str
     aliases: tuple[str, ...]
@@ -355,6 +381,7 @@ def _ship(s: Ship, obs: Observation, session: Session, names: dict[int, str], op
         label=map_words.own_label(s.name, None if s.alive else s.status.value, s.alive and s.docked_to is not None),
         lines=own_ship_lines(obs, s, s.id == session.player_id, op, names),
         aboard_hive=op is not None and op.phase == "aboard",
+        panel=_panel(s, len(repairing), hull, officer.name if officer is not None else None, obs),
         id=s.id, name=s.name, cls=s.cls.id, faction=s.faction, side=s.side, x=s.x, y=s.y, course=s.course, warp=s.warp,
         desired_course=s.desired_course, desired_warp=s.desired_warp, max_warp=s.max_attainable_warp,
         structure=s.structure, structure_max=s.structure_max, crew=s.crew, alive=s.alive, exists=s.exists,
@@ -376,8 +403,25 @@ def _ship(s: Ship, obs: Observation, session: Session, names: dict[int, str], op
         drives=_sids(s.drives), transporters=_sids(s.transporters),
         split_locks={t: (tuple(b), tuple(u)) for t, (b, u) in split_locks(s).items()},
         incoming=tuple(o.id for o in incoming(obs, s)) if s.id == session.player_id else (),
-        ally_order=obs.ally_order(s.id),
+        ally_order=obs.ally_order(s.id), ally_summary=_summary(obs, s.id),
     )
+
+
+def _panel(s: Ship, fixing: int, hull: bool, officer: str | None, obs: Observation) -> PanelWords:
+    click, right = hud_words.pd_next(s.pd_doctrine)
+    return PanelWords(torpedoes=hud_words.torpedoes(s, False), torpedoes_more=hud_words.torpedoes(s, True),
+                      repairs=hud_words.repairs(s, fixing, hull, officer, obs.rules),
+                      morale=hud_words.morale(s, obs.rules), drives_tip=hud_words.drives_tip(s, obs.rules),
+                      power=hud_words.power(s), pd=hud_words.pd_labels(s.pd_doctrine), pd_click=click.value,
+                      pd_right=right.value)
+
+
+def _summary(obs: Observation, sid: int) -> str:
+    st = obs.ally_order(sid)
+    if st is None:
+        return ""
+    names = {i: obs.name_of(i) for i in [*obs.contacts(), *(x.id for x in obs.own_ships(False))]}
+    return st.summary(names)
 
 
 def _sids(group: Iterable[Subsystem]) -> tuple[str, ...]:
@@ -398,7 +442,9 @@ def _system(s: Ship, x: Subsystem) -> SystemFeed:
     if isinstance(x, Tube):
         return SystemFeed(**base, charge=_n(x.charge), lock=x.lock, autoload=x.autoload, load_ordnance=x.load_ordnance,
                           load_prox=_n(x.load_prox), loaded=x.loaded.ordnance if x.loaded is not None else None,
-                          loaded_prox=_n(x.loaded.prox) if x.loaded is not None else None)
+                          loaded_prox=_n(x.loaded.prox) if x.loaded is not None else None,
+                          state=hud_words.tube_state(s, s.tubes.index(x))[0],
+                          arc=(x.mount.arc_center, x.mount.arc_width))
     if isinstance(x, Launcher):
         return SystemFeed(**base, loaded=x.loaded.code if x.loaded is not None else None)
     if isinstance(x, Drive):
@@ -424,6 +470,12 @@ def _note(c: ContactView, obs: Observation, player: int | None, seen: SeenFeed |
     return map_words.contact_note(c.solution, c.exhaust, c.visible, c.age, hive_words, obs.dormant(sid), hobbled)
 
 
+def _scanning(obs: Observation, player: int | None, sid: int) -> PendingScan | None:
+    """Our ship's scan of her, while it runs."""
+    pend = obs.pending_scan(player) if player is not None else None
+    return pend if pend is not None and pend.target_id == sid else None
+
+
 def _contact(c: ContactView, obs: Observation, player: int | None) -> ContactFeed:
     sid = c.id
     seen_now = _seen(obs, c) if c.identified and c.cls is not None else None
@@ -431,7 +483,7 @@ def _contact(c: ContactView, obs: Observation, player: int | None) -> ContactFee
     return ContactFeed(
         view=c, name=obs.name_of(sid), fate=obs.fate(sid), demeanour=obs.demeanour(sid), is_hive=obs.is_hive(sid),
         opening=obs.opening(sid), weak_point=obs.weak_point(sid), dormant=obs.dormant(sid),
-        pending_scan=obs.pending_scan(sid),
+        pending_scan=_scanning(obs, player, sid),
         adaptation=obs.adaptation(sid, player) if player is not None else {},
         reading=obs.read_captain(sid, player) if player is not None else None,
         seen=seen_now, our_boarders=aboard, note=_note(c, obs, player, seen_now, aboard),
@@ -446,12 +498,15 @@ def _seen(obs: Observation, c: ContactView) -> SeenFeed | None:
     systems = {x.sid: SystemSeenFeed(
         kind=plain(x.kind), pos=(x.pos[0], x.pos[1]), damage=round(x.damage) if x.damage is not None else None,
         seen=x.seen, seen_tick=obs.tick - round(x.age / dt) if x.seen is not None else None, aimed=x.aimed,
-        out=x.out, whole=x.whole) for x in pic.systems}
+        out=x.out, whole=x.whole, aim=target_words.KIND_GROUP.get(x.kind),
+        tip=target_words.system_tip(x, target_words.KIND_GROUP[x.kind]) if x.kind in target_words.KIND_GROUP else None)
+        for x in pic.systems}
     groups = {g.key: GroupSeenFeed(g.label, g.state, g.total, g.whole, g.out, g.known,
                                    number(g.back_in, 1) if g.back_in is not None else None,
                                    _n(g.health) if g.health is not None else None) for g in pic.groups}
     return SeenFeed(systems, groups, _n(pic.hull) if pic.hull is not None else None, pic.crew, pic.crew_max,
-                    pic.engines_out, pic.weapons_out, pic.blind, pic.dead_in_water, tuple(pic.badges()))
+                    pic.engines_out, pic.weapons_out, pic.blind, pic.dead_in_water, tuple(pic.badges()),
+                    target_words.rows(pic, c, obs.weak_point(c.id)))
 
 
 # ------------------------------------------------------------------ the bridge
@@ -468,8 +523,8 @@ def _session(session: Session, obs: Observation, watching: Iterable[str]) -> Ses
         recording=session.recording, style=session.style, style_broken=session.style_broken, prefs=session.prefs,
         classic=session.prefs.classic,
         mission=session.mission(), in_command=boss.id if boss is not None else None,
-        officers={oid: OfficerFeed(o.name, o.title, tuple(o.aliases), session.trust(oid))
-                  for oid, o in session.officers().items()},
+        officers={station: OfficerFeed(o.id, o.name, o.title, tuple(o.aliases), session.trust(o.id))
+                  for station, o in session.officers().items()},
         activity=tuple(session.officer_activity(obs)), inbound=tuple(session.inbound()),
         live_chart=_lines(session.live_chart()),
         displays={live: _lines(session.display(live)) for live in sorted(set(watching))},

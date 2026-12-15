@@ -33,6 +33,16 @@ const EXHAUST := Color8(236, 128, 212)
 const PROBE := Color8(230, 200, 120)
 const BLAST := Color8(255, 200, 140)
 const SHIELD := Color8(96, 170, 255)
+const REPAIR := Color8(120, 220, 255)   # systems the repair crews are working on
+const FRIEND_DIM := Color8(44, 120, 140)
+const DEAD := Color8(70, 74, 86)       # a destroyed system
+const BAR_BG := Color8(24, 36, 60)
+
+## The side panels' tones (console/hud_words.py), as ui/hud.TONES maps them.
+const PANEL_TONES := {
+	"good": GOOD, "caution": CAUTION, "alert": ALERT, "dim": TEXT_DIM, "text": TEXT, "repair": REPAIR,
+	"repair-dim": Color8(84, 154, 178),
+}
 
 ## The session's tones (session/news.py) in screen colours, as ui/battle/common.py maps them.
 const TONES := {
@@ -94,6 +104,17 @@ static func note_tone(tone: String) -> Color:
 		"alert": return dim(ALERT, 0.9)
 		"caution": return dim(CAUTION, 0.9)
 	return TEXT
+
+
+## Teal to amber to red as a system degrades; grey when destroyed (theme.health_color).
+static func health(h: float, destroyed := false) -> Color:
+	if destroyed:
+		return DEAD
+	if h >= 0.999:
+		return GOOD
+	if h >= 0.5:
+		return CAUTION.lerp(GOOD, clampf((h - 0.5) / 0.5, 0.0, 1.0))
+	return ALERT.lerp(CAUTION, clampf(h / 0.5, 0.0, 1.0))
 
 
 static func dim(c: Color, f: float) -> Color:
