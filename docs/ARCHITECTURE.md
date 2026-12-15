@@ -124,6 +124,16 @@ The session owns the clock: `update(dt, rate)` adds battle time and steps the wo
 
 So the AI, the rules, the officers, a game mode or a network link can change without touching the screen, and a new screen can be written without touching the game.
 
+## Screens in other programs: the game server
+
+`begin/remote/` lets a screen that isn't Python (a Godot screen, in the plan to move off Pygame) play the game over a socket, with the Pygame window still the release. It uses only what the Pygame screen uses: the `Session` roles and the `Observation`. `tests/test_architecture.py` forbids it `.world`, so it can't show a screen anything the Pygame screen couldn't.
+
+- **The picture** (`feed.py`): everything one side's screen shows at one tick, as frozen dataclasses: our ships in full, contacts as far as our sensors and scans know them, ordnance, countdowns, plasma trails, the officers and their activity, the waiting proposal, live printouts. `values.py` turns it into JSON, rounding positions to 0.1 and system levels to 0.01. `changes.py` sends only what changed since the last picture sent (keys gone are listed under `"$removed"`); a battle rebuilt from its changes is exact. `news.py` sends the session's news as it is published, and `catalogue.py` sends the content a screen needs to draw ships it hasn't met. `schema.py` writes a JSON Schema for all of it from the dataclasses (`docs/protocol/schema.json`), and `PROTOCOL_VERSION` must change whenever its digest does.
+- **The methods** (`methods.py`, `outside.py`): the session's roles become method groups with the same names (`orders.say` is `session.say`), and every role member is either a method or listed in `UNSERVED` with where a screen finds it instead, so a member added to the session can't be forgotten. Outside a battle, `outside.py` serves the menus, Settings (checked as the Settings page checks them) and tours of duty, worked by the same `TourDesk` (`tour/desk.py`) as the Pygame tour screen.
+- **The server** (`server.py`, `framing.py`): `python -m begin --serve` connects back to the screen that started it (`BEGIN_SCREEN`, with a one-time `BEGIN_TOKEN`), and speaks JSON-RPC 2.0 framed as language servers frame it (`Content-Length`). It keeps the clock in fixed sixtieths of a second, or in lockstep lets the screen step it; it holds several screens, each bound to a side; a slow screen skips pictures but never news; and every battle is journalled to `config/logs/` and replays exactly. `client.py` is the Python end, used by the tests and by `tools/screen.py`, a text screen that is the reference for any other.
+
+`docs/protocol/` is the guide for someone writing a screen: how to start the game, what each message means, and `methods.md`, written from the server's own tables. `tools/feed_check.py` and `tools/server_check.py` are the pressure checks: rebuilding every picture of many battles from its changes, the same battles through the socket and in-process (world, words, journal replay and pictures identical), slow screens, malformed messages, screens that close, die or hang, and a long soak.
+
 ## The front end
 
 `ui/app.py` opens the window through a presenter (`ui/present.py`) and runs the loop at 60 FPS. The scenes draw each frame on `presenter.screen` in logical pixels, and the presenter shows it:
@@ -237,6 +247,7 @@ The screens are `ui/tour_scene.py` (the tour list, the squadron, the Ready Room,
 - `begin --tournament N` (`tools/tournament.py`) runs random AI battles.
 - `begin --tour-test N` (`tools/tours.py`) flies every tour N times with the officers in command of the flagship and AI captains on every other ship, and prints how many were won. A tour with Borg in it gets a second row (`+guile`): the same tour with a scripted captain (`tools/guile.py`) at any stop with a cube, playing it as the manual teaches (survey, away team to the relay, torpedoes into her drives while she sleeps), because the officers alone fight with power, which a cube is built to beat. `--difficulty` sets the level for both.
 - `begin --preset ... --cycles N --screenshot file.png` renders a frame headlessly; the README screenshots are made this way.
+- `python -m begin.tools.screen` plays the game as text through the game server; `--script` runs a list of orders in lockstep. `python -m begin.tools.feed_check` and `python -m begin.tools.server_check` pressure-test the battle feed and the server (see above).
 - `pytest` runs headless tests of the geometry, the rules, commands, the AI, the parser, the manual, the officers and the UI wiring. Tests use a temporary config folder.
 
 ## Performance
