@@ -149,6 +149,8 @@ func _build_world() -> void:
 	effects.where = _ship_at
 	effects.length_px = _ship_px
 	effects.heading = _ship_course
+	effects.pose = _ship
+	effects.mount = _mount
 	map.lights = effects.lights
 	map.effects = effects
 	effects.weapon = map.weapon
@@ -472,15 +474,30 @@ func _ship_course(id: int) -> float:
 	return 0.0 if at == null else (at as Vector3).z
 
 
-func _ship_px(id: int) -> float:
-	var cls := ""
+## [E] Where a phaser bank sits on a ship, along her course and to her starboard, world units (tactical._mount).
+func _mount(id: int, bank: int) -> Variant:
+	var cls := _class_of(id)
+	var hull: Variant = map.catalogue.get("classes", {}).get(cls, {}).get("hull")
+	if not hull is Dictionary:
+		return null
+	var banks: Array = (hull as Dictionary).get("banks", [])
+	if bank < 0 or bank >= banks.size():
+		return null
+	var pos: Array = banks[bank]["pos"]
+	var scale := float((hull as Dictionary).get("length", 100.0)) / 100.0
+	return Vector2(float(pos[1]) * scale, float(pos[0]) * scale)
+
+
+func _class_of(id: int) -> String:
 	var own: Dictionary = link.picture.get("own", {})
 	if own.has(str(id)):
-		cls = str(own[str(id)].get("cls", ""))
-	else:
-		var c: Dictionary = link.picture.get("contacts", {}).get(str(id), {})
-		var v: Variant = c.get("view", {}).get("cls")
-		cls = str(v) if v != null else ""
+		return str(own[str(id)].get("cls", ""))
+	var v: Variant = link.picture.get("contacts", {}).get(str(id), {}).get("view", {}).get("cls")
+	return str(v) if v != null else ""
+
+
+func _ship_px(id: int) -> float:
+	var cls := _class_of(id)
 	return Art.drawn_length(map._length(cls), view.zoom)
 
 
