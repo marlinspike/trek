@@ -63,6 +63,7 @@ var _next_sample := 0.0
 var _captain_paused := false
 var _battle_args := PackedStringArray()
 var _restarts := 0                # times the game was started again after it stopped part way through a battle
+const QUIT_SETTLE := 0.25        # seconds the audio is given to let go of its sounds before quitting
 const MAX_RESTARTS := 3
 
 
@@ -527,9 +528,11 @@ func _quit() -> void:
 	if _quitting:
 		return
 	_quitting = true
-	sounds.silence()
-	for i in 3:
-		await get_tree().process_frame
+	sounds.release()
+	if voice != null:
+		voice.silence()
+	# the audio thread lets go of a stopped sound only at its next mix: give it a quarter second, in real time
+	await get_tree().create_timer(QUIT_SETTLE, true, false, true).timeout
 	get_tree().quit()
 
 

@@ -96,6 +96,13 @@ func send_file(path: String) -> void:
 	send(Wav.encode(Wav.to_mono(frames, float(d["rate"]))), "order", path.get_file())
 
 
+## Stop the officer's voice and let go of it (on quitting).
+func silence() -> void:
+	if _player != null:
+		_player.stop()
+		_player.stream = null
+
+
 func set_muted(m: bool) -> void:
 	muted = m
 	if m:

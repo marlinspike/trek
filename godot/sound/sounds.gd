@@ -98,6 +98,12 @@ func silence() -> void:
 		_hum.stream = null
 
 
+## Silence everything and drop the loaded sounds too (on quitting).
+func release() -> void:
+	silence()
+	_streams.clear()
+
+
 func _exit_tree() -> void:
 	silence()
 
