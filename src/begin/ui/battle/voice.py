@@ -25,6 +25,8 @@ import pygame
 import dataclasses
 
 from ...voice.engines import VoiceError, download_model, make_engine
+from ...voice.heard import as_typed
+from ...voice.heard import hints as heard_hints
 from ..microphone import Recorder
 from ...voice.commands import ENGINE_TITLES, VOICE_HELP, voice_command, voice_summary
 from ...voice.settings import ENGINES, MODELS, PTT_KEYS, VoiceSettings
@@ -61,7 +63,7 @@ class VoiceMixin(SceneState):
         names = [s.name for s in self.obs.own_ships()]
         names += [c.label.split(" (")[0] for c in self.obs.contacts().values() if c.identified]
         names += [o.name for o in self.crew.officers().values()]
-        return list(dict.fromkeys(names))
+        return heard_hints(names)
 
     # ------------------------------------------------------------ push to talk
 
@@ -92,7 +94,7 @@ class VoiceMixin(SceneState):
 
         def work() -> None:
             try:
-                text = engine.transcribe(wav, hints)
+                text = as_typed(engine.transcribe(wav, hints))
                 self._voice_q.put((kind, text, time.monotonic() - started))
             except VoiceError as e:
                 self._voice_q.put(("error", str(e), 0.0))

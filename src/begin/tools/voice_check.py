@@ -102,6 +102,7 @@ def pygame_way(folder: Path) -> list[dict[str, Any]]:
     from ..remote.voice import hints
     from ..settings import Settings
     from ..voice.engines import VoiceError, make_engine
+    from ..voice.heard import as_typed
     from ..voice.settings import VoiceSettings
 
     session = open_battle({"quick": 3, "difficulty": "captain"})
@@ -111,7 +112,7 @@ def pygame_way(folder: Path) -> list[dict[str, Any]]:
     for i, order in enumerate(ORDERS):
         began = time.monotonic()
         try:
-            text = engine.transcribe((folder / f"p-{i}.wav").read_bytes(), names).strip()
+            text = as_typed(engine.transcribe((folder / f"p-{i}.wav").read_bytes(), names)).strip()
         except VoiceError as e:
             text = f"(error: {e})"
         took = time.monotonic() - began
