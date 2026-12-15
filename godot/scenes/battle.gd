@@ -19,6 +19,7 @@ extends Node2D
 
 const SPEEDS := [0.25, 0.5, 1.0, 2.0, 4.0]
 const FOCUS_SPEED := 0.25         # the battle's speed while the captain types (ui/battle/bridge.py)
+const FOCUS_LAPSE := 8.0          # seconds without a keystroke before focus lets the battle run again (bridge.py)
 const COLUMN := 0.0               # the map uses the whole screen; panels float over its edges
 const LOG_HEIGHT := 190.0
 
@@ -41,6 +42,8 @@ var ui: Control
 var args := {}
 var now := 0.0                    # screen clock, seconds
 var typing := false
+var _focused := false             # the battle eased for the captain's typing (not after FOCUS_LAPSE idle)
+var _type_idle := 0.0
 var _script: Array = []           # [battle seconds, order]
 var _frame_ms: PackedFloat32Array = []
 var _quitting := false
@@ -155,6 +158,7 @@ func _build_ui() -> void:
 	order_line.link = link
 	order_line.said.connect(_say)
 	order_line.typing.connect(_on_typing)
+	order_line.field.text_changed.connect(func(_t: String) -> void: _keystroke())
 	ui.add_child(order_line)
 	proposal = ProposalCard.new()
 	ui.add_child(proposal)
@@ -255,6 +259,23 @@ func _on_typing(on: bool) -> void:
 	typing = on
 	status.typing = on
 	link.request("display.set", {"captain_typing": on})
+	_type_idle = 0.0
+	_focus(on)
+
+
+## A key in the order line: focus comes back if it had lapsed.
+func _keystroke() -> void:
+	_type_idle = 0.0
+	if typing and not _focused:
+		_focus(true)
+
+
+## Ease the battle for the captain (or let it run again). Words left waiting in the order line (a misheard order)
+## hold it back only for FOCUS_LAPSE seconds without a keystroke, as on the Pygame screen.
+func _focus(on: bool) -> void:
+	if on == _focused:
+		return
+	_focused = on
 	var session: Dictionary = link.picture.get("session", {})
 	var focus := str(session.get("prefs", {}).get("focus", "slow"))
 	if on:
@@ -346,14 +367,18 @@ func _process(delta: float) -> void:
 		if at != null:
 			me = Vector2((at as Vector3).x, (at as Vector3).y)
 	view.follow(me, _foes(), delta)
-	var rest := paused or typing
+	if _focused and typing:
+		_type_idle += delta
+		if _type_idle >= FOCUS_LAPSE:
+			_focus(false)
+	var rest := paused or _focused
 	director.settle(rest, effects.count() > 0 or director.calm > 0.0, now, delta)
 	_drift += delta * director.calm
 	var bm := backdrop.material as ShaderMaterial
 	bm.set_shader_parameter("cam", view.centre)
 	bm.set_shader_parameter("drift", _drift)
-	proposal.show_proposal(session.get("proposal"), now, typing)
-	sounds.focus = 1.0 if typing else 0.0
+	proposal.show_proposal(session.get("proposal"), now, _focused)
+	sounds.focus = 1.0 if _focused else 0.0
 	var warp := 0.0
 	if player != null:
 		warp = absf(float(p.get("own", {}).get(str(int(player)), {}).get("warp", 0.0)))

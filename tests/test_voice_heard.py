@@ -7,7 +7,8 @@ from begin.voice.heard import MAX_HINTS, ORDER_WORDS, as_typed, hints
 
 def test_spoken_numbers_become_figures_only_where_the_console_wants_a_number() -> None:
     assert as_typed("Warp six") == "Warp 6"
-    assert as_typed("War six") == "War 6"                       # the console reads "war" as warp
+    assert as_typed("War six") == "warp 6"
+    assert as_typed("Mr. Sulu war 4") == "Mr. Sulu warp 4"
     assert as_typed("set course two seven zero") == "set course 270"
     assert as_typed("come to heading one eight zero") == "come to heading 180"
     assert as_typed("number one, red alert") == "number one, red alert"
@@ -18,6 +19,7 @@ def test_spoken_numbers_become_figures_only_where_the_console_wants_a_number() -
 def test_the_recognisers_own_spellings_are_put_right() -> None:
     assert as_typed("Number one you have the con") == "Number one you have the conn"
     assert as_typed("Mr. Zulu warp four") == "Mr. Sulu warp 4"
+    assert as_typed("war is hell") == "war is hell"
     assert as_typed("hey Dan") == "hey Dan"                     # a mishearing is never guessed at
 
 

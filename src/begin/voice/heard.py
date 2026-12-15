@@ -5,9 +5,10 @@ Shared by every screen (ui/battle/voice.py on the Pygame screen; remote/voice.py
 - `hints`: the battle's names, then the bridge's own words. Engines lean toward the phrases they are given, and the
   Mac's recogniser otherwise hears "hail them" as "hey Dan" and "come about" as "come out". The Mac helper reads
   the first 40, so names come first and are capped.
-- `as_typed`: a spoken number becomes figures where the console wants one ("warp six" is `warp 6`, as is the
-  recogniser's "war six", which the console reads as warp; "course two seven zero" is `course 270`), and two words the recogniser spells its own way are put right ("the con" is the
-  conn, "Mr. Zulu" is Mr. Sulu). Nothing else is changed: a misheard order is still never guessed at.
+- `as_typed`: a spoken number becomes figures where the console wants one ("warp six" and the recogniser's
+  "war six" are `warp 6`; "course two seven zero" is `course 270`), and two words the recogniser spells its own
+  way are put right ("the con" is the conn, "Mr. Zulu" is Mr. Sulu). Nothing else is changed: a misheard order
+  is still never guessed at.
 """
 
 from __future__ import annotations
@@ -45,6 +46,7 @@ def _figures(m: re.Match[str]) -> str:
 
 def as_typed(text: str) -> str:
     t = _RUN.sub(_figures, text)
+    t = re.sub(r"\bwar (\d)", r"warp \1", t, flags=re.I)        # the console reads it as warp; an officer may not
     t = re.sub(r"\b(the|have) con\b", r"\1 conn", t, flags=re.I)
     t = re.sub(r"\b(mr\.?|mister) zulu\b", r"\1 Sulu", t, flags=re.I)
     return t
