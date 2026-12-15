@@ -15,6 +15,8 @@ const WAKE_POINT := 0.25           # cycles between the points of an engine wake
 const WAKE_BANDS := 4
 const SHIELD_ARC := 26.0           # degrees each side of a shield's facing that its arc spans
 const SHIELD_FACINGS := [0.0, 60.0, 300.0, 120.0, 240.0, 180.0]
+const LEADER_MIN := 10.0           # pixels: a ship's velocity leader, at rest
+const LEADER_PER_WARP := 4.0       # ... and per warp factor
 const INBOUND_RANGE := 9000.0      # an enemy round this close and heading for one of ours is marked as a threat
 const INBOUND_CONE := 14.0         # degrees either side of dead on
 
@@ -34,6 +36,9 @@ var _shapes: Dictionary = {}       # class id -> Array of [role, PackedVector2Ar
 var _font: Font
 var _soft: Texture2D = Art.soft(64, 0.2)
 var _labels := Labels.new()
+var _solutions: Dictionary = {}     # contact id -> [when our seeker hit her, the window's length]
+var _flicker: Dictionary = {}       # our ship id -> when she last fired through her cloak
+var _cloak_flashes: Array = []      # [world point, when]: an enemy fired through his cloak
 var _halos: Array = []              # this frame's torpedo light, added on by the glow layer
 
 
@@ -130,11 +135,16 @@ func ships() -> Dictionary:
 		var known := bool(v.get("identified", false))
 		var friendly: bool = v.get("side") != null and int(v["side"]) == side
 		var colour: Color = (Look.ALLY if friendly else Look.HOSTILE) if known else Look.UNKNOWN
-		var cls: String = str(v.get("cls", "")) if known and v.get("cls") != null else ""
+		var cls: String = str(v.get("cls", "")) if v.get("cls") != null else ""
+		var label: String = str(v.get("label", "")) if known else "#" + id
+		if bool(v.get("visible", false)) and float(v.get("haze", 0.0)) > 0.0 or bool(v.get("exhaust", false)):
+			label = "~" + label                  # where she is, roughly (tactical._contact_label)
 		out[int(id)] = {"world": Vector2(w.x, w.y), "at": view.to_screen(w.x, w.y), "course": w.z, "cls": cls,
-			"name": v.get("label", ""), "own": false, "seen": bool(v.get("visible", true)), "colour": colour,
+			"name": label, "own": false, "seen": bool(v.get("visible", true)), "colour": colour,
 			"length": _length(cls), "warp": float(v.get("warp", 0.0)), "cloaked": bool(v.get("cloaked_hint", false)),
 			"faction": cls.split(".")[0] if cls != "" else "", "note": contacts[id].get("note"),
+			"exhaust": bool(v.get("exhaust", false)), "haze": float(v.get("haze", 0.0)),
+			"uncertainty": float(v.get("uncertainty", 0.0)), "solution": float(v.get("solution", 0.0)),
 			"hive": known and bool(contacts[id].get("is_hive", false)), "dormant": float(contacts[id].get("dormant", 0.0)),
 			"adaptation": contacts[id].get("adaptation", {})}
 	return out
@@ -164,6 +174,7 @@ func _draw() -> void:
 		var s: Dictionary = all[id]
 		if bool(s["seen"]) and not bool(s["cloaked"]):
 			_draw_wake(_wake(id, s, cycle), s)
+	_draw_plasma()
 	_draw_ordnance()
 	var target := _target()
 	var player := int(picture["player"]) if picture.get("player") != null else -1
@@ -178,6 +189,53 @@ func _draw() -> void:
 	if tag != null:
 		_draw_range_tag(tag, named)
 	_draw_scale()
+
+
+## Warp plasma: the trails our sensors can follow, ours the enemy can, the seekers hunting along them, and the
+## shiver where an enemy fired from his cloak (tactical._plasma).
+func _draw_plasma() -> void:
+	var tick := float(picture.get("tick", 0))
+	var life := float(catalogue.get("plasma_life", 30.0)) * float(catalogue.get("rules", {}).get("ticks_per_cycle", 10))
+	var seen: Dictionary = {}
+	for pair: Array in [[picture.get("plasma", {}), false], [picture.get("venting", {}), true]]:
+		var trails: Dictionary = pair[0]
+		for sid: String in trails:
+			var points: Dictionary = trails[sid]
+			var keys: Array = points.keys()
+			keys.sort_custom(func(a: String, b: String) -> bool: return float(a) < float(b))
+			var pts: Array = []
+			var screen := PackedVector2Array()
+			for key: String in keys:
+				var q: Array = points[key]
+				var at := view.to_screen(float(q[0]), float(q[1]))
+				pts.append(Vector3(at.x, at.y, maxf(0.0, 1.0 - (tick - float(q[2])) / life)))
+				screen.append(at)
+			if not bool(pair[1]):
+				seen[sid] = screen
+			Stealth.plasma_trail(self, pts, now, int(sid), bool(pair[1]))
+	var ord: Dictionary = picture.get("ordnance", {})
+	for id: String in ord:
+		var o: Dictionary = ord[id]
+		if o.get("follow") == null:
+			continue
+		var at: Variant = motion.at("ordnance:" + id, now)
+		if at != null:
+			Stealth.scent(self, seen.get(str(int(o["follow"])), PackedVector2Array()), view.to_screen((at as Vector3).x, (at as Vector3).y), now)
+	_cloak_flashes = _cloak_flashes.filter(func(f: Array) -> bool: return now - float(f[1]) < Stealth.FLICKER)
+	for f: Array in _cloak_flashes:
+		var w: Vector2 = f[0]
+		Stealth.fire_flash(self, view.to_screen(w.x, w.y), maxf(14.0, 60.0 * Art.hull_k(300.0, view.zoom)), now - float(f[1]))
+
+
+## This tick's events the map itself marks: a ship firing through her cloak (tactical, CloakFlash).
+func take(events: Array) -> void:
+	var own: Dictionary = picture.get("own", {})
+	for e: Dictionary in events:
+		if str(e.get("kind", "")) == "CloakFlash":
+			if own.has(str(int(e["ship_id"]))):
+				_flicker[int(e["ship_id"])] = now
+			else:
+				_cloak_flashes.append([Vector2(float(e["x"]), float(e["y"])), now])
 
 
 ## A ship about to go up: how far the blast will reach (tactical._countdowns).
@@ -319,9 +377,9 @@ func _group(all: Dictionary, keep: Dictionary) -> Dictionary:
 	for id: int in order:
 		var p: Vector2 = all[id]["at"]
 		var near := -1
-		if not keep.has(id):
+		if not keep.has(id) and bool(all[id]["seen"]):     # only ships in sight share a name (tactical._group_labels)
 			for q: Array in placed:
-				if not keep.has(q[0]) and (q[1] as Vector2).distance_to(p) < LABEL_GROUP_PX:
+				if not keep.has(q[0]) and bool(all[q[0]]["seen"]) and (q[1] as Vector2).distance_to(p) < LABEL_GROUP_PX:
 					near = q[0]
 					break
 		if near >= 0:
@@ -412,7 +470,7 @@ func _draw_grid() -> void:
 		y += step
 
 
-func _draw_ship(id: int, s: Dictionary, targeted: bool, _ours: bool) -> void:
+func _draw_ship(id: int, s: Dictionary, targeted: bool, ours: bool) -> void:
 	var p: Vector2 = s["at"]
 	if not view.rect.grow(80).has_point(p):
 		return
@@ -420,32 +478,100 @@ func _draw_ship(id: int, s: Dictionary, targeted: bool, _ours: bool) -> void:
 	var k := Art.hull_k(float(s["length"]), view.zoom)
 	var px := k * 100.0
 	var course := float(s["course"])
-	var alpha := 1.0 if bool(s["seen"]) else 0.45
-	if bool(s["cloaked"]):
-		alpha *= 0.35
+	var own := bool(s["own"])
+	var seen := bool(s["seen"])
 	var cls := str(s["cls"])
-	var tex: Texture2D = Art.sprite(cls, course) if cls != "" and k >= SPRITE_MIN_K else null
-	if tex != null:
-		var scale := Art.sprite_scale(cls, float(s["length"]), k)
-		var off := Vector2(0, -Art.sprite_offset(cls) * k).rotated(deg_to_rad(course))
-		draw_set_transform(p + off, deg_to_rad(course), Vector2(scale, scale))
-		draw_texture(tex, -tex.get_size() / 2.0, Color(1, 1, 1, alpha))
-		draw_set_transform_matrix(Transform2D.IDENTITY)
-	elif cls != "":
-		_draw_hull(cls, p, course, k, colour, (0.22 if bool(s["seen"]) else 0.08), alpha)
+	var warp := absf(float(s["warp"]))
+	if warp > 0.05 and (own or seen):       # a short line ahead of her bow, longer the faster she goes
+		var dir := Vector2(sin(deg_to_rad(course)), -cos(deg_to_rad(course)))
+		var b := 56.0 * k
+		draw_line(p + dir * b, p + dir * (b + LEADER_MIN + LEADER_PER_WARP * minf(warp, 9.0)), Look.dim(colour, 0.5 if own else 0.45), 1.0)
+	if own:
+		_draw_own(id, s, p, k, course, ours)
+		return
+	var alpha := 1.0 if seen else 0.45
+	var rad := 10.0                          # the radius her marks keep clear of (tactical._contact_art)
+	var tex: Texture2D = null
+	if cls == "":
+		_draw_unknown(p, Color(colour, alpha))
 	else:
-		_draw_marker(p, colour, alpha, course, bool(s["seen"]))
-	if bool(s["own"]):
-		_draw_shields(id, p, course, 62.0 * k)
-	elif bool(s.get("hive", false)) and bool(s["seen"]):
-		var rad := (62.0 * k + 4.0 if tex != null else 40.0 * k) if cls != "" else 10.0   # tactical._contact_art
+		tex = Art.sprite(cls, course) if seen and k >= SPRITE_MIN_K else null
+		if tex != null:
+			_draw_sprite(tex, cls, s, p, course, k, Color(1, 1, 1, alpha))
+		elif not bool(s["exhaust"]):          # placed only by her plasma: no outline, only the fix
+			_draw_hull(cls, p, course, k, colour, (0.22 if seen else 0.08), alpha)
+		rad = 62.0 * k + 4.0 if tex != null else 40.0 * k
+	if bool(s.get("hive", false)) and seen:
 		if float(s["dormant"]) > 0.0:
 			HiveMarks.dormant_veil(self, p, rad, float(s["dormant"]), now)
 		else:
 			var adapt: Dictionary = s["adaptation"]
 			HiveMarks.adaptation_rings(self, p, rad, float(adapt.get("phaser", 0.0)), float(adapt.get("torpedo", 0.0)), now)
+	var solution := float(s["solution"])
+	if solution > 0.0:
+		var lock: Array = _solutions.get(id, [-10.0, solution])
+		if solution > float(lock[1]) + 0.5 or not _solutions.has(id):
+			lock = [now, solution]           # a fresh hit from our seeker: the window opens
+			_solutions[id] = lock
+		Stealth.firing_solution(self, p, rad, solution, maxf(float(lock[1]), solution), now - float(lock[0]), now)
+	else:
+		_solutions.erase(id)
+	if bool(s["exhaust"]):
+		Stealth.exhaust_fix(self, p, maxf(rad + 10.0, minf(180.0, float(s["uncertainty"]) * view.zoom)), now, id)
+	elif not seen:
+		_dashed_ring(p, rad + 6.0, 8, Look.dim(colour, 0.8))
+	elif float(s["haze"]) > 0.0:             # beyond rated sensor range: how far off her reported place may be
+		_dashed_ring(p, maxf(rad + 6.0, float(s["uncertainty"]) * view.zoom), 12, Look.dim(colour, 0.6))
 	if targeted:
 		_draw_brackets(p, maxf(px * 0.6, 18.0), Look.HOSTILE)
+
+
+## One of ours: her heading change to come, her hull (or her shimmer under a cloak) and her shields.
+func _draw_own(id: int, s: Dictionary, p: Vector2, k: float, course: float, ours: bool) -> void:
+	var colour: Color = s["colour"]
+	var me: Dictionary = picture.get("own", {}).get(str(id), {})
+	var cls := str(s["cls"])
+	var want := float(me.get("desired_course", course))
+	if ours and absf(wrapf(want - course, -180.0, 180.0)) > 1.0:
+		var a := deg_to_rad(want)
+		draw_line(p, p + Vector2(sin(a), -cos(a)) * 50.0 * k, Look.dim(Look.CAUTION, 0.7), 1.0)
+	var tex: Texture2D = Art.sprite(cls, course) if cls != "" and k >= SPRITE_MIN_K else null
+	if bool(s["cloaked"]):
+		var since := now - float(_flicker.get(id, -1e9))
+		var flicker := pow(maxf(0.0, 1.0 - since / Stealth.FLICKER), 2.0)
+		Stealth.cloak_field(self, p, 62.0 * k, now, flicker)
+		if tex != null:
+			var off := Vector2(0, -Art.sprite_offset(cls) * k).rotated(deg_to_rad(course))
+			Stealth.cloaked_art(self, tex, p + off, deg_to_rad(course), Art.sprite_scale(cls, float(s["length"]), k), now, flicker)
+		else:
+			_draw_hull(cls, p, course, k, colour.lerp(Stealth.CLOAK, 0.6), 0.08 + 0.3 * flicker, 1.0)
+	elif tex != null:
+		_draw_sprite(tex, cls, s, p, course, k, Color.WHITE)
+	elif cls != "":
+		_draw_hull(cls, p, course, k, colour, 0.22, 1.0)
+	_draw_shields(id, p, course, 62.0 * k)
+
+
+func _draw_sprite(tex: Texture2D, cls: String, s: Dictionary, p: Vector2, course: float, k: float, tint: Color) -> void:
+	var scale := Art.sprite_scale(cls, float(s["length"]), k)
+	var off := Vector2(0, -Art.sprite_offset(cls) * k).rotated(deg_to_rad(course))
+	draw_set_transform(p + off, deg_to_rad(course), Vector2(scale, scale))
+	draw_texture(tex, -tex.get_size() / 2.0, tint)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## A contact we can't yet name the class of: a diamond with a question mark (tactical._contact_art).
+func _draw_unknown(p: Vector2, c: Color) -> void:
+	var r := 10.0
+	draw_polyline(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0), p + Vector2(0, -r)]), c, 1.0)
+	var w := _font.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	draw_string(_font, p + Vector2(-w / 2.0, _font.get_ascent(12) / 2.0 - 1.0), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, c)
+
+
+## A ring of `n` dashes, every other one drawn (tactical._dashed_circle with seg).
+func _dashed_ring(c: Vector2, r: float, n: int, col: Color) -> void:
+	for i in range(0, n, 2):
+		draw_arc(c, r, TAU * i / n, TAU * (i + 1) / n, 6, col, 1.0, true)
 
 
 ## Our ships' shields: an arc for each one that is up, bluer the stronger it is (tactical._shield_ring).

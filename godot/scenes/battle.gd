@@ -245,6 +245,7 @@ func _on_news(items: Array) -> void:
 				if _skipping or events.is_empty() or int(events[0].get("tick", newest)) < newest - 5:
 					continue                       # played past (before filming, or while the screen stalled)
 				effects.take(events)
+				map.take(events)
 				sounds.events(events, now, func(pt: Vector2) -> Variant: return Director.heard(pt, view.rect), _ship_at, _visible)
 
 
