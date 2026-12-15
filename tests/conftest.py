@@ -1,12 +1,23 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
 
 import pytest
 
 from begin.content import default_content
 from begin.content.schema import ContentDB
 from begin.sim.world import World
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _private_config_for_the_session(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Keep module- and session-scoped fixtures away from the project's config/ folder too: pytest sets those up
+    before any test-scoped fixture, so `_private_config` alone left them reading (and writing) the captain's own
+    settings, tours and language-model logs."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("BEGIN_HOME", str(tmp_path_factory.mktemp("session-config")))
+        yield
 
 
 @pytest.fixture(autouse=True)

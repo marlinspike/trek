@@ -11,14 +11,17 @@ sends what the captain types. Nothing here touches the game in-process.
 Typed lines go to the console as orders. Lines that start with "/" are the screen's own: /run, /pause,
 /speed N, /ship (our ship from the picture), /call METHOD {params as JSON} (any method in
 docs/protocol/methods.md, printing its reply), /quit. In a script, "@N" lets N seconds of battle pass (the server
-runs in lockstep, so a script plays the same battle every time).
+runs in lockstep, so a script plays the same battle every time). A script plays in a throwaway folder, so it never
+touches your settings, tours or career; --keep-saves plays it on your real ones.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import queue
+import tempfile
 import sys
 import threading
 import time
@@ -122,7 +125,11 @@ def play(args: argparse.Namespace) -> int:
     if args.difficulty:
         battle += ["--difficulty", args.difficulty]
     script = [x.strip() for x in (args.script or "").split(";") if x.strip()]
-    client, proc = launch(battle, lockstep=bool(script))
+    env = None
+    if script and not args.keep_saves:
+        scratch = tempfile.mkdtemp(prefix="begin-screen-")
+        env = {**os.environ, "BEGIN_HOME": scratch}         # a test run never writes the captain's saves
+    client, proc = launch(battle, lockstep=bool(script), env=env)
     screen = TextScreen(client)
     screen.show_news()
     try:
@@ -166,7 +173,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--quick", type=int)
     ap.add_argument("--menu", action="store_true", help="start at the menu, with no battle (use /call)")
     ap.add_argument("--difficulty", choices=("ensign", "captain", "admiral"))
-    ap.add_argument("--script", help="orders separated by ';' ('@5' lets 5 seconds pass); runs in lockstep")
+    ap.add_argument("--script", help="orders separated by ';' ('@5' lets 5 seconds pass); runs in lockstep, in a "
+                    "throwaway folder")
+    ap.add_argument("--keep-saves", action="store_true", help="let a --script run use your real settings and tours")
     return play(ap.parse_args(argv))
 
 
