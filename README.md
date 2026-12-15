@@ -346,6 +346,7 @@ src/begin/
   crew/      bridge officers: delegation, officer AI, conversation, rapport, traits, the end-of-battle review
   tour/      tours of duty: the tours, the squadron between battles, reinforcements and the captain's log
   session/   one battle played for a captain, with no screen: clock, orders, officers, hails, news; the Session contract and orders as JSON
+  remote/    the game as a server for screens in other programs: the battle's picture and changes, the methods, menus and tours, the socket (docs/protocol)
   llm/       optional LLM providers (Anthropic, OpenAI, OpenRouter, Ollama) on a background thread, the character voice router, and their debug logs
   assets/    fonts and the manual's Markdown pages
   ui/        pygame presentation of a Session: the GPU and software presenters, tactical map, HUD panels, command wheel, menus, effects, synthesised sound, microphone
@@ -353,7 +354,7 @@ src/begin/
   battle.py  builds a World with AI attached from a battle description
   modes.py   the game modes the main menu offers
 config/      your settings, officers, orders, sounds, key macros and manual pages (gitignored apart from README and examples)
-docs/        REFERENCE (mechanics digest), PLAN, ARCHITECTURE, EXTENDING, DEVIATIONS
+docs/        REFERENCE (mechanics digest), PLAN, ARCHITECTURE, EXTENDING, DEVIATIONS; protocol/ for writing a screen in another program
 tests/       headless tests
 packaging/   the PyInstaller recipe, release notes and the config folder a download starts with
 tools/       content importer, the ship-art bakers (render_ship.py, render_klingon.py, render_fleet.py), the app icon and the frame-time bench (bench.py)

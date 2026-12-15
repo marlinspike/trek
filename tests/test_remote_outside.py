@@ -176,3 +176,9 @@ def test_every_service_the_coverage_names_exists() -> None:
     named = {v.split(":", 1)[1] for v in READS.values() if v.startswith("service:")}
     assert named and named <= set(OUTSIDE)
 
+
+def test_the_committed_method_reference_is_the_code_s() -> None:
+    from begin.remote.reference import methods_md
+
+    committed = (Path(__file__).resolve().parents[1] / "docs" / "protocol" / "methods.md").read_text(encoding="utf-8")
+    assert committed == methods_md(), "regenerate: python -m begin.remote.reference > docs/protocol/methods.md"
