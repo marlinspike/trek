@@ -19,6 +19,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from ..console.orders import TacticalOrder
+from ..core import map_words
+from ..core.map_words import Note
 from ..console.reports import morale_words
 from ..crew.helm import incoming
 from ..crew.hails import Channel, mood_label
@@ -196,6 +198,8 @@ class ContactFeed:
     adaptation: dict[str, float]          # a hive ship: how far it has adapted to each of our weapons
     reading: Reading | None               # the counsellor's read of her captain
     seen: SeenFeed | None                 # her systems as our scans and hits have shown them
+    our_boarders: int                     # our people aboard her
+    note: Note | None                     # the line under her name on the map (core/map_words.py)
 
 
 @dataclass(frozen=True, slots=True)
@@ -389,15 +393,31 @@ def _system(s: Ship, x: Subsystem) -> SystemFeed:
 
 # ------------------------------------------------------------------ contacts
 
+def _note(c: ContactView, obs: Observation, player: int | None, seen: SeenFeed | None, aboard: int) -> Note | None:
+    """The line under her name, as the Pygame map words it (core/map_words.py), for the player's side."""
+    sid = c.id
+    hive_words = None
+    if obs.is_hive(sid):
+        me = obs.own(player) if player is not None else None
+        adapt = obs.adaptation(sid, player) if player is not None else {}
+        hive_words = map_words.hive(adapt.get("phaser", 0.0), adapt.get("torpedo", 0.0), obs.dormant(sid),
+                                    map_words.relay_words(obs.weak_point(sid)),
+                                    me is not None and me.target == sid)
+    hobbled = map_words.crippled(seen.badges if seen is not None else (), aboard) if c.visible else None
+    return map_words.contact_note(c.solution, c.exhaust, c.visible, c.age, hive_words, obs.dormant(sid), hobbled)
+
+
 def _contact(c: ContactView, obs: Observation, player: int | None) -> ContactFeed:
     sid = c.id
+    seen_now = _seen(obs, c) if c.identified and c.cls is not None else None
+    aboard = obs.our_boarders(sid)
     return ContactFeed(
         view=c, name=obs.name_of(sid), fate=obs.fate(sid), demeanour=obs.demeanour(sid), is_hive=obs.is_hive(sid),
         opening=obs.opening(sid), weak_point=obs.weak_point(sid), dormant=obs.dormant(sid),
         pending_scan=obs.pending_scan(sid),
         adaptation=obs.adaptation(sid, player) if player is not None else {},
         reading=obs.read_captain(sid, player) if player is not None else None,
-        seen=_seen(obs, c) if c.identified and c.cls is not None else None,
+        seen=seen_now, our_boarders=aboard, note=_note(c, obs, player, seen_now, aboard),
     )
 
 

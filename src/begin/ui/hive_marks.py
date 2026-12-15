@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 import pygame
 
+from ..core import map_words
 from ..sim.observation import Observation
 from . import gfx, theme
 
@@ -32,10 +33,8 @@ def hive_mark(obs: Observation, cid: int, me: int | None) -> HiveMark | None:
     if not obs.is_hive(cid):
         return None
     adapt = obs.adaptation(cid, me) if me is not None else {}
-    relay = obs.weak_point(cid) or ""
-    stem = relay.rstrip("0123456789")
     return HiveMark(adapt.get("phaser", 0.0), adapt.get("torpedo", 0.0), obs.dormant(cid),
-                    f"{stem} {relay[len(stem):]}".strip() if relay else "")
+                    map_words.relay_words(obs.weak_point(cid)))
 
 
 def adaptation_rings(overlay: pygame.Surface, sx: float, sy: float, rad: float, m: HiveMark, clock: float) -> None:

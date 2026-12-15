@@ -7,6 +7,7 @@ extends Node2D
 
 const TRAIL_TICKS := 14            # a torpedo's trail: 1.4 cycles of where it has been (tactical.TORP_TRAIL)
 const NAME_SIZE := 12
+const NOTE_SIZE := 10          # the line under a contact's name
 const GRID_TARGET_PX := 110.0      # grid lines about this far apart on screen
 const SPRITE_MIN_K := 0.9          # pixels per hull unit from which a ship wears her baked art (tactical.py)
 const LABEL_GROUP_PX := 40.0       # ships closer than this on screen share one name ("Gargoyle (DR)  +8")
@@ -129,7 +130,7 @@ func ships() -> Dictionary:
 		out[int(id)] = {"world": Vector2(w.x, w.y), "at": view.to_screen(w.x, w.y), "course": w.z, "cls": cls,
 			"name": v.get("label", ""), "own": false, "seen": bool(v.get("visible", true)), "colour": colour,
 			"length": _length(cls), "warp": float(v.get("warp", 0.0)), "cloaked": bool(v.get("cloaked_hint", false)),
-			"faction": cls.split(".")[0] if cls != "" else ""}
+			"faction": cls.split(".")[0] if cls != "" else "", "note": contacts[id].get("note")}
 	return out
 
 
@@ -185,10 +186,14 @@ func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int)
 		if name == "":
 			continue
 		var w := _font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x
+		var note: Variant = s.get("note")
+		if note is Dictionary:
+			w = maxf(w, minf(240.0, _note_font(note).get_string_size(str(note["words"]), HORIZONTAL_ALIGNMENT_LEFT,
+				-1, NOTE_SIZE).x))
 		var ours := id == player
 		var rank := 0.0 if ours else (1.0 if id == target else 2.0 + (p.distance_to(me) / 1e5 if me != null else 0.0))
-		asks.append(Labels.ask(id, p, half + 4.0, w, 26.0 if ours else 14.0, rank, ours or id == target,
-			reach.get(id)))
+		asks.append(Labels.ask(id, p, half + 4.0, w, 26.0 if ours or note is Dictionary else 14.0, rank,
+			ours or id == target, reach.get(id)))
 	var spots := _labels.place(asks, view.rect, hulls)
 	var ascent := _font.get_ascent(NAME_SIZE)
 	for id: int in spots:
@@ -204,6 +209,18 @@ func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int)
 		if id == player:
 			var warp := "w%.1f" % absf(float(s["warp"]))
 			draw_string(Look.font("mono"), at + Vector2(0, 14), warp, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.TEXT_DIM)
+		var note: Variant = s.get("note")
+		if note is Dictionary:      # the line under her name: a firing solution, lost, what is out (core/map_words.py)
+			var room := view.rect.end.x - 4.0 - r.position.x
+			draw_string(_note_font(note), at + Vector2(0, 14), str(note["words"]), HORIZONTAL_ALIGNMENT_LEFT, room,
+				NOTE_SIZE, Color(Look.note_tone(str(note["tone"])), alpha if bool(s["seen"]) else 1.0))
+
+
+func _note_font(note: Dictionary) -> Font:
+	match str(note.get("weight", "regular")):
+		"semibold": return Look.font("ui-semibold")
+		"medium": return Look.font("ui-medium")
+	return Look.font("ui")
 
 
 ## Ships close together on screen share one name, "Gargoyle (DR)  +8"; the target and our own ship always keep

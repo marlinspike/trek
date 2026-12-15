@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Callable
 import pygame
 
 from ..content.schema import Faction
+from ..core import map_words
 from ..core.angles import norm180
 from ..content.schema import HullDef, ShipClass
 from ..sim.commands import split_locks
@@ -68,7 +69,6 @@ INBOUND_RANGE = 9000.0    # an enemy round this close and heading for one of our
 INBOUND_CONE = 14.0       # degrees either side of dead on
 INCOMING_SOUND = 4500.0   # an inbound round this close is heard rushing in
 FADE_NEAR, FADE_FAR = 8000.0, 20000.0   # world units from our ship: in a crowded fight, names beyond fade
-ADAPT_NOTE = 0.25         # the target's name says how far her hive has adapted, past this [E]
 
 Pose = tuple[float, float, float]  # x, y, course
 
@@ -137,16 +137,19 @@ class Snapshot:
 
 def crippled_tag(obs: Observation, c: ContactView) -> tuple[str, theme.Color] | None:
     """[E] The words under an enemy's name once we know she is hobbled: 'ENGINES OUT · BLIND', in the colour of the
-    worst of it. Only what our scans and hits have shown (sim/condition.py)."""
+    worst of it. Only what our scans and hits have shown (sim/condition.py); the words are core/map_words.py's."""
     pic = picture(obs, c) if c.identified and c.cls is not None else None
-    marks = pic.badges() if pic is not None else []
-    aboard = obs.our_boarders(c.id)
-    if aboard:      # our people are fighting for her decks: that leads, with the worst of her state after it
-        return " · ".join([f"OUR {aboard} ABOARD"] + [words for words, _ in marks[:1]]), theme.CREW
-    if not marks:
-        return None
-    col = theme.ALERT if any(level == "alert" for _, level in marks) else theme.CAUTION
-    return " · ".join(words for words, _ in marks), theme.dim(col, 0.9)
+    note = map_words.crippled(pic.badges() if pic is not None else [], obs.our_boarders(c.id))
+    return (note.words, note_color(note.tone)) if note is not None else None
+
+
+def note_color(tone: str) -> theme.Color:
+    """The map's colour for a tone of core/map_words.py."""
+    return {
+        "solution": theme.mix(theme.EXHAUST, (255, 255, 255), 0.45), "exhaust": theme.EXHAUST, "hive": theme.HIVE,
+        "hive-dim": theme.dim(theme.HIVE, 0.85), "faint": theme.TEXT_FAINT, "crew": theme.CREW,
+        "alert": theme.dim(theme.ALERT, 0.9), "caution": theme.dim(theme.CAUTION, 0.9),
+    }.get(tone, theme.TEXT)
 
 
 def faction_seen(obs: Observation, sid: int | None) -> Faction | None:
@@ -1266,22 +1269,18 @@ class TacticalView:
 
     def _contact_note(self, c: ContactView, targeted: bool, hive: HiveMark | None,
                       quiet: bool) -> tuple[str, theme.Color, str] | None:
-        """The line under a contact's name: (words, colour, weight), or None."""
-        if c.solution > 0:
-            return f"FIRING SOLUTION · {c.solution:.0f}s", theme.mix(theme.EXHAUST, (255, 255, 255), 0.45), "semibold"
-        if c.exhaust:
-            return "EXHAUST · rough fix", theme.EXHAUST, "semibold"
-        if hive is not None and c.visible and not quiet:
-            note = self._hive_note(hive, targeted)
-            if note:
-                return note, theme.HIVE if hive.dormant > 0 else theme.dim(theme.HIVE, 0.85), "medium"
+        """The line under a contact's name: (words, colour, weight), or None (core/map_words.py's words)."""
+        hive_words = None
+        if hive is not None and not quiet:
+            hive_words = map_words.hive(hive.phaser, hive.torpedo, hive.dormant, hive.relay, targeted)
+        crippled = self._crippled.get(c.id)
+        hobbled = map_words.Note(crippled[0], "", "semibold") if crippled is not None else None
+        note = map_words.contact_note(c.solution, c.exhaust, c.visible, c.age, hive_words,
+                                      hive.dormant if hive is not None else 0.0, hobbled)
+        if note is None:
             return None
-        if not c.visible:
-            return f"lost {c.age:.0f}s", theme.TEXT_FAINT, "regular"
-        if c.id in self._crippled:
-            words, col = self._crippled[c.id]
-            return words, col, "semibold"
-        return None
+        col = crippled[1] if note is hobbled and crippled is not None else note_color(note.tone)
+        return note.words, col, note.weight
 
     def _contact_label_at(self, surf: pygame.Surface, label: str, lw: int, sx: float, sy: float, rad: float, art: bool,
                           color: theme.Color, quiet: bool, note: tuple[str, theme.Color, str] | None, spot: Spot,
@@ -1336,21 +1335,6 @@ class TacticalView:
             cx, cy = sx + dx * b, sy + dy * b
             gfx.draw.line(surf, col, (cx, cy), (cx - dx * 6, cy), 1)
             gfx.draw.line(surf, col, (cx, cy), (cx, cy - dy * 6), 1)
-
-    @staticmethod
-    def _hive_note(m: HiveMark, targeted: bool) -> str:
-        """The line under a Borg ship's name: dark and when she wakes; for the target, what the hive has learned
-        and where her relay is."""
-        if m.dormant > 0:
-            return f"DORMANT · wakes in {m.dormant:.0f}"
-        if not targeted:
-            return ""
-        parts = []
-        if max(m.phaser, m.torpedo) >= ADAPT_NOTE:
-            parts.append(f"adapted: phasers {m.phaser * 100:.0f}% · torpedoes {m.torpedo * 100:.0f}%")
-        if m.relay:
-            parts.append(f"relay: {m.relay}")
-        return "  ·  ".join(parts)
 
     def _ordnance(self, surf: pygame.Surface, o: OrdnanceView, p: Pose, f: Faction | None,
                   overlay: pygame.Surface | None = None, tags: list[pygame.Rect] | None = None) -> None:

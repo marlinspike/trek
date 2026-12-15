@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "BEGIN : TREK game server protocol",
- "version": 3,
+ "version": 4,
  "picture": {
   "$ref": "#/$defs/Picture"
  },
@@ -1071,6 +1071,19 @@
        "type": "null"
       }
      ]
+    },
+    "our_boarders": {
+     "type": "integer"
+    },
+    "note": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Note"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    },
    "required": [
@@ -1085,7 +1098,9 @@
     "pending_scan",
     "adaptation",
     "reading",
-    "seen"
+    "seen",
+    "our_boarders",
+    "note"
    ],
    "additionalProperties": false
   },
@@ -2610,6 +2625,26 @@
     "pos",
     "arc_center",
     "arc_width"
+   ],
+   "additionalProperties": false
+  },
+  "Note": {
+   "type": "object",
+   "properties": {
+    "words": {
+     "type": "string"
+    },
+    "tone": {
+     "type": "string"
+    },
+    "weight": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "words",
+    "tone",
+    "weight"
    ],
    "additionalProperties": false
   },
