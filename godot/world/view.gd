@@ -28,6 +28,7 @@ var zoom := START_ZOOM
 var captain_zoom := START_ZOOM     # the zoom the captain chose (or the start framed): the close-up returns to it
 var close := false
 var released := false              # the captain took the zoom during a close fight: leave it alone until it opens
+var following := true              # C keeps our ship centred; the arrow keys pan and let her go (camera.follow)
 var _quiet := 0.0
 var _framed := false
 
@@ -59,12 +60,19 @@ func zoom_by(factor: float, at: Vector2) -> void:
 	centre += before - after
 
 
+## The arrow keys: move the map by pixels, and stop following our ship (camera.pan_pixels).
+func pan(dx: float, dy: float) -> void:
+	following = false
+	centre += Vector2(-dx, -dy) / zoom * Vector2(1, -1)
+
+
 ## Every frame: follow `me` (world point, or null) and frame the enemies at `foes` (world points).
 func follow(me: Variant, foes: Array, dt: float) -> void:
 	if me == null:
 		return
 	var here: Vector2 = me
-	centre = here
+	if following:
+		centre = here
 	if foes.is_empty():
 		return
 	var half := rect.size / 2.0 - Vector2(EDGE, EDGE)

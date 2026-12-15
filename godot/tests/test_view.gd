@@ -40,3 +40,20 @@ func test_a_knife_fight_eases_in_and_the_map_eases_back_out_after() -> void:
 		v.follow(Vector2.ZERO, [Vector2(9000, 0)], 1.0 / 60.0)
 	assert_bool(v.close).is_false()
 	assert_float(v.zoom).is_equal_approx(start, start * 0.05)
+
+
+func test_the_arrow_keys_pan_off_our_ship_and_c_brings_the_map_back() -> void:
+	var v := View.new()
+	v.rect = Rect2(0, 0, 1600, 900)
+	v.zoom = 0.1
+	v.follow(Vector2(100, 200), [], 0.016)
+	v.pan(80, 0)                                 # left arrow: the map moves right, so it looks further west
+	assert_bool(v.following).is_false()
+	assert_float(v.centre.x).is_equal_approx(100.0 - 800.0, 0.01)
+	v.pan(0, 80)                                 # up arrow: it looks further north (+y)
+	assert_float(v.centre.y).is_equal_approx(200.0 + 800.0, 0.01)
+	v.follow(Vector2(100, 200), [], 0.016)
+	assert_float(v.centre.x).is_equal_approx(-700.0, 0.01)   # left where the captain put it
+	v.following = true
+	v.follow(Vector2(100, 200), [], 0.016)
+	assert_vector(v.centre).is_equal(Vector2(100, 200))

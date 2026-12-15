@@ -66,6 +66,7 @@ var _battle_args := PackedStringArray()
 var _restarts := 0                # times the game was started again after it stopped part way through a battle
 const QUIT_SETTLE := 0.25        # seconds the audio is given to let go of its sounds before quitting
 const MAX_RESTARTS := 3
+const PAN_STEP := 80.0            # pixels an arrow key moves the map (battle/input._pan)
 
 
 func _ready() -> void:
@@ -370,6 +371,7 @@ func _process(delta: float) -> void:
 				_run_script()
 				stuck = stuck + 1 if float(link.picture.get("tick", 0)) == before else 0
 				motion.record(link.picture, now)
+				_follow_ship(0.0)          # framed from the start, as Pygame's is, before any key the script presses
 			_skipping = false
 		var session: Dictionary = link.picture.get("session", {})
 		if not bool(session.get("paused", true)):
@@ -381,13 +383,7 @@ func _process(delta: float) -> void:
 		return
 	var session: Dictionary = p.get("session", {})
 	var paused := bool(session.get("paused", false))
-	var me: Variant = null
-	var player: Variant = p.get("player")
-	if player != null:
-		var at: Variant = motion.at("own:" + str(int(player)), now)
-		if at != null:
-			me = Vector2((at as Vector3).x, (at as Vector3).y)
-	view.follow(me, _foes(), delta)
+	_follow_ship(delta)
 	if _focused and typing:
 		_type_idle += delta
 		if _type_idle >= FOCUS_LAPSE:
@@ -401,6 +397,7 @@ func _process(delta: float) -> void:
 	proposal.show_proposal(session.get("proposal"), now, _focused)
 	sounds.focus = 1.0 if _focused else 0.0
 	var warp := 0.0
+	var player: Variant = p.get("player")
 	if player != null:
 		warp = absf(float(p.get("own", {}).get(str(int(player)), {}).get("warp", 0.0)))
 	sounds.tick(now, warp / 9.0, not paused)
@@ -457,6 +454,17 @@ func _foes() -> Array:
 	return out
 
 
+## The map follows our ship and frames the enemies (world/view.gd).
+func _follow_ship(delta: float) -> void:
+	var me: Variant = null
+	var player: Variant = link.picture.get("player")
+	if player != null:
+		var at: Variant = motion.at("own:" + str(int(player)), now)
+		if at != null:
+			me = Vector2((at as Vector3).x, (at as Vector3).y)
+	view.follow(me, _foes(), delta)
+
+
 func _run_script() -> void:
 	var t := float(link.picture.get("tick", 0)) / 10.0
 	while not _script.is_empty() and float(_script[0][0]) <= t:
@@ -478,6 +486,12 @@ func _run_script() -> void:
 		elif line == "crash":                       # the pressure test: the game is killed mid-battle
 			OS.kill(link.pid)
 			link.pid = -1                       # killed and reaped here: nothing left for the link to wait on
+		elif line.begins_with("key "):             # 'key q' presses Q, as the captain would
+			var press := InputEventKey.new()
+			var key := line.substr(4).strip_edges()      # as Pygame names it: 'q', '=', 'left'
+			press.keycode = key.to_upper().unicode_at(0) as Key if key.length() == 1 else OS.find_keycode_from_string(key.capitalize())
+			press.pressed = true
+			_unhandled_input(press)
 		elif line.begins_with("hear "):            # a recording, as if the mic had heard it
 			voice.send_file(line.substr(5).strip_edges())
 		else:
@@ -523,6 +537,17 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_answer(false, 0)
 		KEY_1, KEY_2, KEY_3, KEY_4:
 			_answer(true, k.keycode - KEY_1)
+		KEY_Q:
+			map.show_arcs = not map.show_arcs       # each bank's firing arc (tactical.show_arcs)
+		KEY_C:
+			view.following = true                   # back on our ship
+		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+			view.zoom_by(1.25, view.rect.get_center())
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			view.zoom_by(0.8, view.rect.get_center())
+		KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN:
+			var step := PAN_STEP
+			view.pan({KEY_LEFT: step, KEY_RIGHT: -step}.get(k.keycode, 0.0), {KEY_UP: step, KEY_DOWN: -step}.get(k.keycode, 0.0))
 		KEY_M:
 			sounds.muted = not sounds.muted
 			voice.set_muted(sounds.muted)           # M hushes the bridge with everything else

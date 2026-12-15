@@ -22,6 +22,7 @@ var director: Director
 var picture: Dictionary = {}
 var catalogue: Dictionary = {}
 var now := 0.0
+var show_arcs := false             # Q: each bank's firing arc, filled green when charged (tactical.show_arcs)
 var glow: Node2D                   # engine glow, drawn added
 
 var _trails: Dictionary = {}       # ordnance id -> PackedVector2Array of world points, newest last
@@ -163,15 +164,74 @@ func _draw() -> void:
 	var player := int(picture["player"]) if picture.get("player") != null else -1
 	if target >= 0 and all.has(target) and all.has(player):
 		_dashed(all[player]["at"], all[target]["at"], Color(Look.HOSTILE, 0.45))
+	var tag: Variant = _draw_ranges(all.get(player)) if all.has(player) else null
 	var grouped := _group(all, {target: true, player: true})
 	for id: int in all:
 		_draw_ship(id, all[id], id == target, id == player)
-	_draw_names(all, grouped, target, player)
+	var named := _draw_names(all, grouped, target, player)
+	if tag != null:
+		_draw_range_tag(tag, named)
 	_draw_scale()
 
 
+## Our weapons' range as a dashed ring, our sensors' reach as a faint one, and with Q each bank's arc
+## (tactical._ranges). Gives back where 'phaser' goes by the ring, or null when the ring isn't drawn.
+func _draw_ranges(me: Variant) -> Variant:
+	var own: Dictionary = picture.get("own", {}).get(str(int(picture["player"])), {})
+	var cls: Dictionary = catalogue.get("classes", {}).get(str(own.get("cls", "")), {})
+	if me == null or own.is_empty() or cls.is_empty():
+		return null
+	var c: Vector2 = me["at"]
+	var rr := float(cls.get("banks_range", 0.0)) * view.zoom
+	var tag: Variant = null
+	if rr > 12.0 and rr < 4000.0:
+		_dashed_circle(c, rr, Look.dim(Look.FRIEND, 0.45))
+		tag = c + Vector2(rr * 0.707 + 4.0, -rr * 0.707 - 6.0)
+	var sr := float(own.get("sensor_range", 0.0)) * view.zoom
+	if sr > 12.0 and sr < 6000.0:
+		draw_arc(c, sr, 0.0, TAU, maxi(32, int(sr / 4.0)), Look.dim(Look.FRIEND, 0.22), 1.0, true)
+	if show_arcs and rr > 12.0:
+		var full := float(cls.get("banks_charge", 0.0)) - 1e-6
+		var systems: Dictionary = own.get("systems", {})
+		for sid: String in systems:
+			var b: Dictionary = systems[sid]
+			if b.get("kind") != "phaser" or b.get("arc") == null:
+				continue
+			var arc: Array = b["arc"]
+			var w := float(arc[1])
+			if w >= 359.0:
+				continue
+			var mid := float(arc[0]) + float(me["course"])
+			var pts := PackedVector2Array([c])
+			for k in 13:
+				var a := deg_to_rad(mid - w / 2.0 + w * k / 12.0)
+				pts.append(c + Vector2(sin(a), -cos(a)) * rr)
+			var col: Color = Look.GOOD if float(b.get("charge", 0.0)) >= full else Look.CAUTION
+			draw_colored_polygon(pts, Color(col, 18.0 / 255.0))
+			pts.append(c)
+			draw_polyline(pts, Color(col, 60.0 / 255.0), 1.0, true)
+	return tag
+
+
+## 'phaser' by the range ring, unless a ship's name is already there (tactical._range_label).
+func _draw_range_tag(at: Vector2, named: Array) -> void:
+	var font := Look.font("ui")
+	var box := Rect2(at, Vector2(font.get_string_size("phaser", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x, 14))
+	for r: Rect2 in named:
+		if r.intersects(box):
+			return
+	draw_string(font, at + Vector2(0, font.get_ascent(10)), "phaser", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.dim(Look.FRIEND, 0.6))
+
+
+## A ring of short dashes, every other segment drawn (tactical._dashed_circle).
+func _dashed_circle(c: Vector2, r: float, col: Color) -> void:
+	var n := clampi(int(r / 6.0), 16, 120)
+	for i in range(0, n, 2):
+		draw_arc(c, r, TAU * i / n, TAU * (i + 1) / n, 4, col, 1.0, true)
+
+
 ## Every name, placed so none covers another name or another ship (world/labels.gd, as ui/labels.py).
-func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int) -> void:
+func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int) -> Array:
 	var names: Dictionary = grouped["names"]
 	var reach: Dictionary = grouped["reach"]
 	var me: Variant = all[player]["at"] if all.has(player) else null
@@ -214,6 +274,7 @@ func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int)
 			var room := view.rect.end.x - 4.0 - r.position.x
 			draw_string(_note_font(note), at + Vector2(0, 14), str(note["words"]), HORIZONTAL_ALIGNMENT_LEFT, room,
 				NOTE_SIZE, Color(Look.note_tone(str(note["tone"])), alpha if bool(s["seen"]) else 1.0))
+	return spots.values()
 
 
 func _note_font(note: Dictionary) -> Font:
