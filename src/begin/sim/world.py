@@ -323,6 +323,10 @@ class World:
 
         sensors_sys.update_plasma(self)
         sensors_sys.update_sensors(self)
+        # The captains think on what the sensors show now. An observation of this tick cached before the sensors
+        # moved on (a screen or the session looked between steps) would show them the last tick's torpedoes and
+        # events, so the battle would turn on whether, and how often, something looked.
+        self._obs_cache.clear()
 
         for c in self.controllers:
             if c.period > 0 and (self.tick - c.phase) % c.period == 0:

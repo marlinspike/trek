@@ -12,6 +12,8 @@ Extra options exist for development and testing:
   --llm-test             ask Spock one question through the configured model and print the answer
   --llm-usage            print the language model's token totals (with log_tokens=on)
   --llm-voice-test [FACTION]  hail an enemy captain (default klingon) through the model that would answer
+  --serve                play the battle (--preset, --quick or --patrol) as a game server for a screen in
+                         another program, which starts it (see remote/server.py); --lockstep: the screen keeps time
 """
 
 from __future__ import annotations
@@ -44,6 +46,8 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--tour-test", type=int, metavar="N")
     ap.add_argument("--difficulty", choices=("ensign", "captain", "admiral"), default=None,
                     help="with --balance or --tour-test: the enemy's difficulty (default Captain)")
+    ap.add_argument("--serve", action="store_true", help="play the battle as a server for another screen")
+    ap.add_argument("--lockstep", action="store_true", help="with --serve: the screen says when time passes")
     ap.add_argument("--llm", nargs="+", metavar="KEY=VALUE")
     ap.add_argument("--llm-test", nargs="?", const="Spock, what do you recommend?", metavar="QUESTION")
     ap.add_argument("--llm-usage", action="store_true")
@@ -94,6 +98,27 @@ def _headless_runs(args: argparse.Namespace) -> int | None:
         run_tournament(args.tournament)
         return 0
     return None
+
+
+def _serve(args: argparse.Namespace) -> int:
+    """The battle the command line names, served to the screen that started this process."""
+    from .remote.server import serve
+    from .settings import Settings
+
+    start: dict[str, object]
+    if args.preset:
+        start = {"preset": args.preset}
+    elif args.quick is not None:
+        start = {"quick": args.quick}
+    elif args.patrol is not None:
+        start = {"patrol": args.patrol, "situation": args.situation}
+    else:
+        print("--serve needs a battle: --preset, --quick or --patrol.", file=sys.stderr)
+        return 2
+    settings = Settings.load()
+    start.update(difficulty=args.difficulty or settings.difficulty, chatter=settings.chatter,
+                 bridge=settings.bridge, career=settings.career, hidden=settings.hidden, llm=settings.llm)
+    return serve(start, lockstep=args.lockstep)
 
 
 def _first_battle(app: App, args: argparse.Namespace) -> tuple[BattleScene | None, int | None]:
@@ -160,6 +185,8 @@ def main(argv: list[str] | None = None) -> int:
     except NoConfigHome as e:
         print(e, file=sys.stderr)
         return 2
+    if args.serve:
+        return _serve(args)
     done = _llm_tools(args)
     if done is None:
         done = _headless_runs(args)
