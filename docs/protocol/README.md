@@ -75,7 +75,9 @@ exactly as the Pygame console takes it, and the officers answer in the news. `or
 
 The game keeps the clock: in real time it steps the battle in fixed sixtieths of a second, however fast the screen
 draws, and catches up after a stall at most twelve steps at a time. A screen that draws at a different rate should
-move ships smoothly between pictures itself (each ship's `vx` and `vy` say where it is heading).
+move ships smoothly between pictures itself. The Godot screen draws one tick behind and blends between the last two
+pictures (godot/world/motion.gd), which needs only positions: our own ships carry `x`, `y`, `course` and `warp`,
+and contacts carry `vx` and `vy` as well.
 
 With `--lockstep` the battle moves only when the screen says `clock.step {seconds}`, and the reply comes after
 that much battle has been played and sent. Tests, the pressure checks (`python -m begin.tools.server_check`) and

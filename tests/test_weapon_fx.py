@@ -11,6 +11,7 @@ from begin.console.parser import ParseContext, parse
 from begin.content.loader import ContentError, _weapon_colors
 from begin.presets import load_presets
 from begin.sim.events import HullHit, PhaserFired, ShieldHit, SubsystemDamaged, TorpedoLaunched
+from begin.sound import synth
 from begin.ui import audio
 from begin.ui.beams import CHARGE, REACH, Beam, Stop
 from begin.ui.camera import Camera
@@ -163,8 +164,8 @@ def test_far_sounds_are_muffled_and_blows_wait_for_the_beam(monkeypatch: pytest.
 
 
 def test_the_alert_is_three_whoops_and_the_hum_loops_cleanly() -> None:
-    whoops = audio.alert()
+    whoops = synth.alert()
     assert len(whoops) == pytest.approx(audio.RATE * 0.62 * 3, abs=2)
-    hum = audio.hum()
+    hum = synth.hum()
     assert len(hum) == int(audio.RATE * audio.HUM_SECONDS)
     assert abs(hum[0] - hum[-1]) < 2500                 # the loop's ends meet without a click

@@ -353,6 +353,7 @@ src/begin/
   voice/     speech-to-text engines for spoken orders (Mac speech, whisper.cpp local or server, cloud)
   battle.py  builds a World with AI attached from a battle description
   modes.py   the game modes the main menu offers
+godot/       the Godot screen (phase 2 of the move off Pygame): plays the game through the game server (godot/README.md)
 config/      your settings, officers, orders, sounds, key macros and manual pages (gitignored apart from README and examples)
 docs/        REFERENCE (mechanics digest), PLAN, ARCHITECTURE, EXTENDING, DEVIATIONS; protocol/ for writing a screen in another program
 tests/       headless tests
