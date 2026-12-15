@@ -334,7 +334,8 @@ METHODS: dict[str, Method] = {
     "channels.ally_report": Method(_ally_report, True, "{ship}: ask an allied captain for a report"),
     "channels.show": Method(_show, True, "{ship}: bring up the comms card for a channel"),
     "channels.dismiss": Method(_dismiss, True, "{}: close the comms card"),
-    "display.set": Method(_display_set, True, "{chart_auto?, captain_typing?, busy_elsewhere?}"),
+    "display.set": Method(_display_set, True,
+                          "{chart_auto?, captain_typing?, busy_elsewhere?}: how the screen wants the bridge to behave"),
     "display.watch": Method(_watch, False, "{displays}: the live printouts (Printout.live) the picture should carry"),
     "display.debrief": Method(_debrief, False, "{rows?}: the battle's debrief"),
     "display.starfleet": Method(_starfleet, False, "{}: Starfleet's assessment of the battle"),
@@ -360,10 +361,10 @@ UNSERVED: dict[str, str] = {
     "captain_typing": "display.set", "busy_elsewhere": "display.set", "display": "display.watch",
     "live_chart": "the picture", "ship_name": "the picture", "allies": "the picture",
     "nearest_base": "the picture", "inbound": "the picture",
-    "help_context": "the manual and help belong to the outside-the-battle service",
+    "help_context": "not served yet: the help pages come with the screens that show them (phase 3)",
     "debrief": "display.debrief", "starfleet": "display.starfleet",
     # a tour stop is joined and finished by the outside-the-battle service
-    "join_tour": "the outside-the-battle service", "finish_tour": "the outside-the-battle service",
+    "join_tour": "the server, when a tour stop begins (tours.launch)", "finish_tour": "the server, when the screen leaves a tour stop (battle.leave)",
     "lesson": "the picture",
     # members named differently here
     "submit": "orders.submit", "say": "orders.say", "fire_phasers": "orders.fire_phasers",
