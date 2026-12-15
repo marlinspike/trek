@@ -1,0 +1,462 @@
+class_name BattleMap
+extends Node2D
+## The tactical map: a faint grid, the ships, the contacts our sensors hold, torpedoes and probes with short
+## trails, the target's brackets and each ship's name. Drawn fresh every frame from the latest picture, with
+## positions blended by Motion so nothing hops between ticks. Effects and engine glow are drawn by their own
+## layers (Effects, and `glow` here), which add light rather than paint.
+
+const TRAIL_TICKS := 14            # a torpedo's trail: 1.4 cycles of where it has been (tactical.TORP_TRAIL)
+const NAME_SIZE := 12
+const GRID_TARGET_PX := 110.0      # grid lines about this far apart on screen
+const SPRITE_MIN_K := 0.9          # pixels per hull unit from which a ship wears her baked art (tactical.py)
+const LABEL_GROUP_PX := 40.0       # ships closer than this on screen share one name ("Gargoyle (DR)  +8")
+const WAKE_POINT := 0.25           # cycles between the points of an engine wake
+const WAKE_BANDS := 4
+const SHIELD_ARC := 26.0           # degrees each side of a shield's facing that its arc spans
+const SHIELD_FACINGS := [0.0, 60.0, 300.0, 120.0, 240.0, 180.0]
+
+var view: View
+var motion: Motion
+var director: Director
+var picture: Dictionary = {}
+var catalogue: Dictionary = {}
+var now := 0.0
+var glow: Node2D                   # engine glow, drawn added
+
+var _trails: Dictionary = {}       # ordnance id -> PackedVector2Array of world points, newest last
+var _trail_tick := -1
+var _wakes: Dictionary = {}        # ship id -> Array of Vector3(x, y, cycle)
+var _shapes: Dictionary = {}       # class id -> Array of [role, PackedVector2Array in hull units]
+var _font: Font
+var _soft: Texture2D = Art.soft(64, 0.2)
+
+
+func _ready() -> void:
+	_font = Look.font("ui-medium")
+	glow = Node2D.new()
+	var m := CanvasItemMaterial.new()
+	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	glow.material = m
+	glow.draw.connect(_draw_glow)
+	add_child(glow)
+
+
+## Forget the last battle's trails and wakes.
+func reset() -> void:
+	_trails.clear()
+	_wakes.clear()
+	_trail_tick = -1
+
+
+## Take a new picture (once per tick).
+func show_picture(p: Dictionary) -> void:
+	picture = p
+	var tick := int(p.get("tick", -1))
+	if tick == _trail_tick:
+		return
+	_trail_tick = tick
+	var ord: Dictionary = p.get("ordnance", {})
+	for id: String in _trails.keys():
+		if not ord.has(id):
+			_trails.erase(id)
+	for id: String in ord:
+		var o: Dictionary = ord[id]
+		var t: PackedVector2Array = _trails.get(id, PackedVector2Array())
+		t.append(Vector2(o["x"], o["y"]))
+		if t.size() > TRAIL_TICKS:
+			t = t.slice(t.size() - TRAIL_TICKS)
+		_trails[id] = t
+
+
+func _process(_delta: float) -> void:
+	queue_redraw()
+	glow.queue_redraw()
+
+
+## Engine wakes: where each ship has just been, longer the faster she goes (tactical._trails).
+func _wake(id: int, s: Dictionary, cycle: float) -> PackedVector2Array:
+	var pts: Array = _wakes.get(id, [])
+	if not pts.is_empty() and cycle < (pts[-1] as Vector3).z:
+		pts.clear()
+	var w: Vector2 = s["world"]
+	if pts.is_empty() or cycle - (pts[-1] as Vector3).z >= WAKE_POINT:
+		pts.append(Vector3(w.x, w.y, cycle))
+	var span := 1.0 + 0.8 * absf(float(s["warp"]))
+	while not pts.is_empty() and cycle - (pts[0] as Vector3).z > span:
+		pts.pop_front()
+	_wakes[id] = pts
+	var out := PackedVector2Array()
+	for q: Vector3 in pts:
+		out.append(view.to_screen(q.x, q.y))
+	out.append(s["at"])
+	return out
+
+
+# ------------------------------------------------------------------ what the map holds, for the other layers
+
+## Every ship to draw: id -> {at (screen), course, cls, name, colour, own, length, seen}.
+func ships() -> Dictionary:
+	var out := {}
+	if picture.is_empty():
+		return out
+	var side := int(picture.get("side", 0))
+	var player := int(picture.get("player", -1)) if picture.get("player") != null else -1
+	var own: Dictionary = picture.get("own", {})
+	for id: String in own:
+		var s: Dictionary = own[id]
+		if not bool(s.get("alive", true)) or not bool(s.get("exists", true)):
+			continue
+		var at: Variant = motion.at("own:" + id, now)
+		if at == null:
+			continue
+		var w: Vector3 = at
+		out[int(id)] = {"world": Vector2(w.x, w.y), "at": view.to_screen(w.x, w.y), "course": w.z,
+			"cls": s.get("cls", ""), "name": s.get("name", ""), "own": true, "seen": true,
+			"colour": Look.FRIEND if int(id) == player else Look.ALLY, "length": _length(str(s.get("cls", ""))),
+			"warp": float(s.get("warp", 0.0)), "cloaked": bool(s.get("cloaked", false)), "faction": s.get("faction", "")}
+	var contacts: Dictionary = picture.get("contacts", {})
+	for id: String in contacts:
+		var v: Dictionary = contacts[id].get("view", {})
+		var at: Variant = motion.at("contact:" + id, now)
+		if at == null or out.has(int(id)):
+			continue
+		var w: Vector3 = at
+		var known := bool(v.get("identified", false))
+		var friendly: bool = v.get("side") != null and int(v["side"]) == side
+		var colour: Color = (Look.ALLY if friendly else Look.HOSTILE) if known else Look.UNKNOWN
+		var cls: String = str(v.get("cls", "")) if known and v.get("cls") != null else ""
+		out[int(id)] = {"world": Vector2(w.x, w.y), "at": view.to_screen(w.x, w.y), "course": w.z, "cls": cls,
+			"name": v.get("label", ""), "own": false, "seen": bool(v.get("visible", true)), "colour": colour,
+			"length": _length(cls), "warp": float(v.get("warp", 0.0)), "cloaked": bool(v.get("cloaked_hint", false)),
+			"faction": cls.split(".")[0] if cls != "" else ""}
+	return out
+
+
+func _length(cls: String) -> float:
+	var classes: Dictionary = catalogue.get("classes", {})
+	if cls != "" and classes.has(cls):
+		var hull: Variant = classes[cls].get("hull")
+		if hull is Dictionary:
+			return float(hull.get("length", 200.0))
+	return 200.0
+
+
+# ------------------------------------------------------------------ drawing
+
+func _draw() -> void:
+	if picture.is_empty():
+		return
+	_draw_grid()
+	var all := ships()
+	var cycle := float(picture.get("tick", 0)) / 10.0
+	for id: int in _wakes.keys():
+		if not all.has(id):
+			_wakes.erase(id)
+	for id: int in all:
+		var s: Dictionary = all[id]
+		if bool(s["seen"]) and not bool(s["cloaked"]):
+			_draw_wake(_wake(id, s, cycle), s)
+	_draw_ordnance()
+	var target := _target()
+	var player := int(picture["player"]) if picture.get("player") != null else -1
+	if target >= 0 and all.has(target) and all.has(player):
+		_dashed(all[player]["at"], all[target]["at"], Color(Look.HOSTILE, 0.45))
+	var names := _group(all, {target: true, player: true})
+	for id: int in all:
+		_draw_ship(id, all[id], id == target, names.get(id, ""), id == player)
+	_draw_scale()
+
+
+## Ships close together on screen share one name, "Gargoyle (DR)  +8"; the target and our own ship always keep
+## theirs (tactical._group_labels). Returns id -> the name to write ("" for none).
+func _group(all: Dictionary, keep: Dictionary) -> Dictionary:
+	var order: Array = all.keys()
+	order.sort_custom(func(a: int, b: int) -> bool:
+		var ka := 0 if keep.has(a) else 1
+		var kb := 0 if keep.has(b) else 1
+		return ka < kb if ka != kb else a < b)
+	var placed: Array = []          # [named id, screen point]
+	var more := {}
+	for id: int in order:
+		var p: Vector2 = all[id]["at"]
+		var near := -1
+		if not keep.has(id):
+			for q: Array in placed:
+				if not keep.has(q[0]) and (q[1] as Vector2).distance_to(p) < LABEL_GROUP_PX:
+					near = q[0]
+					break
+		if near >= 0:
+			more[near] = int(more.get(near, 0)) + 1
+			placed.append([near, p])
+		else:
+			placed.append([id, p])
+			more[id] = int(more.get(id, 0))
+	var out := {}
+	for id: int in more:
+		var n := int(more[id])
+		out[id] = str(all[id]["name"]) + ("  +%d" % n if n > 0 else "")
+	return out
+
+
+func _draw_wake(path: PackedVector2Array, s: Dictionary) -> void:
+	var warp := absf(float(s["warp"]))
+	if warp < 0.2 or path.size() < 2:
+		return
+	var n := path.size() - 1
+	var strength := minf(1.0, 0.35 + warp / 10.0)
+	var c: Color = (s["colour"] as Color).lerp(Color8(235, 240, 255), 0.35)
+	for band in WAKE_BANDS:
+		var lo := n * band / WAKE_BANDS
+		var hi := n * (band + 1) / WAKE_BANDS
+		var alpha := 95.0 / 255.0 * strength * pow(float(band + 1) / WAKE_BANDS, 1.5)
+		if hi > lo and alpha > 0.012:
+			draw_polyline(path.slice(lo, hi + 1), Color(c, alpha), 2.0 if band == WAKE_BANDS - 1 else 1.0, true)
+
+
+func _dashed(a: Vector2, b: Vector2, c: Color) -> void:
+	var d := a.distance_to(b)
+	if d < 1.0:
+		return
+	var dir := (b - a) / d
+	var x := 0.0
+	while x < d:
+		draw_line(a + dir * x, a + dir * minf(x + 6.0, d), c, 1.0, true)
+		x += 12.0
+
+
+## A scale bar at the foot of the map: a round number of world units.
+func _draw_scale() -> void:
+	var units := 100.0 / view.zoom
+	var step := pow(10.0, floorf(log(units) / log(10.0)))
+	for m: float in [5.0, 2.0, 1.0]:
+		if step * m <= units:
+			step *= m
+			break
+	var px := step * view.zoom
+	var at := Vector2(view.rect.position.x + 24, view.rect.end.y - 18)
+	draw_line(at, at + Vector2(px, 0), Look.TEXT_FAINT, 1.0)
+	draw_line(at, at + Vector2(0, -4), Look.TEXT_FAINT, 1.0)
+	draw_line(at + Vector2(px, 0), at + Vector2(px, -4), Look.TEXT_FAINT, 1.0)
+	draw_string(Look.font("mono"), at + Vector2(px + 6, 4), StatusBar._thousands(int(step)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Look.TEXT_FAINT)
+
+
+func _target() -> int:
+	var player: Variant = picture.get("player")
+	if player == null:
+		return -1
+	var me: Dictionary = picture.get("own", {}).get(str(int(player)), {})
+	var t: Variant = me.get("target")
+	return int(t) if t != null else -1
+
+
+func _draw_grid() -> void:
+	var r := view.rect
+	var raw := GRID_TARGET_PX / view.zoom
+	var step := pow(10.0, floorf(log(raw) / log(10.0)))
+	for m: float in [1.0, 2.0, 5.0, 10.0]:
+		if step * m >= raw:
+			step *= m
+			break
+	var tl := view.to_world(r.position)
+	var br := view.to_world(r.end)
+	var x := floorf(tl.x / step) * step
+	while x <= br.x:
+		var sx := view.to_screen(x, 0).x
+		var major := is_zero_approx(fmod(absf(x), step * 5.0))
+		draw_line(Vector2(sx, r.position.y), Vector2(sx, r.end.y), Look.GRID_MAJOR if major else Look.GRID, 1.0)
+		x += step
+	var y := floorf(br.y / step) * step
+	while y <= tl.y:
+		var sy := view.to_screen(0, y).y
+		var major := is_zero_approx(fmod(absf(y), step * 5.0))
+		draw_line(Vector2(r.position.x, sy), Vector2(r.end.x, sy), Look.GRID_MAJOR if major else Look.GRID, 1.0)
+		y += step
+
+
+func _draw_ship(id: int, s: Dictionary, targeted: bool, name: String, ours: bool) -> void:
+	var p: Vector2 = s["at"]
+	if not view.rect.grow(80).has_point(p):
+		return
+	var colour: Color = s["colour"]
+	var k := Art.hull_k(float(s["length"]), view.zoom)
+	var px := k * 100.0
+	var course := float(s["course"])
+	var alpha := 1.0 if bool(s["seen"]) else 0.45
+	if bool(s["cloaked"]):
+		alpha *= 0.35
+	var cls := str(s["cls"])
+	var tex: Texture2D = Art.sprite(cls, course) if cls != "" and k >= SPRITE_MIN_K else null
+	if tex != null:
+		var scale := Art.sprite_scale(cls, float(s["length"]), k)
+		var off := Vector2(0, -Art.sprite_offset(cls) * k).rotated(deg_to_rad(course))
+		draw_set_transform(p + off, deg_to_rad(course), Vector2(scale, scale))
+		draw_texture(tex, -tex.get_size() / 2.0, Color(1, 1, 1, alpha))
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+	elif cls != "":
+		_draw_hull(cls, p, course, k, colour, (0.22 if bool(s["seen"]) else 0.08), alpha)
+	else:
+		_draw_marker(p, colour, alpha, course, bool(s["seen"]))
+	if bool(s["own"]):
+		_draw_shields(id, p, course, 62.0 * k)
+	if targeted:
+		_draw_brackets(p, maxf(px * 0.6, 18.0), Look.HOSTILE)
+	if name != "":
+		var size := NAME_SIZE
+		var at := p + Vector2(maxf(px * 0.45, 14.0) + 4.0, 4.0)
+		if ours:
+			var w := _font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+			at = p - Vector2(maxf(px * 0.45, 14.0) + 8.0 + w, -4.0)
+		draw_string_outline(_font, at, name, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, Color(Look.BG, 0.85 * alpha))
+		draw_string(_font, at, name, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(colour, alpha))
+		if ours:
+			var warp := "w%.1f" % absf(float(s["warp"]))
+			draw_string(Look.font("mono"), at + Vector2(0, 14), warp, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.TEXT_DIM)
+
+
+## Our ships' shields: an arc for each one that is up, bluer the stronger it is (tactical._shield_ring).
+func _draw_shields(id: int, p: Vector2, course: float, r: float) -> void:
+	var own: Dictionary = picture.get("own", {}).get(str(id), {})
+	var systems: Dictionary = own.get("systems", {})
+	var i := 0
+	for sid: String in systems:
+		var sys: Dictionary = systems[sid]
+		if str(sys.get("kind", "")) != "shield":
+			continue
+		var facing: float = SHIELD_FACINGS[i % 6]
+		i += 1
+		if not bool(sys.get("up", false)) or bool(sys.get("destroyed", false)):
+			continue
+		var st := clampf(float(sys.get("effective", 100.0) if sys.get("effective") != null else 100.0) / 100.0, 0.0, 1.0)
+		var c := Look.dim(Look.ALERT.lerp(Look.SHIELD, st), 0.55)
+		var mid := deg_to_rad(course + facing - 90.0)
+		draw_arc(p, r, mid - deg_to_rad(SHIELD_ARC), mid + deg_to_rad(SHIELD_ARC), 12, c, 2.0, true)
+
+
+## A ship too small on screen for her art: her hull's silhouette from the game's hull shapes, filled and edged
+## in her side's colour, nacelles a little lighter (hulls.hull_icon).
+func _draw_hull(cls: String, p: Vector2, course: float, k: float, colour: Color, fill_alpha: float, alpha: float) -> void:
+	var shapes := _hull_shapes(cls)
+	if shapes.is_empty():
+		_draw_marker(p, colour, alpha, course, true)
+		return
+	var fill := Look.dim(colour, minf(0.75, fill_alpha * 1.8))
+	var eng := colour.lerp(Color.WHITE, 0.25)
+	var rot := deg_to_rad(course)
+	var placed: Array = []
+	for sh: Array in shapes:
+		var pts := PackedVector2Array()
+		for q: Vector2 in (sh[1] as PackedVector2Array):
+			pts.append(p + Vector2(q.x, -q.y).rotated(rot) * k)
+		placed.append([sh[0], pts])
+	for sh: Array in placed:                      # the edge: every shape in the line colour, a pixel larger
+		draw_colored_polygon(_grown(sh[1], 1.0), Color(eng if sh[0] == "nacelle" else colour, alpha))
+	for sh: Array in placed:                      # the body over it, so shapes that overlap show one outline
+		draw_colored_polygon(sh[1], Color(Look.dim(eng, 0.45) if sh[0] == "nacelle" else fill, alpha))
+
+
+func _grown(pts: PackedVector2Array, by: float) -> PackedVector2Array:
+	var c := Vector2.ZERO
+	for q in pts:
+		c += q
+	c /= maxf(1.0, pts.size())
+	var out := PackedVector2Array()
+	for q in pts:
+		out.append(q + (q - c).normalized() * by)
+	return out
+
+
+func _hull_shapes(cls: String) -> Array:
+	if _shapes.has(cls):
+		return _shapes[cls]
+	var out: Array = []
+	var c: Dictionary = catalogue.get("classes", {}).get(cls, {})
+	var hull: Variant = c.get("hull")
+	if hull is Dictionary:
+		for sh: Dictionary in (hull as Dictionary).get("shapes", []):
+			var role := str(sh.get("role", "hull"))
+			if role != "hull" and role != "nacelle":
+				continue
+			var pts := PackedVector2Array()
+			if str(sh.get("kind", "")) == "poly":
+				for q: Array in sh.get("points", []):
+					pts.append(Vector2(q[0], q[1]))
+			else:
+				var ctr: Array = sh.get("center", [0, 0])
+				var rad: Array = sh.get("radii", [1, 1])
+				for i in 18:
+					var a := TAU * i / 18.0
+					pts.append(Vector2(float(ctr[0]) + cos(a) * float(rad[0]), float(ctr[1]) + sin(a) * float(rad[1])))
+			if pts.size() >= 3 and Geometry2D.triangulate_polygon(pts).size() > 0:
+				out.append([role, pts])
+	_shapes[cls] = out
+	return out
+
+
+func _draw_marker(p: Vector2, colour: Color, alpha: float, course: float, seen: bool) -> void:
+	var r := 7.0
+	var pts := PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0), p + Vector2(0, -r)])
+	draw_polyline(pts, Color(colour, alpha), 1.5, true)
+	if seen:
+		var dir := Vector2.UP.rotated(deg_to_rad(course))
+		draw_line(p + dir * r, p + dir * (r + 8.0), Color(colour, alpha * 0.8), 1.2, true)
+
+
+func _draw_brackets(p: Vector2, r: float, c: Color) -> void:
+	var l := r * 0.35
+	for sx: float in [-1.0, 1.0]:
+		for sy: float in [-1.0, 1.0]:
+			var corner := p + Vector2(sx * r, sy * r)
+			draw_line(corner, corner - Vector2(sx * l, 0), Color(c, 0.85), 1.4, true)
+			draw_line(corner, corner - Vector2(0, sy * l), Color(c, 0.85), 1.4, true)
+
+
+func _draw_ordnance() -> void:
+	var ord: Dictionary = picture.get("ordnance", {})
+	for id: String in ord:
+		var o: Dictionary = ord[id]
+		var at: Variant = motion.at("ordnance:" + id, now)
+		if at == null:
+			continue
+		var w: Vector3 = at
+		var p := view.to_screen(w.x, w.y)
+		if not view.rect.grow(40).has_point(p):
+			continue
+		var probe := str(o.get("kind", "torpedo")) == "probe"
+		var friendly := bool(o.get("friendly", false))
+		var c: Color = Look.PROBE if probe else (Look.TORPEDO_FRIEND if friendly else Look.TORPEDO)
+		var trail: PackedVector2Array = _trails.get(id, PackedVector2Array())
+		if trail.size() >= 2 and not probe:
+			var n := trail.size()
+			var last := p
+			for i in range(n - 1, -1, -1):
+				var q := view.to_screen(trail[i].x, trail[i].y)
+				var fade := float(i) / float(n)
+				draw_line(last, q, Color(c, 0.5 * fade), 1.5, true)
+				last = q
+		if probe:
+			var r := 4.0
+			draw_polyline(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0), p + Vector2(0, -r)]), c, 1.2, true)
+		else:
+			draw_circle(p, 2.2, c)
+
+
+## Engine glow: a steady soft light at each ship's stern in her side's colour, a touch brighter at higher warp.
+## It never flickers or flames.
+func _draw_glow() -> void:
+	if picture.is_empty():
+		return
+	var all := ships()
+	for id: int in all:
+		var s: Dictionary = all[id]
+		if not bool(s["seen"]) or bool(s["cloaked"]) or s["cls"] == "":
+			continue
+		var p: Vector2 = s["at"]
+		if not view.rect.grow(60).has_point(p):
+			continue
+		var px := Art.drawn_length(float(s["length"]), view.zoom)
+		var stern := p - Vector2.UP.rotated(deg_to_rad(float(s["course"]))) * px * 0.42
+		var c: Color = s["colour"]
+		var k := 0.35 + 0.25 * clampf(absf(float(s["warp"])) / 9.0, 0.0, 1.0)
+		var r := px * 0.22 + 3.0
+		glow.draw_texture_rect(_soft, Rect2(stern - Vector2(r, r), Vector2(r, r) * 2.0), false,
+			director.capped(Color(c.r * 1.2, c.g * 1.2, c.b * 1.2, k)))

@@ -14,6 +14,28 @@ GODOT=/path/to/Godot ./godot/run.sh
 `run.sh` starts Godot with `HOME` pointed at `config/godot-home`, because Godot keeps its logs, caches and
 settings under the home folder and the game keeps everything inside its own. The game's Python side, started by
 the screen from the checkout's `.venv`, gets the real home folder back. `BEGIN_PYTHON` names a different Python.
+On its first run it also writes the game's sounds into `godot/sounds/` (`python -m begin.tools.sounds`).
+
+It opens a quick battle; arguments after `--` choose another and drive it for filming and testing:
+
+```sh
+./godot/run.sh -- --preset=dreadnought-duel                 # a preset; --quick=7 a quick battle
+./godot/run.sh -- --quick=3 --auto --again --minutes=60 --report=soak.json   # the soak: officers fight, back to back
+./godot/run.sh --write-movie clip.png --fixed-fps 60 -- --lockstep --skip=20 --script="0:run;25:fire phasers"
+```
+
+The battle screen keeps the Pygame screen's keys: Space pauses, `[` and `]` change speed, Enter or `/` opens the
+order line (Tab completes, Up and Down recall), Y and N answer a proposal, 1 to 4 pick an officer's choice, the
+wheel zooms, M mutes.
+
+## The calm rules
+
+The screen is meant for thinking. `world/director.gd` lets only one big moment (a ship breaking up, a shield giving
+way, a heavy blast) fill the screen at a time and draws any other meanwhile small; sizes and sounds fall off
+toward the map's edges exactly as the Pygame screen's sounds do; nothing is drawn brighter than a glow cap; the
+camera never shakes; and when the battle pauses or the captain starts typing, everything still playing ends
+within half a second and the nebula stops drifting. Engine glow is steady, and a torpedo bursting on a shield is
+a flash and a ripple round the bubble, not a fireball.
 
 ## What is here
 
@@ -24,9 +46,21 @@ the screen from the checkout's `.venv`, gets the real home folder back. `BEGIN_P
 | `net/game_link.gd` | Listens, starts the game with a one-time password, checks it, keeps the picture, sends requests |
 | `net/launcher.gd` | Finds Python, starts it with the real home folder, makes sure it ends |
 | `world/motion.gd` | Smooth movement: draws one tick behind, blending the last two pictures |
-| `scenes/main.tscn` | For now, a page that proves the link by listing our ships; the battle screen replaces it |
+| `world/view.gd` | Where the map looks: follows our ship, frames the nearest enemy, eases in for a knife fight |
+| `world/map.gd` | The tactical map: grid, ships (baked art close up, hull silhouettes far off), wakes, shields, names, ordnance |
+| `world/effects.gd` | Beams, shield hits and ripples, blows to the hull, blasts, ships breaking up, in added light |
+| `world/director.gd` | The calm rules, and the counters the pressure test reads |
+| `world/art.gd` | The ships' baked sprites, read from `src/begin/assets/ships`, sized as the Pygame map sizes them |
+| `ui/look.gd` | The game's colours, log tones and fonts (`src/begin/assets/fonts`) |
+| `hud/` | The bridge log, the order line with its preview, the proposal card, the words across the top |
+| `sound/sounds.gd` | The game's synthesised sounds, played by the Pygame screen's rules |
+| `shaders/` | The nebula, the shield bubble, the blast ring |
+| `scenes/battle.tscn` | The battle screen, putting the rest together |
 | `tools/feed_dump.gd` | Headless: plays a battle in lockstep and writes every rebuilt picture, for `godot_check` |
 | `tests/` | gdUnit4 tests of the pieces above |
+
+The ships' art, the fonts and the sounds are the game's own files, read at run time, so both screens always
+look and sound alike.
 
 ## Checks
 

@@ -1,0 +1,42 @@
+extends GdUnitTestSuite
+## The map's view: compass world to screen, the opening frame, and the close-up in a knife fight.
+
+
+func _view() -> View:
+	var v := View.new()
+	v.rect = Rect2(0, 0, 1600, 700)
+	return v
+
+
+func test_north_is_up_and_east_is_right() -> void:
+	var v := _view()
+	v.centre = Vector2(1000, 1000)
+	v.zoom = 0.1
+	assert_vector(v.to_screen(1000, 1100)).is_equal(Vector2(800, 340))
+	assert_vector(v.to_screen(1100, 1000)).is_equal(Vector2(810, 350))
+	assert_vector(v.to_world(v.to_screen(1234, -567))).is_equal_approx(Vector2(1234, -567), Vector2(0.01, 0.01))
+
+
+func test_it_opens_framing_the_nearest_enemy_and_no_further_than_the_farthest_frame() -> void:
+	var v := _view()
+	v.follow(Vector2.ZERO, [Vector2(20000, 0), Vector2(0, 60000)], 0.016)
+	var reach := (800.0 - View.EDGE) / v.zoom
+	assert_float(reach).is_greater_equal(20000.0 + View.FRAME_MARGIN - 1.0)
+	var far := _view()
+	far.follow(Vector2.ZERO, [Vector2(500000, 0)], 0.016)
+	assert_float(far.display_range()).is_less_equal(View.FRAME_FARTHEST + 1.0)
+
+
+func test_a_knife_fight_eases_in_and_the_map_eases_back_out_after() -> void:
+	var v := _view()
+	v.follow(Vector2.ZERO, [Vector2(9000, 0)], 0.016)
+	var start := v.zoom
+	for i in 300:
+		v.follow(Vector2.ZERO, [Vector2(1200, 0)], 1.0 / 60.0)
+	assert_bool(v.close).is_true()
+	assert_float(v.zoom).is_greater(start * View.ZOOM_GAIN)
+	assert_float(v.zoom).is_less_equal(View.MAX_CLOSE_ZOOM)
+	for i in 600:
+		v.follow(Vector2.ZERO, [Vector2(9000, 0)], 1.0 / 60.0)
+	assert_bool(v.close).is_false()
+	assert_float(v.zoom).is_equal_approx(start, start * 0.05)
