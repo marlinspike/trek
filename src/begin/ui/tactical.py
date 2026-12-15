@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING, Callable
 import pygame
 
 from ..content.schema import Faction
+from ..core import map_words
+from ..sim.map_lines import own_ship_lines
 from ..core.angles import norm180
 from ..content.schema import HullDef, ShipClass
 from ..sim.commands import split_locks
@@ -68,7 +70,6 @@ INBOUND_RANGE = 9000.0    # an enemy round this close and heading for one of our
 INBOUND_CONE = 14.0       # degrees either side of dead on
 INCOMING_SOUND = 4500.0   # an inbound round this close is heard rushing in
 FADE_NEAR, FADE_FAR = 8000.0, 20000.0   # world units from our ship: in a crowded fight, names beyond fade
-ADAPT_NOTE = 0.25         # the target's name says how far her hive has adapted, past this [E]
 
 Pose = tuple[float, float, float]  # x, y, course
 
@@ -135,18 +136,27 @@ class Snapshot:
 
 
 
+def _own_tone(tone: str) -> theme.Color:
+    """The map's colour for a tone of the lines under our ships' names."""
+    return {"dim": theme.TEXT_DIM, "cloak": theme.CLOAK, "exhaust": theme.EXHAUST, "faint": theme.TEXT_FAINT,
+            "alert": theme.ALERT, "hive": theme.HIVE}.get(tone, theme.TEXT)
+
+
 def crippled_tag(obs: Observation, c: ContactView) -> tuple[str, theme.Color] | None:
     """[E] The words under an enemy's name once we know she is hobbled: 'ENGINES OUT · BLIND', in the colour of the
-    worst of it. Only what our scans and hits have shown (sim/condition.py)."""
+    worst of it. Only what our scans and hits have shown (sim/condition.py); the words are core/map_words.py's."""
     pic = picture(obs, c) if c.identified and c.cls is not None else None
-    marks = pic.badges() if pic is not None else []
-    aboard = obs.our_boarders(c.id)
-    if aboard:      # our people are fighting for her decks: that leads, with the worst of her state after it
-        return " · ".join([f"OUR {aboard} ABOARD"] + [words for words, _ in marks[:1]]), theme.CREW
-    if not marks:
-        return None
-    col = theme.ALERT if any(level == "alert" for _, level in marks) else theme.CAUTION
-    return " · ".join(words for words, _ in marks), theme.dim(col, 0.9)
+    note = map_words.crippled(pic.badges() if pic is not None else [], obs.our_boarders(c.id))
+    return (note.words, note_color(note.tone)) if note is not None else None
+
+
+def note_color(tone: str) -> theme.Color:
+    """The map's colour for a tone of core/map_words.py."""
+    return {
+        "solution": theme.mix(theme.EXHAUST, (255, 255, 255), 0.45), "exhaust": theme.EXHAUST, "hive": theme.HIVE,
+        "hive-dim": theme.dim(theme.HIVE, 0.85), "faint": theme.TEXT_FAINT, "crew": theme.CREW,
+        "alert": theme.dim(theme.ALERT, 0.9), "caution": theme.dim(theme.CAUTION, 0.9),
+    }.get(tone, theme.TEXT)
 
 
 def faction_seen(obs: Observation, sid: int | None) -> Faction | None:
@@ -1016,9 +1026,7 @@ class TacticalView:
         op = next((o for o in obs.away_ops() if o.shuttle == s.id), None) if s.alive and s.cls.craft else None
         if op is not None and op.phase == "aboard":
             return                     # latched to the hive ship's hull: the activity panel tells their story
-        label = s.name if s.alive else f"{s.name} — {s.status.value}"
-        if s.alive and s.docked_to is not None:
-            label += " · docked"
+        label = map_words.own_label(s.name, None if s.alive else s.status.value, s.alive and s.docked_to is not None)
         if s.id in self._label_more:
             label += f"  +{self._label_more[s.id]}"
         if s.id in self._label_quiet:
@@ -1064,56 +1072,44 @@ class TacticalView:
                         names: dict[int, str] | None, op: AwayOp | None, rank: tuple[float, float] = (3.0, 0.0)) -> None:
         """Her name, and the lines under it: asked for here, placed beside her once every hull is down."""
         lw = theme.text_width(label, 12, weight="medium")
-        st = obs.ally_order(s.id) if s.alive and not is_player and op is None else None
-        mission = st.summary(names or {}) if st is not None else ""
-        boarded = s.alive and s.boarders > 0 and s.boarder_side != s.side
+        lines = own_ship_lines(obs, s, is_player, op, names or {})
+        rows = sum(1 for n in lines if not n.inline)
         # our own ship's name carries her warp (and a cloak or a leak) on a line below: room is kept for it
-        tall = 26 + (12 if obs.leaking(s.id) else 0) if is_player else 26 if op is not None or mission else 14
-        tall += 12 if boarded else 0
-        w = max(lw, 90 if is_player else 0, min(200, theme.text_width(mission, 10)) if mission else 0)
+        tall = 14 + 12 * rows
+        widest = max((theme.text_width(n.words, 10) for n in lines if n.tone == "faint"), default=0)
+        w = max(lw, 90 if is_player else 0, min(200, widest))
         ask = Ask(s.id, sx, sy, 62 * k + 12 if art else 34 * k + 6, w, tall, rank, is_player or selected,
                   self._label_reach.get(s.id))
-        self._asks.append((ask, partial(self._own_label_at, surf, s, label, lw, sx, sy, k, art, color, is_player, obs,
-                                        selected, names, op, mission, boarded)))
+        self._asks.append((ask, partial(self._own_label_at, surf, label, lw, sx, sy, k, art, color, selected, lines)))
 
-    def _own_label_at(self, surf: pygame.Surface, s: Ship, label: str, lw: int, sx: float, sy: float, k: float,
-                      art: bool, color: theme.Color, is_player: bool, obs: Observation, selected: bool,
-                      names: dict[int, str] | None, op: AwayOp | None, mission: str, boarded: bool, spot: Spot,
+    def _own_label_at(self, surf: pygame.Surface, label: str, lw: int, sx: float, sy: float, k: float, art: bool,
+                      color: theme.Color, selected: bool, lines: tuple[map_words.Note, ...], spot: Spot,
                       fade: float) -> None:
-        """Draw one of our ships' names where it was placed, with a leader back to her art."""
+        """Draw one of our ships' names where it was placed, with a leader back to her art, and the lines under it
+        (core/map_words.own_lines: the same words the Godot screen is sent)."""
         cam = self.cam
         col = theme.dim(color, 1.0 - fade) if fade else color
         lx, top = spot.x, spot.y
         if art:
             self._leader(surf, sx, sy, 62 * k, lx if lx > sx else lx + lw, top, col)
         theme.label(surf, label, (lx, top), col, 12)
-        ly: float = top + 14
-        room = int(cam.rect.right - 4 - lx)
-        if is_player:
-            ly = self._own_ship_readout(surf, s, obs, lx, ly, room)
-        elif op is not None:
-            self._shuttle_lines(surf, op, lx, ly, room, names or {})
-            ly += 12
-        elif mission:
-            self._later(theme.text, surf, theme.fit(mission, 10, room), (lx, ly),
-                        theme.TEXT_FAINT if not selected else theme.TEXT_DIM, 10)
-            ly += 12
-        if boarded:
-            self._later(theme.text, surf, theme.fit(f"boarders aboard: {s.boarders}", 10, room, weight="medium"), (lx, ly),
-                        theme.ALERT, 10, weight="medium")
-
-    def _own_ship_readout(self, surf: pygame.Surface, s: Ship, obs: Observation, lx: float, ly: float, room: int) -> float:
-        """Under our own ship's name: her warp, her cloak, and plasma venting from a damaged drive. Returns the next
-        line's height."""
-        self._later(theme.text, surf, f"w{s.warp:.1f}", (lx, ly), theme.TEXT_DIM, 10, "mono")
-        if s.alive and s.cloaked:
-            self._later(theme.text, surf, "CLOAKED", (lx + theme.text_width(f"w{s.warp:.1f}", 10, "mono") + 8, ly),
-                       theme.CLOAK, 10, weight="semibold")
-        ly += 12
-        if obs.leaking(s.id):
-            self._later(theme.text, surf, theme.fit("venting plasma", 10, room), (lx, ly), theme.EXHAUST, 10)
-            ly += 12
-        return ly
+        ly: float = top + 2
+        x = lx
+        for n in lines:
+            if n.inline:
+                x += 8
+            else:
+                ly += 12
+                x = lx
+            room = int(cam.rect.right - 4 - x)
+            tone = theme.TEXT_DIM if n.tone == "faint" and selected else _own_tone(n.tone)
+            if n.weight == "mono":
+                self._later(theme.text, surf, n.words, (x, ly), tone, 10, "mono")
+                x += theme.text_width(n.words, 10, "mono")
+            else:
+                words = theme.fit(n.words, 10, room, weight=n.weight) if n.weight != "regular" else theme.fit(n.words, 10, room)
+                self._later(theme.text, surf, words, (x, ly), tone, 10, weight=n.weight)
+                x += theme.text_width(words, 10, weight=n.weight)
 
     def _under_cloak(self, surf: pygame.Surface, overlay: pygame.Surface, s: Ship, sx: float, sy: float, course: float,
                  k: float, color: theme.Color) -> bool:
@@ -1266,22 +1262,18 @@ class TacticalView:
 
     def _contact_note(self, c: ContactView, targeted: bool, hive: HiveMark | None,
                       quiet: bool) -> tuple[str, theme.Color, str] | None:
-        """The line under a contact's name: (words, colour, weight), or None."""
-        if c.solution > 0:
-            return f"FIRING SOLUTION · {c.solution:.0f}s", theme.mix(theme.EXHAUST, (255, 255, 255), 0.45), "semibold"
-        if c.exhaust:
-            return "EXHAUST · rough fix", theme.EXHAUST, "semibold"
-        if hive is not None and c.visible and not quiet:
-            note = self._hive_note(hive, targeted)
-            if note:
-                return note, theme.HIVE if hive.dormant > 0 else theme.dim(theme.HIVE, 0.85), "medium"
+        """The line under a contact's name: (words, colour, weight), or None (core/map_words.py's words)."""
+        hive_words = None
+        if hive is not None and not quiet:
+            hive_words = map_words.hive(hive.phaser, hive.torpedo, hive.dormant, hive.relay, targeted)
+        crippled = self._crippled.get(c.id)
+        hobbled = map_words.Note(crippled[0], "", "semibold") if crippled is not None else None
+        note = map_words.contact_note(c.solution, c.exhaust, c.visible, c.age, hive_words,
+                                      hive.dormant if hive is not None else 0.0, hobbled)
+        if note is None:
             return None
-        if not c.visible:
-            return f"lost {c.age:.0f}s", theme.TEXT_FAINT, "regular"
-        if c.id in self._crippled:
-            words, col = self._crippled[c.id]
-            return words, col, "semibold"
-        return None
+        col = crippled[1] if note is hobbled and crippled is not None else note_color(note.tone)
+        return note.words, col, note.weight
 
     def _contact_label_at(self, surf: pygame.Surface, label: str, lw: int, sx: float, sy: float, rad: float, art: bool,
                           color: theme.Color, quiet: bool, note: tuple[str, theme.Color, str] | None, spot: Spot,
@@ -1336,21 +1328,6 @@ class TacticalView:
             cx, cy = sx + dx * b, sy + dy * b
             gfx.draw.line(surf, col, (cx, cy), (cx - dx * 6, cy), 1)
             gfx.draw.line(surf, col, (cx, cy), (cx, cy - dy * 6), 1)
-
-    @staticmethod
-    def _hive_note(m: HiveMark, targeted: bool) -> str:
-        """The line under a Borg ship's name: dark and when she wakes; for the target, what the hive has learned
-        and where her relay is."""
-        if m.dormant > 0:
-            return f"DORMANT · wakes in {m.dormant:.0f}"
-        if not targeted:
-            return ""
-        parts = []
-        if max(m.phaser, m.torpedo) >= ADAPT_NOTE:
-            parts.append(f"adapted: phasers {m.phaser * 100:.0f}% · torpedoes {m.torpedo * 100:.0f}%")
-        if m.relay:
-            parts.append(f"relay: {m.relay}")
-        return "  ·  ".join(parts)
 
     def _ordnance(self, surf: pygame.Surface, o: OrdnanceView, p: Pose, f: Faction | None,
                   overlay: pygame.Surface | None = None, tags: list[pygame.Rect] | None = None) -> None:
@@ -1408,16 +1385,6 @@ class TacticalView:
             e = min(L, d + on)
             gfx.draw.line(surf, col, (a[0] + ux * d, a[1] + uy * d), (a[0] + ux * e, a[1] + uy * e))
             d = e + off
-
-    def _shuttle_lines(self, surf: pygame.Surface, op: AwayOp, lx: float, ly: float, room: int,
-                       names: dict[int, str]) -> None:
-        """An away team's shuttle in flight: who is aboard, and what they are doing (`hail <shuttle>` reaches them)."""
-        crew = ", ".join(m.capitalize() for m in op.members)
-        where = names.get(op.target, "the hive ship")
-        doing = {"outbound": f"crossing to {where}", "aboard": f"{op.label} aboard {where}",
-                 "return": "coming home"}.get(op.phase, op.phase)
-        col = theme.ALERT if op.noticed else theme.HIVE
-        theme.text(surf, theme.fit(f"{crew} · {doing}", 10, room), (lx, ly), col, 10)
 
     @staticmethod
     def _dashed_circle(surf: pygame.Surface, col: theme.Color | tuple[int, int, int, int], c: tuple[float, float], r: float, seg: int | None = None) -> None:

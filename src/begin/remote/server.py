@@ -160,7 +160,10 @@ class Server:
                     self._write(line)
                 self._write({"resumed": self.n, "from": carried.path.name})
             else:
-                self._write({"journal": 1, "protocol": PROTOCOL_VERSION, "game": __version__, "start": start})
+                # the start says whether decisive moments slow the battle: they change how many ticks each update
+                # runs, so a replay must slow for the same ones
+                head = dict(start, moments=True) if session.moments.enabled else dict(start)
+                self._write({"journal": 1, "protocol": PROTOCOL_VERSION, "game": __version__, "start": head})
         if self.screens:                 # else the opening lines wait for the first screen to attach
             held = self._held()
             for s in self.screens:
@@ -509,7 +512,7 @@ def _error(rid: object, code: int, message: str) -> JSON:
 def open_battle(start: Start, config: Path | None = None, settings: Settings | None = None,
                 setup: BattleSetup | None = None) -> BattleSession:
     """The session `start` describes: {"preset": id} or {"quick": seed} or {"patrol": seed, "situation": ...},
-    with "difficulty" and the session's own settings ("chatter", "bridge", "career", "hidden"); or the battle
+    with "difficulty" and the session's own settings ("chatter", "bridge", "career", "hidden", "moments"); or the battle
     `setup` gives (a tour's stop). The same start always gives the same battle, which is what lets a journal
     replay it. With `settings`, the session keeps the captain's career and rapport in them as it goes, as the
     Pygame screen's does; without, it works on copies of the start's."""
@@ -535,11 +538,12 @@ def open_battle(start: Start, config: Path | None = None, settings: Settings | N
     battle = begin_battle(content, setup, start.get("difficulty"))
     if settings is not None:
         return BattleSession(battle, hidden=settings.hidden, llm=settings.llm, chatter=settings.chatter,
-                             prefs=BridgePrefs.from_dict(settings.bridge), career=settings.career, config=config)
+                             prefs=BridgePrefs.from_dict(settings.bridge), career=settings.career, config=config,
+                             moments=settings.moments)
     return BattleSession(battle, hidden=dict(start.get("hidden") or {}), llm=dict(start.get("llm") or {}),
                          chatter=bool(start.get("chatter", False)),
                          prefs=BridgePrefs.from_dict(start.get("bridge") or {}),
-                         career=dict(start.get("career") or {}), config=config)
+                         career=dict(start.get("career") or {}), config=config, moments=bool(start.get("moments", False)))
 
 
 def journal_path(folder: Path) -> Path:

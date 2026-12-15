@@ -1,6 +1,6 @@
 # Game server methods
 
-Protocol version 3. Written by `python -m begin.remote.reference` from the server's own tables; don't edit by hand. README.md in this folder explains how a screen connects and what each kind of message is for; schema.json describes every value in a picture and in the news.
+Protocol version 6. Written by `python -m begin.remote.reference` from the server's own tables; don't edit by hand. README.md in this folder explains how a screen connects and what each kind of message is for; schema.json describes every value in a picture and in the news.
 
 ## What the server sends
 
@@ -89,8 +89,8 @@ These need a battle under way. Those marked \* change the game, so they go in th
 | `orders.fire_torpedoes` \* | `{tubes}` | fire these tubes, or all with null |
 | `orders.launch_probe` \* | `{}` | launch a probe at the target |
 | `orders.order_ally` \* | `{ally, order, target?, value?}` | tell an allied ship |
-| `orders.preview` | `{text}` | what a line would do, parsed but not run |
-| `orders.say` \* | `{text}` | a line typed or spoken at the console |
+| `orders.preview` | `{text, pointing?}` | what a line would do, parsed but not run |
+| `orders.say` \* | `{text, pointing?}` | a line typed or spoken at the console; pointing is the ship under the mouse |
 | `orders.style_check` \* | `{order?, why?}` | the captain did this by hand |
 | `orders.submit` \* | `{order}` | an order in the wire format; replies with a problem or null |
 | `orders.take_command` \* | `{ship}` | beam across and command her |

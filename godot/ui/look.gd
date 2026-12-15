@@ -29,6 +29,7 @@ const TORPEDO := Color8(255, 120, 80)
 const TORPEDO_FRIEND := Color8(120, 210, 255)
 const PLASMA := Color8(140, 255, 120)
 const HIVE := Color8(110, 236, 130)
+const EXHAUST := Color8(236, 128, 212)
 const PROBE := Color8(230, 200, 120)
 const BLAST := Color8(255, 200, 140)
 const SHIELD := Color8(96, 170, 255)
@@ -81,5 +82,19 @@ static func font(family: String) -> Font:
 
 
 ## `c` darkened to `f` of its brightness, as theme.dim does.
+## The colour of a note under a contact's name (core/map_words.py tones, as ui/tactical.note_color).
+static func note_tone(tone: String) -> Color:
+	match tone:
+		"solution": return EXHAUST.lerp(Color.WHITE, 0.45)
+		"exhaust": return EXHAUST
+		"hive": return HIVE
+		"hive-dim": return dim(HIVE, 0.85)
+		"faint": return TEXT_FAINT
+		"crew": return CREW
+		"alert": return dim(ALERT, 0.9)
+		"caution": return dim(CAUTION, 0.9)
+	return TEXT
+
+
 static func dim(c: Color, f: float) -> Color:
 	return Color(c.r * f, c.g * f, c.b * f, c.a)

@@ -68,6 +68,16 @@ their hulls, the layout of each class's systems, torpedoes, probes, faction colo
   few with a kind of their own carry it as `what` (a `Voice` is a `readback`, `proposal`, `report` or `hail`;
   `OrdnanceDestroyed` says `torpedo` or `probe`). Protocol 1 dropped those, so screens need protocol 2.
 
+Words a screen shows are worded by the game, so every screen says the same thing. Since protocol 4 each contact
+carries `note`, the line under her name on the map ("FIRING SOLUTION · 12s", "lost 8s", "ENGINES OUT · BLIND",
+"OUR 12 ABOARD", a Borg ship's state) with a `tone` and a font `weight`, and `our_boarders`. Since protocol 5
+each of our ships carries her helm's standing order (`helm_mode`, `helm_target`, `helm_keep`) and who has the conn
+(`conn`), so a screen can draw the captain's pursue or elude tether as the Pygame map does. Since protocol 6 each
+of our ships carries her map `label` ("Yorktown · docked", "Uranus — destroyed") and the `lines` under it (our
+warp and CLOAKED, an ally's standing orders, a shuttle's away team, "boarders aboard: 3"), notes like a contact's,
+where `inline` puts a note on the same line as the one before. Both `orders.say` and `orders.preview` take
+`pointing`, the ship under the mouse, so "fire at him" means her.
+
 The screen commands with the battle methods: `orders.say {text: "red alert"}` is a line typed at the console,
 exactly as the Pygame console takes it, and the officers answer in the news. `orders.fire_phasers`,
 `orders.accept_proposal`, `clock.set` and the rest are the buttons and keys. When the screens leave
@@ -76,7 +86,7 @@ exactly as the Pygame console takes it, and the officers answer in the news. `or
 ## Voice
 
 Spoken orders and the officers' voices work through the server, so a screen needs no speech engine of its own
-(remote/voice.py; protocol 3). While the captain holds the push-to-talk key (`voice.ready` says which, and whether
+(remote/voice.py; protocol 3 and later). While the captain holds the push-to-talk key (`voice.ready` says which, and whether
 the engine can hear), the screen records the microphone; on release it sends the recording as `voice.hear
 {audio}`, base64 of a 16 kHz mono 16-bit WAV, between 0.35 and 15 seconds. The engine chosen in the Voice settings
 hears it, with the battle's ship and officer names as hints, and the server sends `voice.heard {kind, text,

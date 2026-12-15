@@ -16,6 +16,9 @@ var _history: PackedStringArray = []
 var _back := -1
 var _asked := ""                 # the text whose preview is on its way
 var _shown := ""
+var pointing := func() -> Variant: return null   # the ship under the mouse (battle.pointed_ship), or null
+var _pointed: Variant = null       # the ship the preview on show was asked with
+var previewed: Array = []          # the orders the line would give, for the map's ghost (order_marks.draw_preview)
 
 
 func _ready() -> void:
@@ -48,6 +51,7 @@ func _submit(text: String) -> void:
 	_preview.text = " "
 	_choices.text = " "
 	_shown = ""
+	previewed = []
 	if t == "":
 		field.release_focus()
 		return
@@ -62,12 +66,19 @@ func _changed(text: String) -> void:
 	var t := text.strip_edges()
 	if t == "":
 		_preview.text = " "
+		previewed = []
 		return
 	_asked = t
-	link.request("orders.preview", {"text": t}, func(result: Variant, _error: Variant) -> void:
-		if _asked != t or not result is Dictionary:
+	var params := {"text": t}
+	_pointed = pointing.call()
+	if _pointed != null:
+		params["pointing"] = _pointed
+	var asked_at: Variant = _pointed
+	link.request("orders.preview", params, func(result: Variant, _error: Variant) -> void:
+		if _asked != t or asked_at != _pointed or not result is Dictionary:
 			return
 		var r: Dictionary = result
+		previewed = r.get("orders", []) if r.get("error") == null else []
 		var words := str(r.get("readback", ""))
 		var problem: Variant = r.get("error")
 		if problem == null and words != "":
@@ -76,6 +87,12 @@ func _changed(text: String) -> void:
 		else:
 			_preview.text = " "
 		_shown = t)
+
+
+## The mouse moved onto another ship (or off one): ask again, so "fire at him" previews the ship now under it.
+func point_at(sid: Variant) -> void:
+	if sid != _pointed and field.text.strip_edges() != "":
+		_changed(field.text)
 
 
 func _keys(ev: InputEvent) -> void:

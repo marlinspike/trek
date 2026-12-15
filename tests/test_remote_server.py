@@ -317,3 +317,19 @@ def test_a_battle_is_picked_up_from_the_journal_of_a_server_that_stopped(tmp_pat
         t.join(5)
     assert second is not None and second != first
     assert _fingerprint(replay(second)) == _fingerprint(there)    # and a second stop could be picked up as well
+
+
+def test_pointing_reads_him_as_the_ship_under_the_mouse(tmp_path: Path) -> None:
+    with _served(journal=tmp_path / "j.jsonl") as (server, (c,)):
+        _through(c, SCRIPT[:3])
+        sid = int(next(iter(c.picture["contacts"])))
+        name = server.session.ship_name(sid)
+        pointed = c.call("orders.preview", text="pursue him", pointing=sid)
+        assert pointed["error"] is None and pointed["echo"] == f"pursue {name}"   # the line as the log shows it
+        assert c.call("orders.preview", text="pursue him")["echo"] == "pursue him"   # no ship under the mouse
+        assert c.call("orders.preview", text="raise her shields", pointing=sid)["readback"] == \
+            c.call("orders.preview", text="raise her shields")["readback"]  # "her" here isn't a ship
+        c.call("orders.say", text="pursue him", pointing=sid)
+        c.step(1)
+        there = _fingerprint(server.session)
+    assert _fingerprint(replay(tmp_path / "j.jsonl")) == there              # the journal keeps the pointing

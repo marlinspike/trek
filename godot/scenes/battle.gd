@@ -17,6 +17,7 @@ extends Node2D
 ## For the soak, `--auto` hands each battle to the officers, `--again` starts the next when one is decided, and
 ## `--minutes=N` (real time) ends the run. `--novsync` lets frames run as fast as they can, to measure them.
 
+const PICK_RADIUS := 22.0             # px: how near the mouse must be to point at a ship (tactical.pick)
 const SPEEDS := [0.25, 0.5, 1.0, 2.0, 4.0]
 const FOCUS_SPEED := 0.25         # the battle's speed while the captain types (ui/battle/bridge.py)
 const FOCUS_LAPSE := 8.0          # seconds without a keystroke before focus lets the battle run again (bridge.py)
@@ -33,6 +34,7 @@ var sounds := Sounds.new()
 var backdrop: ColorRect
 var log_panel: BridgeLog
 var order_line: OrderLine
+var _pointing_script: Variant = null   # a script's "point 3": the mouse rests on ship 3 from then on
 var proposal: ProposalCard
 var status: StatusBar
 var voice: VoiceLink
@@ -44,6 +46,7 @@ var now := 0.0                    # screen clock, seconds
 var typing := false
 var _focused := false             # the battle eased for the captain's typing (not after FOCUS_LAPSE idle)
 var _type_idle := 0.0
+var _shooting := false
 var _script: Array = []           # [battle seconds, order]
 var _frame_ms: PackedFloat32Array = []
 var _quitting := false
@@ -65,6 +68,7 @@ var _battle_args := PackedStringArray()
 var _restarts := 0                # times the game was started again after it stopped part way through a battle
 const QUIT_SETTLE := 0.25        # seconds the audio is given to let go of its sounds before quitting
 const MAX_RESTARTS := 3
+const PAN_STEP := 80.0            # pixels an arrow key moves the map (battle/input._pan)
 
 
 func _ready() -> void:
@@ -140,6 +144,9 @@ func _build_world() -> void:
 	effects.where = _ship_at
 	effects.length_px = _ship_px
 	effects.heading = _ship_course
+	map.lights = effects.lights
+	map.effects = effects
+	effects.weapon = map.weapon
 	effects.is_ours = func(id: int) -> bool: return link.picture.get("own", {}).has(str(id))
 	add_child(effects)
 
@@ -161,6 +168,7 @@ func _build_ui() -> void:
 	ui.add_child(log_panel)
 	order_line = OrderLine.new()
 	order_line.link = link
+	order_line.pointing = pointed_ship
 	order_line.said.connect(_say)
 	order_line.typing.connect(_on_typing)
 	order_line.field.text_changed.connect(func(_t: String) -> void: _keystroke())
@@ -243,6 +251,7 @@ func _on_news(items: Array) -> void:
 				if _skipping or events.is_empty() or int(events[0].get("tick", newest)) < newest - 5:
 					continue                       # played past (before filming, or while the screen stalled)
 				effects.take(events)
+				map.take(events)
 				sounds.events(events, now, func(pt: Vector2) -> Variant: return Director.heard(pt, view.rect), _ship_at, _visible)
 
 
@@ -268,7 +277,34 @@ func _on_closed(why: String) -> void:
 
 
 func _say(text: String) -> void:
-	link.request("orders.say", {"text": text})
+	link.request("orders.say", _with_pointing({"text": text}))
+
+
+## "fire at him": the ship under the mouse, if the mouse is on the map and on a ship other than ours, within
+## PICK_RADIUS (bridge.pointed_ship and tactical.pick). The game reads the pointing words as her name.
+func pointed_ship() -> Variant:
+	if _pointing_script != null:
+		return _pointing_script
+	var mouse := get_local_mouse_position()
+	if not view.rect.has_point(mouse):
+		return null
+	var player: Variant = link.picture.get("player")
+	var at := {}
+	for key: String in ["own", "contacts"]:
+		var ships: Dictionary = link.picture.get(key, {})
+		for id: String in ships:
+			if player == null or int(id) != int(player):
+				var spot: Variant = _ship_at(int(id))
+				if spot != null:
+					at[int(id)] = spot
+	return Picking.nearest(at, mouse, PICK_RADIUS)
+
+
+func _with_pointing(params: Dictionary) -> Dictionary:
+	var sid: Variant = pointed_ship()
+	if sid != null:
+		params["pointing"] = sid
+	return params
 
 
 ## Tactical focus, as on the Pygame screen: while the captain types, the battle eases to a quarter speed (or
@@ -369,24 +405,28 @@ func _process(delta: float) -> void:
 				_run_script()
 				stuck = stuck + 1 if float(link.picture.get("tick", 0)) == before else 0
 				motion.record(link.picture, now)
+				# framed from the start, as Pygame's is, before any key the script presses, and easing in and out
+				# over the cycles skipped as it would have watching them (a cycle is a second at 1x)
+				_follow_ship((float(link.picture.get("tick", 0)) - before) / 10.0)
 			_skipping = false
 		var session: Dictionary = link.picture.get("session", {})
 		if not bool(session.get("paused", true)):
 			link.step_now(delta)       # the game applies the captain's speed itself, as it does in real time
 	map.now = now
+	map.preview = order_line.previewed if order_line.field.has_focus() else []
+	map.keep_out = []                         # the cards over the map, as last drawn: names keep off them
+	for card: Control in [proposal, mic_pill]:
+		if card != null and card.is_visible_in_tree():
+			map.keep_out.append(card.get_global_rect())
+	if order_line.field.has_focus():
+		order_line.point_at(pointed_ship())   # the preview follows the mouse from ship to ship
 	effects.now = now
 	var p := link.picture
 	if p.is_empty():
 		return
 	var session: Dictionary = p.get("session", {})
 	var paused := bool(session.get("paused", false))
-	var me: Variant = null
-	var player: Variant = p.get("player")
-	if player != null:
-		var at: Variant = motion.at("own:" + str(int(player)), now)
-		if at != null:
-			me = Vector2((at as Vector3).x, (at as Vector3).y)
-	view.follow(me, _foes(), delta)
+	_follow_ship(delta)
 	if _focused and typing:
 		_type_idle += delta
 		if _type_idle >= FOCUS_LAPSE:
@@ -400,6 +440,7 @@ func _process(delta: float) -> void:
 	proposal.show_proposal(session.get("proposal"), now, _focused)
 	sounds.focus = 1.0 if _focused else 0.0
 	var warp := 0.0
+	var player: Variant = p.get("player")
 	if player != null:
 		warp = absf(float(p.get("own", {}).get(str(int(player)), {}).get("warp", 0.0)))
 	sounds.tick(now, warp / 9.0, not paused)
@@ -421,23 +462,55 @@ func _process(delta: float) -> void:
 		_write_report()
 		_quit()
 		return
-	if args.has("quit-after") and float(p.get("tick", 0)) / 10.0 >= float(args["quit-after"]):
+	if args.has("quit-after") and not _shooting and float(p.get("tick", 0)) / 10.0 >= float(args["quit-after"]):
 		_write_report()
+		if args.has("shot"):
+			_take_shot(str(args["shot"]))
+			return
 		_quit()
 
 
-func _foes() -> Array:
+## The parity board's still (--shot=PATH, at --quit-after): the screen as drawn two frames on, so the motion,
+## which draws a tick behind, has caught up; then quit.
+func _take_shot(path: String) -> void:
+	if _shooting:
+		return
+	_shooting = true
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)
+	print("shot: " + path)
+	_quit()
+
+
+## Where the enemies are: every contact not known to be ours for the opening frame, and only those in sight for
+## the close-up (battle_scene._frame_all and _close_in).
+func _foes(in_sight := false) -> Array:
 	var out := []
 	var side := int(link.picture.get("side", 0))
 	var contacts: Dictionary = link.picture.get("contacts", {})
 	for id: String in contacts:
 		var v: Dictionary = contacts[id].get("view", {})
-		if v.get("side") != null and int(v["side"]) == side:
+		if v.get("side") != null and int(v["side"]) == side or in_sight and not bool(v.get("visible", false)):
 			continue
 		var at: Variant = motion.at("contact:" + id, now)
 		if at != null:
 			out.append(Vector2((at as Vector3).x, (at as Vector3).y))
 	return out
+
+
+## The map follows our ship and frames the enemies (world/view.gd).
+func _follow_ship(delta: float) -> void:
+	var me: Variant = null
+	var player: Variant = link.picture.get("player")
+	if player != null:
+		var at: Variant = motion.at("own:" + str(int(player)), now)
+		if at != null:
+			me = Vector2((at as Vector3).x, (at as Vector3).y)
+	var cover := 0.0                       # the officer's card at the foot of the map (battle_scene._bottom_cover)
+	if proposal != null and proposal.is_visible_in_tree():
+		cover = minf(proposal.size.y + 18.0, view.rect.size.y * 0.45)
+	view.follow(me, _foes(), _foes(true), delta, cover)
 
 
 func _run_script() -> void:
@@ -461,6 +534,14 @@ func _run_script() -> void:
 		elif line == "crash":                       # the pressure test: the game is killed mid-battle
 			OS.kill(link.pid)
 			link.pid = -1                       # killed and reaped here: nothing left for the link to wait on
+		elif line.begins_with("key "):             # 'key q' presses Q, as the captain would
+			var press := InputEventKey.new()
+			var key := line.substr(4).strip_edges()      # as Pygame names it: 'q', '=', 'left'
+			press.keycode = key.to_upper().unicode_at(0) as Key if key.length() == 1 else OS.find_keycode_from_string(key.capitalize())
+			press.pressed = true
+			_unhandled_input(press)
+		elif line.begins_with("point "):           # 'point 3': the mouse rests on ship 3, for "fire at him"
+			_pointing_script = int(line.substr(6))
 		elif line.begins_with("hear "):            # a recording, as if the mic had heard it
 			voice.send_file(line.substr(5).strip_edges())
 		else:
@@ -506,6 +587,17 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_answer(false, 0)
 		KEY_1, KEY_2, KEY_3, KEY_4:
 			_answer(true, k.keycode - KEY_1)
+		KEY_Q:
+			map.show_arcs = not map.show_arcs       # each bank's firing arc (tactical.show_arcs)
+		KEY_C:
+			view.following = true                   # back on our ship
+		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+			view.zoom_by(1.25, view.rect.get_center())
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			view.zoom_by(0.8, view.rect.get_center())
+		KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN:
+			var step := PAN_STEP
+			view.pan({KEY_LEFT: step, KEY_RIGHT: -step}.get(k.keycode, 0.0), {KEY_UP: step, KEY_DOWN: -step}.get(k.keycode, 0.0))
 		KEY_M:
 			sounds.muted = not sounds.muted
 			voice.set_muted(sounds.muted)           # M hushes the bridge with everything else

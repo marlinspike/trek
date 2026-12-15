@@ -19,6 +19,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from ..console.orders import TacticalOrder
+from ..core import map_words
+from ..core.map_words import Note
 from ..console.reports import morale_words
 from ..crew.helm import incoming
 from ..crew.hails import Channel, mood_label
@@ -29,6 +31,8 @@ from ..session.command import Recording
 from ..session.interface import Session
 from ..session.prefs import BridgePrefs
 from ..sim.allies import AllyStanding
+from ..sim.away import AwayOp
+from ..sim.map_lines import own_ship_lines
 from ..sim.commands.targeting import split_locks
 from ..sim.condition import picture as seen
 from ..sim.observation import ContactView, Observation, OrdnanceView
@@ -124,6 +128,10 @@ class ShipFeed:
     power: PowerReport
     power_consumption: float
     leaking: bool                         # a damaged warp drive is leaving a plasma trail
+    helm_mode: str                        # course, pursue, elude ... (sim.ship.HelmMode)
+    helm_target: int | None               # the ship a pursue or elude is about
+    helm_keep: float | None               # pursue/elude: the range she holds instead of closing or running
+    conn: str                             # the officer in command of the whole bridge ("" = the captain)
     systems: dict[str, SystemFeed]
     banks: tuple[str, ...]                # system ids, in the ship's own order
     tubes: tuple[str, ...]
@@ -134,6 +142,9 @@ class ShipFeed:
     split_locks: dict[int, tuple[tuple[int, ...], tuple[int, ...]]]   # target -> (banks, tubes), when divided
     incoming: tuple[int, ...]             # enemy torpedoes close enough to matter and not flying away
     ally_order: AllyStanding | None       # the standing orders the flagship has given her
+    label: str                            # her name as the map shows it ('— destroyed', '· docked')
+    lines: tuple[Note, ...]               # the lines under her name on the map (core/map_words.own_lines)
+    aboard_hive: bool                     # a shuttle latched to the hive ship's hull: the map leaves her unnamed
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,6 +207,8 @@ class ContactFeed:
     adaptation: dict[str, float]          # a hive ship: how far it has adapted to each of our weapons
     reading: Reading | None               # the counsellor's read of her captain
     seen: SeenFeed | None                 # her systems as our scans and hits have shown them
+    our_boarders: int                     # our people aboard her
+    note: Note | None                     # the line under her name on the map (core/map_words.py)
 
 
 @dataclass(frozen=True, slots=True)
@@ -295,7 +308,10 @@ def picture(session: Session, watching: Iterable[str] = ()) -> Picture:
     """The battle as `session`'s side sees it now. `watching` names the live displays the screen keeps open."""
     obs = session.obs
     player = session.player_id
-    own = {s.id: _ship(s, obs, session) for s in obs.own_ships(alive_only=False)}
+    names = {x.id: x.name for x in obs.own_ships(alive_only=False)}
+    names.update({c.id: c.label if c.identified else f"#{c.id}" for c in obs.contacts().values()})
+    ops = {op.shuttle: op for op in obs.away_ops() if op.shuttle is not None}
+    own = {s.id: _ship(s, obs, session, names, ops) for s in obs.own_ships(alive_only=False)}
     contacts = {c.id: _contact(c, obs, player) for c in obs.contacts().values()}
     return Picture(
         tick=obs.tick, time=obs.time, side=obs.side, player=player, outcome=obs.outcome,
@@ -331,10 +347,14 @@ def encode(p: Picture) -> JSON:
 
 # ------------------------------------------------------------------ own ships
 
-def _ship(s: Ship, obs: Observation, session: Session) -> ShipFeed:
+def _ship(s: Ship, obs: Observation, session: Session, names: dict[int, str], ops: dict[int, AwayOp]) -> ShipFeed:
     repairing, hull = obs.repairs(s.id)
     officer = session.repair_officer(s)
+    op = ops.get(s.id) if s.alive and s.cls.craft else None
     return ShipFeed(
+        label=map_words.own_label(s.name, None if s.alive else s.status.value, s.alive and s.docked_to is not None),
+        lines=own_ship_lines(obs, s, s.id == session.player_id, op, names),
+        aboard_hive=op is not None and op.phase == "aboard",
         id=s.id, name=s.name, cls=s.cls.id, faction=s.faction, side=s.side, x=s.x, y=s.y, course=s.course, warp=s.warp,
         desired_course=s.desired_course, desired_warp=s.desired_warp, max_warp=s.max_attainable_warp,
         structure=s.structure, structure_max=s.structure_max, crew=s.crew, alive=s.alive, exists=s.exists,
@@ -350,6 +370,7 @@ def _ship(s: Ship, obs: Observation, session: Session) -> ShipFeed:
         tractor=s.tractor.sid if s.tractor is not None else None, tractor_target=s.tractor_target,
         torps_remaining=s.torps_remaining, probes_remaining=s.probes_remaining, sensor_range=s.sensor_range(),
         power=s.power, power_consumption=s.power.consumption, leaking=obs.leaking(s.id),
+        helm_mode=plain(s.helm_mode), helm_target=s.helm_target, helm_keep=s.helm_keep, conn=s.conn,
         systems={x.sid: _system(s, x) for x in s.subsystems()},
         banks=_sids(s.banks), tubes=_sids(s.tubes), launchers=_sids(s.launchers), shields=_sids(s.shields),
         drives=_sids(s.drives), transporters=_sids(s.transporters),
@@ -389,15 +410,31 @@ def _system(s: Ship, x: Subsystem) -> SystemFeed:
 
 # ------------------------------------------------------------------ contacts
 
+def _note(c: ContactView, obs: Observation, player: int | None, seen: SeenFeed | None, aboard: int) -> Note | None:
+    """The line under her name, as the Pygame map words it (core/map_words.py), for the player's side."""
+    sid = c.id
+    hive_words = None
+    if obs.is_hive(sid):
+        me = obs.own(player) if player is not None else None
+        adapt = obs.adaptation(sid, player) if player is not None else {}
+        hive_words = map_words.hive(adapt.get("phaser", 0.0), adapt.get("torpedo", 0.0), obs.dormant(sid),
+                                    map_words.relay_words(obs.weak_point(sid)),
+                                    me is not None and me.target == sid)
+    hobbled = map_words.crippled(seen.badges if seen is not None else (), aboard) if c.visible else None
+    return map_words.contact_note(c.solution, c.exhaust, c.visible, c.age, hive_words, obs.dormant(sid), hobbled)
+
+
 def _contact(c: ContactView, obs: Observation, player: int | None) -> ContactFeed:
     sid = c.id
+    seen_now = _seen(obs, c) if c.identified and c.cls is not None else None
+    aboard = obs.our_boarders(sid)
     return ContactFeed(
         view=c, name=obs.name_of(sid), fate=obs.fate(sid), demeanour=obs.demeanour(sid), is_hive=obs.is_hive(sid),
         opening=obs.opening(sid), weak_point=obs.weak_point(sid), dormant=obs.dormant(sid),
         pending_scan=obs.pending_scan(sid),
         adaptation=obs.adaptation(sid, player) if player is not None else {},
         reading=obs.read_captain(sid, player) if player is not None else None,
-        seen=_seen(obs, c) if c.identified and c.cls is not None else None,
+        seen=seen_now, our_boarders=aboard, note=_note(c, obs, player, seen_now, aboard),
     )
 
 
