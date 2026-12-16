@@ -31,7 +31,7 @@ from ..session.prefs import BridgePrefs
 from ..sim.commands import Command
 from ..sim.events import PhaserFired
 from ..sim.ship import Ship
-from . import gfx, theme
+from . import gfx, stock_view, theme
 from .audio import HUM_LEVEL as HUM_DEFAULT, Audio
 from .battle.bridge import BridgeMixin
 from .battle.common import CONTROLS, SPEEDS, TONE_COLOR, LogLine
@@ -55,11 +55,15 @@ from .widgets import UI
 
 FRAME_MARGIN = 3000.0       # world units round the farthest ship when the map frames the battle at the start
 FRAME_FARTHEST = 32000.0    # world units: the start never zooms out further than this from the centre to the edge
+STOCK_REACH = 20000.0      # [E] world units from us: an enemy further out is left off the frame when taking stock
+STOCK_MAX_ZOOM = 0.12      # [E] taking stock never frames closer than this, so a duel still shows the room round it
+STOCK_EASE = 5.0           # [E] how quickly the map eases out to the whole fight (per second)
 LIFT_EASE = 3.0            # [E] how quickly the map makes room above the readout and cards (per second)
 END_PAUSE = 2.5            # [E] seconds the last blast plays before Starfleet's assessment opens over it
 
 if TYPE_CHECKING:
     from ..crew.counsel import Plan
+    from ..crew.stock import Stock
 
 
 class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, RenderMixin):
@@ -121,6 +125,10 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         self.counsel_open: bool = False     # [E] the officers' plans over the map (O, `counsel`)
         self.counsel_ran: dict[str, float] = {}   # steps run from the panel: line -> when, for a moment's tick
         self.counsel_box: pygame.Rect | None = None   # where the panel was last drawn: other cards keep clear of it
+        self.stock_open: bool = False       # [E] taking stock (Space): the fight stops and the map reads it out
+        self.stock_was_paused: bool = False # whether the fight was paused before, to leave it so on the way out
+        self._stock: tuple[int, Stock | None] = (-1, None)
+        self._stock_cam: tuple[float, float, float, int | None] | None = None   # the view to go back to
         self._wheel_t: float = 0.0
         self.stage: Stage = Stage()                   # one card on the map at a time
         self._mission_box: pygame.Rect | None = None  # the mission card or strip, as last drawn
@@ -251,6 +259,49 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
             if self.overlay == "help_brief":
                 self.overlay = None
             self.crew.counsel(force=True)
+
+    def take_stock(self, on: bool | None = None) -> None:
+        """Space: stop the running fight and read it on the map, or go back to it [E]. A paused fight (every
+        battle starts paused) just runs."""
+        want = (not self.stock_open) if on is None else on
+        if want == self.stock_open:
+            return
+        if want:
+            if self.obs.outcome.over or self.player is None or self.paused:
+                self.paused = not self.paused       # paused already (or nothing to read): Space runs the fight
+                return
+            self.stock_was_paused = self.paused
+            self.paused = True
+            self._stock_cam = (self.cam.cx, self.cam.cy, self.cam.zoom, self.cam.follow)
+            self.counsel_open = False
+            if self.overlay == "help_brief":
+                self.overlay = None
+            self._stock = (-1, None)
+        else:
+            self.paused = self.stock_was_paused
+            if self._stock_cam is not None:     # back to the view the captain had
+                self.cam.cx, self.cam.cy, self.cam.zoom, self.cam.follow = self._stock_cam
+                self._stock_cam = None
+        self.stock_open = want
+        self.focus_idle = 0.0
+
+    def stock(self) -> Stock | None:
+        """The read of the fight, rebuilt once a tick while taking stock."""
+        tick = self.obs.tick
+        if self._stock[0] != tick:
+            self._stock = (tick, self.crew.stock())
+        return self._stock[1]
+
+    def choose_tactic(self, i: int) -> bool:
+        """Keys 1 to 3 (or a click) while taking stock: run that officer's tactic, and back to the fight."""
+        st = self.stock() if self.stock_open else None
+        if st is None or not 0 <= i < len(st.tactics):
+            return False
+        self.take_stock(False)
+        if self.stock_was_paused:
+            self.paused = False             # a tactic chosen is a fight resumed
+        self._follow(st.tactics[i], None)
+        return True
 
     def follow_plan(self, i: int) -> bool:
         """Keys 1 to 4 while the counsel is open: go all in on that officer's plan."""
@@ -434,8 +485,37 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         """How each enemy we have seen stands, for the decisive-moment slow-down (session/moments.py)."""
         self.moments.watch(fates(self.obs, set(self.moments.seen)), 0.0 if self.paused else dt)
 
+    def _frame_fight(self, dt: float) -> None:
+        """[E] Taking stock: ease the map out to show the whole fight, every ship of ours and every enemy in it
+        within reach, clear of the read at the top and the tactics along the foot."""
+        pts = [(p[0], p[1]) for s in self.obs.own_ships() if (p := self.now.ships.get(s.id))]
+        me = self.now.ships.get(self.player_id) if self.player_id is not None else None
+        for c in self.obs.hostile_contacts():
+            p = self.now.ships.get(c.id)
+            if p is not None and c.visible and (me is None or math.hypot(p[0] - me[0], p[1] - me[1]) < STOCK_REACH):
+                pts.append((p[0], p[1]))
+        if not pts:
+            return
+        r = self.map_rect
+        top, foot = 116, stock_view.CHIP_H + 30          # the read, and the tactics
+        x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
+        y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
+        zoom = min((r.width - 160) / max(x1 - x0, 1.0), (r.height - top - foot - 80) / max(y1 - y0, 1.0))
+        zoom = max(self.cam.min_zoom, min(zoom, self._stock_cam[2] if self._stock_cam else zoom, STOCK_MAX_ZOOM))
+        cx = (x0 + x1) / 2
+        cy = (y0 + y1) / 2 + ((foot - top) / 2) / zoom    # the fight's middle in the middle of the clear part
+        k = min(1.0, dt * STOCK_EASE)
+        self.cam.follow = None
+        self.cam.lift = 0.0
+        self.cam.cx += (cx - self.cam.cx) * k
+        self.cam.cy += (cy - self.cam.cy) * k
+        self.cam.zoom *= (zoom / self.cam.zoom) ** k
+
     def _close_in(self, dt: float) -> None:
         """Ease the map in on a knife fight, and back out to the captain's zoom when it opens (ui/closeup.py)."""
+        if self.stock_open:
+            self._frame_fight(dt)
+            return
         me = self.now.ships.get(self.player_id) if self.player_id is not None else None
         following = me is not None and self.cam.follow == self.player_id
         foes = [(p[0], p[1]) for c in self.obs.hostile_contacts() if c.visible and (p := self.now.ships.get(c.id))]

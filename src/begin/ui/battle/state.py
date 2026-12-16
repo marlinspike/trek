@@ -126,6 +126,8 @@ class SceneState:
     focus_idle: float
     wheel: object | None
     counsel_open: bool
+    stock_open: bool
+    stock_was_paused: bool
     counsel_ran: dict[str, float]
     counsel_box: pygame.Rect | None
     stage: Stage

@@ -32,6 +32,7 @@ from ..crew.characters import OfficerProfile
 from ..crew.conversation import Bridge
 from ..crew.counsel import Goal, Plan, counsel as build_counsel, parse_goal
 from ..crew.situation import MissionView, Situation, build as build_situation, mission_view
+from ..crew.stock import WINDOW as STOCK_WINDOW, Stock, take_stock
 from ..crew.review import standout
 from ..crew.hails import Comms, load_lines
 from ..crew.proposals import Proposal, Proposer
@@ -98,6 +99,7 @@ class BattleSession(ConsoleMixin, OrdersMixin, CommsMixin, CommandMixin, VoicesM
         self.proposer = Proposer()
         self._counsel: list[Plan] = []        # [E] the officers' plans, rebuilt about once a cycle (crew/counsel.py)
         self._counsel_tick = -10**9
+        self._tally: list[tuple[float, float, float]] = []   # [E] (time, dealt, taken) by our side, for taking stock
         self.counsel_goal: Goal | None = None  # [E] what the captain asked the officers to plan for
         self.proposal: Proposal | None = None
         self._propose_t = 0.0
@@ -402,6 +404,31 @@ class BattleSession(ConsoleMixin, OrdersMixin, CommsMixin, CommandMixin, VoicesM
             self._counsel_tick = tick
         return self._counsel
 
+    def momentum(self) -> tuple[float, float]:
+        """Damage our side dealt and took over the last half minute of battle time [E]."""
+        if not self._tally:
+            return 0.0, 0.0
+        t, dealt, taken = self._tally[-1]
+        old = next((x for x in self._tally if x[0] >= t - STOCK_WINDOW), self._tally[0])
+        return dealt - old[1], taken - old[2]
+
+    def stock(self) -> Stock | None:
+        """The fight read at a glance, with the officers' first tactics (crew/stock.py) [E]."""
+        s = self.situation()
+        if s is None or self.world.outcome.over:
+            return None
+        dealt, taken = self.momentum()
+        return take_stock(s, dealt, taken, self.counsel(), self.obs)
+
+    def _sample_tally(self) -> None:
+        t = self.world.time
+        if self._tally and t - self._tally[-1][0] < 1.0:
+            return
+        ours = self.world.ships_of(self.side, False)
+        self._tally.append((t, sum(x.stats.damage_dealt for x in ours), sum(x.stats.damage_taken for x in ours)))
+        while len(self._tally) > 2 and self._tally[1][0] < t - STOCK_WINDOW - 2.0:
+            self._tally.pop(0)
+
     def counsel_order(self, words: str | None) -> None:
         """`counsel`, `counsel on|off`, or `counsel <goal>`: open the officers' counsel, aimed at a goal if one is
         given ('counsel destroy the gr'oth', 'counsel disable all their engines'; 'counsel general' clears it)."""
@@ -456,6 +483,8 @@ class BattleSession(ConsoleMixin, OrdersMixin, CommsMixin, CommandMixin, VoicesM
     def _drain_events(self, stepped: bool = False) -> None:
         events = self.world.take_events()
         self.obs = self.world.observe(self.side)
+        if stepped:
+            self._sample_tally()
         self.deeds.extend(ev for ev in events if isinstance(ev, (ObjectiveEnded, ProjectCompleted)))
         self.hails_answered.extend(ev for ev in events if isinstance(ev, HailAnswered))
         self._emit(Ticked(tuple(events), stepped))
