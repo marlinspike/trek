@@ -1628,8 +1628,8 @@ func _overlay_changed(m: String) -> void:
 
 
 func _answer(yes: bool, choice: int) -> void:
-	if link.picture.get("session", {}).get("proposal") == null:
-		return
+	if link.picture.get("session", {}).get("proposal") == null or stock_view.visible:
+		return                       # taking stock: the proposal waits hidden behind it, its keys off (input.py)
 	if yes:
 		link.request("orders.accept_proposal", {"choice": choice})
 	else:

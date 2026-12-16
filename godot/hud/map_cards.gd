@@ -128,7 +128,7 @@ func _draw() -> void:
 		proposal_box = card
 	# one card on the map at a time (battle/stage.py): the proposal, the comms card while someone is talking,
 	# an urgent line, an officer's line; the comms card otherwise folds to a one-line chip
-	var waiting := s.get("proposal") is Dictionary and not typing
+	var waiting := s.get("proposal") is Dictionary and not typing and not stock_open
 	var urgent := _subs_now is Dictionary and bool(_subs_now["urgent"])
 	var talk := _talking(s)
 	var news: Variant = _news_key(s)
@@ -251,8 +251,8 @@ func _conn_on_card(s: Dictionary) -> bool:
 
 ## Who has the conn, when it isn't the captain (click: take the bridge back); else evasive manoeuvres.
 func _conn_banner(s: Dictionary, at_y: float) -> Variant:
-	if _conn_on_card(s):
-		return null                       # the officers' card says who has the conn, and takes the click
+	if _conn_on_card(s) or stock_open:
+		return null                       # the officers' card says who has the conn; taking stock, it can wait
 	var boss: Variant = s.get("in_command")
 	if boss != null:
 		var msg := "%s HAS THE CONN  ·  say \"I have the bridge\" to take it back" % _officer_name(str(boss)).to_upper()
@@ -302,6 +302,8 @@ func _proposal(s: Dictionary) -> Variant:
 	if not waiting is Dictionary:
 		_text = ""
 		return null
+	if stock_open:
+		return null                       # [E] taking stock: the tactic cards hold the foot; it shows again after
 	var p: Dictionary = waiting.get("proposal", {})
 	var words := str(p.get("text", ""))
 	if words != _text:
