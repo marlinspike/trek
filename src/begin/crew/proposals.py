@@ -248,6 +248,7 @@ class Proposer:
     last_any: float = -1e9
     belayed: dict[str, float] = field(default_factory=dict)
     asked_board: set[int] = field(default_factory=set)   # [E] ships Worf has asked to board: once each
+    asked_fate: set[int] = field(default_factory=set)    # [E] beaten ships whose fate he has put to the captain
 
     def next(self, obs: Observation, ship: Ship, officers: dict[str, OfficerProfile], now: float, mode: str,
              typing: bool, typing_ok: Callable[[str], bool] | None = None) -> Proposal | None:
@@ -260,17 +261,23 @@ class Proposer:
                 continue
             if now - self.belayed.get(_belay_key(p.line), -1e9) < BELAY_MEMORY:
                 continue
-            if p.line.startswith("capture ") and not p.choices:
-                if p.about in self.asked_board:
-                    continue            # [E] asked once: he asked about one ship seven times in a minute
-                self.asked_board.add(p.about)  # type: ignore[arg-type]
-            decision = bool(p.choices)      # [E] a beaten ship's fate is the captain's moment: it doesn't wait its turn
+            board = p.line.startswith("capture ") and not p.choices
+            if board and p.about in self.asked_board:
+                continue                # [E] asked once: he asked about one ship seven times in a minute
+            if p.choices and p.about in self.asked_fate:
+                continue                # [E] and a beaten ship's fate once (it came up nine times for one ship)
+            # [E] a beaten ship's fate, or a ship to board, is the captain's moment: it doesn't wait its turn
+            decision = bool(p.choices) or board
             if not decision and now - self.last_by.get(p.officer, -1e9) < COOLDOWN[mode]:
                 continue
             if not p.urgent and not decision and now - self.last_any < GAP[mode]:
                 continue
             self.last_by[p.officer] = now
             self.last_any = now
+            if board and p.about is not None:
+                self.asked_board.add(p.about)
+            if p.choices and p.about is not None:
+                self.asked_fate.add(p.about)
             return p
         return None
 

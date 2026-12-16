@@ -148,7 +148,18 @@ def safe_to_board(obs: Observation, ship: Ship, c: ContactView) -> bool:
     hull = hull_seen(c)
     if hull is not None and hull <= DISABLE_STOP_HULL:
         return False
-    return weakened(c, obs) and clear_to_finish(c, obs)
+    return weakened(c, obs) and clear_to_finish(c, obs) and not hot_around(obs, ship, {c.id})
+
+
+def hot_around(obs: Observation, ship: Ship, but: set[int] | frozenset[int] = frozenset()) -> bool:
+    """[E] A healthy armed enemy (armed, not weakened) is within twice her phaser reach of us: no time to be boarding.
+    In 29% of the moments the first boarding rule called safe, one already was (Mac pressure test, 2026-12-16)."""
+    for o in obs.hostile_contacts():
+        if o.id in but or not o.visible or o.cls is None or not o.cls.banks or o.id in obs.surrendered():
+            continue
+        if o.distance_to(ship.x, ship.y) < o.cls.banks_range * FINISH_CLEAR and not weakened(o, obs):
+            return True
+    return False
 
 
 @dataclass
@@ -574,6 +585,19 @@ def _hold_station(p: Planner, obs: Observation, ship: Ship, c: ContactView, poin
                   warp=max(1.0, min(fast, c.warp + d / 1500.0)))
 
 
+def _capture_off(p: Planner, obs: Observation, ship: Ship, o: Objective, alive: list[int],
+                 yielded: frozenset[int] | set[int]) -> list[Command] | None:
+    """Why the boarding can't go on, as the command that ends it; None while it can."""
+    if not any(not x.destroyed for x in ship.transporters):
+        return [p._cmd(EndObjective, ship, group=o.group, outcome="impossible", reason="our transporters are out")]
+    if not any(t in yielded for t in alive) and hot_around(obs, ship, set(alive)):
+        # [E] whole ships are closing on us: break off the boarding rather than sit at transporter range among them
+        # (in all three Enterprise losses of the Mac's boarding sweep, three to seven came in during the approach)
+        return [p._cmd(EndObjective, ship, group=o.group, outcome="impossible",
+                       reason="enemy ships closing on us; breaking off to fight at range")]
+    return None
+
+
 def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: OfficerBrain | None) -> list[Command]:
     rules = obs.rules
     tpc = rules.ticks_per_cycle
@@ -583,8 +607,9 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
     alive = [t for t in o.targets if _alive(obs, t) or t in yielded]
     if not alive:
         return [p._cmd(EndObjective, ship, group=o.group, outcome="impossible", reason="she was destroyed")]
-    if not any(not x.destroyed for x in ship.transporters):
-        return [p._cmd(EndObjective, ship, group=o.group, outcome="impossible", reason="our transporters are out")]
+    off = _capture_off(p, obs, ship, o, alive, yielded)
+    if off is not None:
+        return off
     contacts = {t: obs.contact(t) for t in alive}
     seen = [t for t in alive if contacts[t] is not None and contacts[t].visible]  # type: ignore[union-attr]
     if not seen:
@@ -971,5 +996,5 @@ PLANNERS: dict[str, Plan] = {"disable": plan_disable, "destroy": plan_disable, "
 __all__ = [
     "PLANNERS", "Planner", "baitable", "boarding_ready", "clear_to_finish", "disabled", "group_state", "label", "open_shields", "plan_capture", "plan_disable",
     "plan_engage", "plan_hunt", "plan_strike",
-    "progress", "safe_to_board", "summary", "weakened",
+    "hot_around", "progress", "safe_to_board", "summary", "weakened",
 ]
