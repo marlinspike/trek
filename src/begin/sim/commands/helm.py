@@ -158,10 +158,7 @@ class RunSilent(Command):
         ship.silent = self.on
         if self.on:
             ship.desired_warp = min(ship.desired_warp, SILENT_WARP)
-            ship.evasive = False
-            world.say(ship, "Rigged for silent running. Impulse only, active scans off.", "info", speaker="Helm")
-        else:
-            world.say(ship, "Silent running ended.", "dim", speaker="Helm")
+            ship.evasive = False      # (the readback says it: console/readback.py)
 
     def describe(self) -> str:
         return "silent running" if self.on else "end silent running"
@@ -197,9 +194,8 @@ class Hide(Command):
             world.say(ship, "We're in deep gas already. Holding at warp 1.", "info", speaker="Helm")
             return
         ship.hide_at = at
-        if not ship.silent:
-            ship.desired_warp = ship.cls.max_warp
-        world.say(ship, "Into the nebula.", "info", speaker="Helm")
+        if not ship.silent:      # [E] at cruise: flat out, her drives overheat long before the gas (Mac check)
+            ship.desired_warp = min(ship.cls.cruise_warp, ship.max_attainable_warp)
 
     def describe(self) -> str:
         return "hide in the nebula"

@@ -213,12 +213,22 @@ def test_hide_runs_for_deep_gas_then_slows(content) -> None:  # type: ignore[no-
     _hold(kl)
     w.submit(Hide(ship_id=fed.id))
     w.run(1.0)
-    assert fed.hide_at is not None and fed.desired_warp > 3
+    assert fed.hide_at is not None and 3 < fed.desired_warp <= fed.cls.cruise_warp   # cruise: the drives hold
     for _ in range(120):
         w.run(1.0)
         if fed.hide_at is None:
             break
     assert fed.hide_at is None and w.gas(fed.x, fed.y) == 1.0 and fed.desired_warp <= SILENT_WARP
+    assert all(d.health > 0.9 for d in fed.drives)                # she got there with her drives whole
+
+
+def test_silent_running_shows_under_our_name(content) -> None:  # type: ignore[no-untyped-def]
+    from begin.sim.map_lines import own_ship_lines
+
+    w, fed, kl = _world(content)
+    w.submit(RunSilent(ship_id=fed.id))
+    w.run(0.2)
+    assert "SILENT" in [n.words for n in own_ship_lines(w.observe(0), fed, True, None, {})]
 
 
 def test_hunting_a_ship_lost_in_the_gas_sends_probes(content) -> None:  # type: ignore[no-untyped-def]

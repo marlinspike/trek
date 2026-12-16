@@ -86,16 +86,19 @@ def shuttle_words(members: Sequence[str], phase: str, label: str, where: str) ->
 
 
 def own_lines(*, player: bool, warp: float, cloaked: bool, leaking: bool, mission: str = "",
-              shuttle: tuple[str, bool] | None = None, boarders: int = 0, gas: str = "") -> tuple[Note, ...]:
+              shuttle: tuple[str, bool] | None = None, boarders: int = 0, gas: str = "",
+              silent: bool = False) -> tuple[Note, ...]:
     """The lines under one of our ships' names. Ours: her warp, CLOAKED beside it, and plasma venting from a damaged
     drive. Another of ours: her away team's doings if she is a shuttle in flight (`shuttle` is (words, noticed)), or
     the standing orders she was given. Any of them: enemy boarders on her decks. `gas`: ours is in a nebula, and
-    what it does to her (nebula_words)."""
+    what it does to her (nebula_words). `silent`: ours is running silent."""
     out: list[Note] = []
     if player:
         out.append(Note(f"w{warp:.1f}", "dim", "mono"))
         if cloaked:
             out.append(Note("CLOAKED", "cloak", "semibold", inline=True))
+        if silent:
+            out.append(Note("SILENT", "nebula", "semibold", inline=True))   # [E] silent running, for as long as it lasts
         if leaking:
             out.append(Note("venting plasma", "exhaust", "regular"))
         if gas:

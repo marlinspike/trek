@@ -38,8 +38,8 @@ A sensor probe sent to a place coasts there, stops, and listens for two minutes 
 
 | Order | Short | What it does |
 | --- | --- | --- |
-| Take us into the nebula | `hide` | The helm runs at best speed for the nearest deep gas, then slows to warp 1. Any other helm order calls it off. |
-| Rig for silent running | `silent` | Warp 1 at most, active scans off: a probe must come within 2,000 to see you, and glimpses all but stop. A helm order faster than warp 1 ends it, as does `silent off`. |
+| Take us into the nebula | `hide` | The helm runs at cruise speed (as fast as the drives hold without overheating) for the nearest deep gas, then slows to warp 1. Any other helm order calls it off. |
+| Rig for silent running | `silent` | Warp 1 at most, active scans off: a probe must come within 2,000 to see you, and glimpses all but stop. SILENT shows beside your warp under the ship's name while it lasts. A helm order faster than warp 1 ends it, as does `silent off`. |
 
 ## Using it
 
