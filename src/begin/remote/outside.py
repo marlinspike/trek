@@ -137,6 +137,13 @@ def _through(cls: Any) -> Callable[[object], dict[str, object]]:
     return check
 
 
+def _keys(v: Any) -> dict[str, str]:
+    """`key` macros (Begin 2.0): a key's name (F1 to F12, or ^ and a letter) and the console line it runs."""
+    if not isinstance(v, dict) or not all(isinstance(k, str) and isinstance(x, str) for k, x in v.items()):
+        raise ParamError("must be an object of key names and console lines")
+    return dict(v)
+
+
 def _llm(v: object) -> dict[str, object]:
     if not isinstance(v, dict) or not all(isinstance(k, str) and (x is None or isinstance(x, (str, int, float, bool)))
                                           for k, x in v.items()):
@@ -151,9 +158,9 @@ SETTABLE: dict[str, Callable[[object], Any]] = {
     "speed": _one_of(SPEEDS), "difficulty": _one_of(LEVELS), "chatter": _bool, "volume": _unit, "muted": _bool,
     "sounds": _sounds, "hum": _unit, "jolt": _bool, "moments": _bool, "closeup": _bool,
     "bridge": _through(BridgePrefs), "voice": _through(VoiceSettings), "speech": _through(SpeechSettings),
-    "llm": _llm,
+    "llm": _llm, "keys": _keys,
 }
-READ_ONLY = ("career", "custom", "keys")
+READ_ONLY = ("career", "custom")
 
 
 def _settings_get(o: Outside, srv: Server, d: Desk, p: dict[str, Any]) -> JSON:

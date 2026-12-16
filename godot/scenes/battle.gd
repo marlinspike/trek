@@ -58,6 +58,13 @@ var _check_slow := -1.0           # the captain's speed the check-in slowed (-1:
 const CHECK_EVERY := 0.5          # seconds between asking whether the chosen tactic's officer has a report
 const CHECK_SPEED := 0.25         # [E] time runs this slow while an officer reports on the chosen tactic
 const CHECK_LINGER := 8.0         # [E] seconds the report stays before the tactic simply carries on
+var wheel: CommandWheel           # [E] right-click a ship (or E for the target): her orders on a wheel
+var keys: Dictionary = {}         # the captain's key macros (settings 'keys'): "F5" or "^a" -> a console line
+var _drag: Variant = null         # where a left or middle press on the map began (a drag pans the map)
+var _dragged := false
+var _ahead: Dictionary = {}       # our ship's fields as the keys' orders left them, ahead of the picture
+var _ahead_tick := 0
+const DRAG_START := 4.0           # pixels the mouse moves before a press becomes a drag (input.py)
 var overlays: Overlays            # the pages over the battle: brief, controls, menu, the end pages, the manual
 
 var args := {}
@@ -87,7 +94,7 @@ var _battle_args := PackedStringArray()
 var _restarts := 0                # times the game was started again after it stopped part way through a battle
 const QUIT_SETTLE := 0.25        # seconds the audio is given to let go of its sounds before quitting
 const PAGES := {"help_brief": "brief", "help": "help", "menu": "menu", "debrief": "starfleet",
-	"debrief_details": "debrief"}       # Pygame's overlay names, for the parity scripts
+	"debrief_details": "debrief", "speech": "voices"}       # Pygame's overlay names, for the parity scripts
 const COUNSEL_EVERY := 0.5       # seconds between re-reads of the officers' plans while the counsel is open
 var _counsel_age := 0.0
 const MAX_RESTARTS := 3
@@ -227,6 +234,9 @@ func _build_ui() -> void:
 		var at: Variant = _ship(id)
 		return view.to_screen((at as Vector3).x, (at as Vector3).y) - view.rect.position if at != null else null
 	ui.add_child(stock_view)
+	wheel = CommandWheel.new()
+	wheel.visible = false
+	ui.add_child(wheel)
 	mic_pill = MicPill.new()
 	ui.add_child(mic_pill)
 	side = SideColumn.new()
@@ -258,6 +268,7 @@ func _build_ui() -> void:
 	voice.order_line = order_line
 	voice.log_panel = log_panel
 	voice.pill = mic_pill
+	voice.open_page = func(page: String) -> void: overlays.show_page(page)
 	add_child(voice)
 
 
@@ -309,6 +320,8 @@ func _layout() -> void:
 	proposal.position = view.rect.position
 	proposal.size = view.rect.size
 	stock_view.position = view.rect.position
+	wheel.position = view.rect.position
+	wheel.size = view.rect.size
 	stock_view.size = view.rect.size
 	proposal.console = Rect2(order_line.position - view.rect.position, order_line.size)
 	mic_pill.size = mic_pill.custom_minimum_size
@@ -326,7 +339,8 @@ func _on_battle(params: Dictionary) -> void:
 	map.catalogue = params.get("catalogue", {})
 	link.request("settings.get", {}, func(answer: Variant, _err: Variant) -> void:
 		if answer is Dictionary:
-			side.orders.keys = answer.get("keys", {}))
+			keys = answer.get("keys", {})
+			side.orders.keys = keys)
 	motion = Motion.new()                  # a new battle: nothing to blend from
 	map.motion = motion
 	map.reset()
@@ -434,6 +448,12 @@ func _refresh_printout(p: Dictionary) -> void:
 
 ## A console order that belongs to the screen, not the game (session/news.Request).
 func _request(name: String, value: Variant) -> void:
+	if name == "key":
+		_key_binding(value)
+		return
+	if name == "range":
+		_display_range(value)
+		return
 	if name == "counsel":
 		_toggle_counsel(null if value == null else str(value) == "on")
 		return
@@ -634,6 +654,8 @@ func _process(delta: float) -> void:
 		stock_view.own_id = int(link.picture.get("player")) if link.picture.get("player") != null else -1
 		stock_view.rate = "paused" if bool(link.picture.get("session", {}).get("paused", false)) else \
 			"%s×" % str(link.picture.get("session", {}).get("speed", 1.0))
+	if wheel != null and wheel.visible:
+		_tend_wheel()
 	if proposal != null and stock_view != null:
 		proposal.stock_floor = stock_view.chips_top() if stock_view.visible and not stock_view.stock.is_empty() else -1.0
 		_watch_tactic(delta)
@@ -854,18 +876,22 @@ func _input(ev: InputEvent) -> void:
 
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.pressed:
-		var mb: InputEventMouseButton = ev
-		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			view.zoom_by(1.15, mb.position)
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			view.zoom_by(1.0 / 1.15, mb.position)
+	if wheel.visible and _wheel_event(ev):
+		get_viewport().set_input_as_handled()
+		return
+	if ev is InputEventMouse:
+		_mouse(ev as InputEventMouse)
 		return
 	if not ev is InputEventKey or not ev.pressed or ev.echo:
 		return
 	var k: InputEventKey = ev
 	var session: Dictionary = link.picture.get("session", {})
 	if overlays.key(k):
+		get_viewport().set_input_as_handled()
+		return
+	var macro := ShipKeys.macro_name(k)        # F-keys and Ctrl-letters run the captain's 'key' macros
+	if macro != "" and keys.has(macro) and str(keys[macro]) != "":
+		link.request("orders.say", {"text": str(keys[macro])})
 		get_viewport().set_input_as_handled()
 		return
 	if k.ctrl_pressed and k.keycode in [KEY_Y, KEY_N]:
@@ -882,11 +908,12 @@ func _unhandled_input(ev: InputEvent) -> void:
 				link.request("clock.set", {"paused": not bool(session.get("paused", false))})
 			else:
 				_take_stock(true)
-		KEY_BRACKETLEFT, KEY_BRACKETRIGHT:
+		KEY_BRACKETLEFT, KEY_BRACKETRIGHT, KEY_COMMA, KEY_PERIOD:
 			var i := SPEEDS.find(float(session.get("speed", 1.0)))
-			i = clampi((i if i >= 0 else 2) + (1 if k.keycode == KEY_BRACKETRIGHT else -1), 0, SPEEDS.size() - 1)
+			var up := k.keycode in [KEY_BRACKETRIGHT, KEY_PERIOD]
+			i = clampi((i if i >= 0 else 2) + (1 if up else -1), 0, SPEEDS.size() - 1)
 			link.request("clock.set", {"speed": SPEEDS[i]})
-		KEY_ENTER, KEY_KP_ENTER, KEY_SLASH:
+		KEY_ENTER, KEY_KP_ENTER, KEY_SLASH, KEY_QUOTELEFT:
 			order_line.field.grab_focus()
 			get_viewport().set_input_as_handled()
 		KEY_Y:
@@ -930,11 +957,303 @@ func _unhandled_input(ev: InputEvent) -> void:
 				side.view = ""
 			elif not side.printout.is_empty():
 				_printout([], null, true)
+				link.request("display.set", {"chart_auto": false})   # the chart stays shut till asked for
 			else:
 				overlays.show_page("menu")
 		KEY_M:
 			sounds.muted = not sounds.muted
 			voice.set_muted(sounds.muted)           # M hushes the bridge with everything else
+		_:
+			_ship_key(k)
+
+
+## The keys that act on the ship under command (input.py SHIP_KEYS): W and S warp, A and D turn (Shift: finely),
+## F phasers, T torpedoes, P a probe, X scan, Tab and Shift-Tab the next target, R the next system to aim at,
+## G shields, V point defence, E the command wheel on her target (or on our own ship).
+func _ship_key(k: InputEventKey) -> void:
+	var own := _own()
+	if own.is_empty():
+		return
+	var order: Variant = null
+	match k.keycode:
+		KEY_W, KEY_S:
+			link.request("orders.style_check", {"why": "a warp key"})
+			order = ShipKeys.warp(own, 1 if k.keycode == KEY_W else -1)
+		KEY_A, KEY_D:
+			link.request("orders.style_check", {"why": "a helm key"})
+			order = ShipKeys.turn(own, -1 if k.keycode == KEY_A else 1, k.shift_pressed)
+		KEY_F:
+			link.request("orders.fire_phasers", {"banks": null})
+		KEY_T:
+			link.request("orders.fire_torpedoes", {"tubes": null})
+		KEY_P:
+			link.request("orders.launch_probe", {})
+		KEY_X:
+			if own.get("target") != null:
+				order = {"type": "Scan", "ship_id": int(own["id"]), "target": int(own["target"])}
+		KEY_TAB:
+			order = ShipKeys.cycle_target(own, link.picture.get("contacts", {}), -1 if k.shift_pressed else 1)
+			if order == null:
+				overlays.toast("No contacts on sensors.", Look.CAUTION, 2.0)
+		KEY_R:
+			order = ShipKeys.next_aim(own, map.catalogue.get("aim_groups", []))
+		KEY_G:
+			order = ShipKeys.shields(own)
+		KEY_V:
+			var nxt := str(own.get("panel", {}).get("pd_click", "balanced"))
+			order = {"type": "SetPointDefense", "ship_id": int(own["id"]), "doctrine": nxt}
+			overlays.toast("Point defense: " + nxt, Look.GOOD, 2.0)
+		KEY_E:
+			_open_wheel(int(own["target"]) if own.get("target") != null else int(own["id"]), null)
+	if order is Dictionary:
+		_give(order)
+	get_viewport().set_input_as_handled()
+
+
+## The ship under command, as the picture has her ({} with none), with the orders the keys gave since that
+## picture already applied: W pressed twice before the next picture is two warp factors, as on the Pygame screen,
+## where an order changes the ship at once.
+func _own() -> Dictionary:
+	var player: Variant = link.picture.get("player")
+	if player == null:
+		return {}
+	var own: Dictionary = link.picture.get("own", {}).get(str(int(player)), {})
+	var tick := int(link.picture.get("tick", 0))
+	if _ahead.is_empty() or tick > _ahead_tick + 1 or own.is_empty():
+		_ahead = {}
+		return own
+	var out := own.duplicate()
+	out.merge(_ahead, true)
+	return out
+
+
+## An order from a key or a click: sent, and kept ahead of the picture until the game has shown it.
+func _give(order: Dictionary) -> void:
+	link.request("orders.submit", {"order": order})
+	if _ahead.is_empty():
+		_ahead_tick = int(link.picture.get("tick", 0))
+	match str(order.get("type", "")):
+		"SetHelm":
+			if order.has("warp"):
+				_ahead["desired_warp"] = order["warp"]
+			if order.has("course"):
+				_ahead["desired_course"] = order["course"]
+		"SelectTarget":
+			_ahead["target"] = order["target"]
+			_ahead["target_subsystem"] = order.get("subsystem")
+
+
+## The ship at a screen point: any ship on the map, ours included (tactical.pick).
+func _pick(at: Vector2) -> Variant:
+	var spots := {}
+	for key: String in ["own", "contacts"]:
+		for id: String in link.picture.get(key, {}):
+			var spot: Variant = _ship_at(int(id))
+			if spot != null:
+				spots[int(id)] = spot
+	return Picking.nearest(spots, at, PICK_RADIUS)
+
+
+# ------------------------------------------------------------------ the mouse on the map
+
+func _mouse(ev: InputEventMouse) -> void:
+	var at := ev.position
+	if ev is InputEventMouseMotion:
+		if _drag != null:
+			var d: Vector2 = at - (_drag as Vector2)
+			if _dragged or absf(d.x) + absf(d.y) > DRAG_START:
+				_dragged = true
+				view.pan(d.x, d.y)
+				_drag = at
+		return
+	var mb := ev as InputEventMouseButton
+	if mb == null:
+		return
+	if not mb.pressed:
+		if mb.button_index == MOUSE_BUTTON_LEFT and _drag != null and not _dragged:
+			_left_click(at)
+		if mb.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE]:
+			_drag = null
+		return
+	if not view.rect.has_point(at):
+		return
+	if order_line.field.has_focus():
+		order_line.field.release_focus()        # a click on the map leaves the order line
+	match mb.button_index:
+		MOUSE_BUTTON_WHEEL_UP:
+			view.zoom_by(1.15, at)
+		MOUSE_BUTTON_WHEEL_DOWN:
+			view.zoom_by(1.0 / 1.15, at)
+		MOUSE_BUTTON_LEFT:
+			_drag = at
+			_dragged = false
+		MOUSE_BUTTON_MIDDLE:
+			_drag = at
+			_dragged = true
+		MOUSE_BUTTON_RIGHT:
+			_right_click(at, mb.shift_pressed)
+
+
+## A click on a ship: an enemy becomes the target (aimed as before), one of ours shows in the Fleet tab.
+func _left_click(at: Vector2) -> void:
+	var own := _own()
+	var sid: Variant = _pick(at)
+	if own.is_empty() or sid == null:
+		return
+	if link.picture.get("contacts", {}).has(str(int(sid))):
+		_give({"type": "SelectTarget", "ship_id": int(own["id"]), "target": int(sid),
+			"subsystem": own.get("target_subsystem")})
+	elif int(sid) != int(own["id"]) and link.picture.get("own", {}).has(str(int(sid))):
+		side.select_ally(int(sid))
+
+
+## A right-click: Shift on a ship closes on her, a ship opens her wheel, empty space steers for that point.
+func _right_click(at: Vector2, shift: bool) -> void:
+	var own := _own()
+	if own.is_empty():
+		return
+	var sid: Variant = _pick(at)
+	if sid != null and int(sid) != int(own["id"]) and shift:
+		link.request("orders.submit", {"order": ShipKeys.pursue(own, int(sid))})
+		return
+	if sid != null and _open_wheel(int(sid), at):
+		return
+	link.request("orders.style_check", {"why": "a steering click"})
+	_give(ShipKeys.steer(own, map.catalogue.get("classes", {}).get(_class_of(int(own["id"])), {}), view.to_world(at)))
+
+
+# ------------------------------------------------------------------ the command wheel
+
+## Open the wheel on a ship (an enemy, an ally or our own) at a screen point, or where she is. False if she has
+## none (the Bridge setting has the wheel off, or she isn't on our sensors).
+func _open_wheel(sid: int, at: Variant) -> bool:
+	var own := _own()
+	if own.is_empty() or not bool(link.picture.get("session", {}).get("prefs", {}).get("wheel", true)):
+		return false
+	var what := "own" if sid == int(own["id"]) else ("ally" if link.picture.get("own", {}).has(str(sid)) else "enemy")
+	if what == "enemy" and not link.picture.get("contacts", {}).has(str(sid)):
+		return false
+	var rows: Array = map.catalogue.get("wheels", {}).get(what, [])
+	if rows.is_empty():
+		return false
+	var pos: Variant = at if at != null else _ship_at(sid)
+	if pos == null:
+		pos = view.rect.get_center()
+	var r := view.rect
+	var reach := CommandWheel.RING + 24
+	var c := Vector2(clampf((pos as Vector2).x, r.position.x + reach, r.end.x - reach),
+		clampf((pos as Vector2).y, r.position.y + reach, r.end.y - reach - 30))
+	wheel.open(sid, what, _ship_name(sid), rows, c - r.position)
+	wheel.move(get_local_mouse_position() - r.position)
+	sounds.play("lock", now, 0.0, 0.35)
+	return true
+
+
+func _ship_name(sid: int) -> String:
+	var s: Dictionary = link.picture.get("own", {}).get(str(sid), {})
+	if s.is_empty():
+		s = link.picture.get("contacts", {}).get(str(sid), {})
+	return str(s.get("name", s.get("view", {}).get("name", "?")))
+
+
+## While the wheel is open it takes the mouse, the keys 1 to 8, Enter, E and Esc; any other key closes it and
+## does its usual job. True if it used the event.
+func _wheel_event(ev: InputEvent) -> bool:
+	var at := get_local_mouse_position() - view.rect.position
+	var pick: Variant = "stay"
+	if ev is InputEventMouseMotion:
+		wheel.move(at)
+		return true
+	if ev is InputEventMouseButton:
+		var mb: InputEventMouseButton = ev
+		if not mb.pressed:
+			return true
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			pick = wheel.click(at)
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			pick = null
+		else:
+			return true
+	elif ev is InputEventKey:
+		var k: InputEventKey = ev
+		if not k.pressed or k.echo:
+			return true
+		if k.keycode >= KEY_1 and k.keycode <= KEY_8:
+			pick = wheel.key(k.keycode - KEY_1)
+		elif k.keycode in [KEY_ENTER, KEY_KP_ENTER] and wheel.chosen() != null:
+			pick = wheel.chosen()
+		elif k.keycode == KEY_E:
+			pick = null
+		else:
+			wheel.close()
+			return k.keycode == KEY_ESCAPE
+	else:
+		return false
+	if pick is String and pick == "stay":
+		return true
+	var line := _wheel_line(pick) if pick is Dictionary else ""
+	wheel.close()
+	if line.begins_with("type:"):
+		_type_line(line.substr(5))
+	elif line != "":
+		_say(line)
+	return true
+
+
+func _wheel_line(s: Dictionary) -> String:
+	var own := _own()
+	var target: Variant = _ship_name(int(own["target"])) if not own.is_empty() and own.get("target") != null else null
+	return CommandWheel.fill(str(s.get("line", "")), wheel.ship_name, str(own.get("name", "me")), target)
+
+
+## Each frame while the wheel is open: the line a click would run, under it; and it shuts when her ship has gone.
+func _tend_wheel() -> void:
+	var sid := wheel.ship_id
+	if not link.picture.get("own", {}).has(str(sid)) and not link.picture.get("contacts", {}).has(str(sid)):
+		wheel.close()
+		return
+	var pick: Variant = wheel.chosen()
+	var line := _wheel_line(pick) if pick is Dictionary else ""
+	wheel.preview = line.substr(5) + "…" if line.begins_with("type:") else line
+
+
+# ------------------------------------------------------------------ the screen's own console orders
+
+## `key` (list the macros), `key F5 fire all phasers 10` (set one), `key F5` (clear it): kept in the settings.
+func _key_binding(value: Variant) -> void:
+	if value == null:
+		if keys.is_empty():
+			log_panel.add_line({"text": "No keys defined. e.g. 'key F5 fire all phasers 10'.", "tone": "dim"})
+		var names := keys.keys()
+		names.sort()
+		for n: String in names:
+			log_panel.add_line({"text": "%-4s %s" % [n, str(keys[n])], "tone": "text", "mono": true})
+		return
+	var name := str(value[0])
+	var line := str(value[1]) if value.size() > 1 and value[1] != null else ""
+	if line != "":
+		keys[name] = line
+		log_panel.add_line({"text": "%s = %s" % [name, line], "tone": "dim"})
+	else:
+		keys.erase(name)
+		log_panel.add_line({"text": name + " cleared.", "tone": "dim"})
+	side.orders.keys = keys
+	link.request("settings.set", {"values": {"keys": keys}})
+
+
+## `range` (say it), `range 20000` (set it), `range in` / `range out` (halve or double it): world units from the
+## map's middle to its nearer edge; the map follows our ship again.
+func _display_range(value: Variant) -> void:
+	var now_r := view.display_range()
+	if value == null:
+		log_panel.add_line({"text": "Display range %s units." % PanelKit.thousands(now_r), "tone": "dim"})
+		return
+	var r := now_r / 2.0 if str(value) == "in" else (now_r * 2.0 if str(value) == "out" else float(value))
+	r = clampf(r, 200.0, 500000.0)
+	view.zoom = clampf(minf(view.rect.size.x, view.rect.size.y) / 2.0 / r, View.MIN_ZOOM, View.MAX_ZOOM)
+	view.captain_zoom = view.zoom
+	view.following = true
+	log_panel.add_line({"text": "Display range set to %s units." % PanelKit.thousands(r), "tone": "dim"})
 
 
 ## Space on a running fight: stop it and read it on the map, or go back to it with the view the captain had.

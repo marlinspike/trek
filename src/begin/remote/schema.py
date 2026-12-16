@@ -26,7 +26,7 @@ from .catalogue import Catalogue
 from .feed import Picture
 from .values import JSON
 
-PROTOCOL_VERSION = 8
+PROTOCOL_VERSION = 9
 
 NUMBER: JSON = {"type": ["number", "null"]}       # null: not a finite number (an unbounded range)
 

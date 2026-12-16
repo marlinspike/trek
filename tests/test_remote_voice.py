@@ -197,6 +197,28 @@ def test_speak_and_voice_at_the_console_change_and_save_the_settings() -> None:
 
 
 
+def test_the_bridge_voices_page_reads_and_changes_the_speech_settings() -> None:
+    saved: list[int] = []
+    s = Settings()
+    desk = rv.VoiceDesk(s, lambda: saved.append(1), engine=Piperish())
+    assert desk.request(Request("speak", None))
+    assert desk.take() == [("voice.page", {})]          # `speak` alone opens the page, as on Pygame
+    page: Any = rv.VOICE["speech.page"].handler(desk, None, {})
+    assert page["enabled"] is False and page["engine"] == "Piper" and page["problem"] is None
+    assert [m["mode"] for m in page["modes"]] == ["all", "orders", "urgent"]
+    parts = {r["part"] for r in page["officers"] + page["races"]}
+    assert "computer" in parts and all(not r["mine"] for r in page["officers"])
+    page = rv.VOICE["speech.set"].handler(desk, None, {"enabled": True, "speak": "urgent", "volume": 0.5})
+    assert page["enabled"] is True and page["speak"] == "urgent" and s.speech["volume"] == 0.5 and saved
+    for bad in ({"volume": 2.0}, {"speak": "never"}, {"loud": True}):
+        with pytest.raises(rv.ParamError):
+            rv.VOICE["speech.set"].handler(desk, None, bad)
+    with pytest.raises(rv.ParamError):
+        rv.VOICE["speech.recast"].handler(desk, None, {"part": "nobody", "step": 1})
+    rv.VOICE["speech.uncast"].handler(desk, None, {"part": "computer"})
+    desk.close()
+
+
 # ------------------------------------------------------------------ through the socket
 
 
