@@ -11,7 +11,7 @@ from __future__ import annotations
 import dataclasses
 from dataclasses import dataclass
 
-from ..console import hud_words
+from ..console import controls, hud_words
 from ..crew.career import STYLES
 from ..content.schema import ContentDB, Faction, ProbeDef, ShipClass, TorpedoDef
 from ..sim.condition import Layout, layout
@@ -32,6 +32,7 @@ class Catalogue:
     dt: float                                # cycles in a tick (the rules' dt)
     tips: dict[str, str]                     # the side panels' fixed tooltips (console/hud_words.py)
     styles: dict[str, str]                   # a career style's name by its key, for the status line (crew/career.py)
+    controls: list[tuple[str, str]]          # the Controls page (F1): keys and what they do (console/controls.py)
 
 
 def catalogue(content: ContentDB, rules: Rules) -> Catalogue:
@@ -40,7 +41,7 @@ def catalogue(content: ContentDB, rules: Rules) -> Catalogue:
                      layouts={cid: layout(c) for cid, c in content.classes.items()}, plasma_life=PLASMA_LIFE,
                      dt=rules.dt, tips={"pd": hud_words.PD_TIP, "damage": hud_words.DAMAGE_TIP,
                                         "shields": hud_words.SHIELDS_TIP},
-                     styles={k: st.name for k, st in STYLES.items()})
+                     styles={k: st.name for k, st in STYLES.items()}, controls=list(controls.CONTROLS))
 
 
 def encode(c: Catalogue) -> JSON:

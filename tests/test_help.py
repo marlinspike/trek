@@ -166,7 +166,7 @@ def test_help_command_opens_the_manual_in_battle(surf, content) -> None:  # type
 
 
 def test_table_cells_keep_links_and_code_whole() -> None:
-    from begin.ui.markdown import _cells
+    from begin.help.markdown import _cells
 
     assert _cells(" [[phasers|Phasers]] | `a|b` | x ") == [" [[phasers|Phasers]] ", " `a|b` ", " x "]
 

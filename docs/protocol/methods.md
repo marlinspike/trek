@@ -1,6 +1,6 @@
 # Game server methods
 
-Protocol version 7. Written by `python -m begin.remote.reference` from the server's own tables; don't edit by hand. README.md in this folder explains how a screen connects and what each kind of message is for; schema.json describes every value in a picture and in the news.
+Protocol version 8. Written by `python -m begin.remote.reference` from the server's own tables; don't edit by hand. README.md in this folder explains how a screen connects and what each kind of message is for; schema.json describes every value in a picture and in the news.
 
 ## What the server sends
 
@@ -75,13 +75,20 @@ These need a battle under way. Those marked \* change the game, so they go in th
 | `channels.open` \* | `{ship}` | open a channel to a ship |
 | `channels.show` \* | `{ship}` | bring up the comms card for a channel |
 | `clock.set` \* | `{paused?, speed?}` | pause or run the battle, at 0.25 to 4 times |
+| `crew.answer_check` \* | `{how}` | answer a check-in: next, keep or stock |
 | `crew.counsel` \* | `{force?}` | each officer's plan from here |
 | `crew.counsel_order` \* | `{words}` | tell the officers what to plan for, or null |
 | `crew.follow` \* | `{plan, lines?}` | run a plan (by its number in the last counsel) |
+| `crew.stock` | `{}` | taking stock: the fight read at a glance and three tactics, or null |
+| `crew.tactic` \* | `{tactic}` | run a tactic (by its number in the last crew.stock) |
+| `crew.tactic_check` \* | `{}` | the chosen tactic's check-in, once its time is up, or null |
 | `display.debrief` | `{rows?}` | the battle's debrief |
 | `display.set` \* | `{chart_auto?, captain_typing?, busy_elsewhere?}` | how the screen wants the bridge to behave |
 | `display.starfleet` | `{}` | Starfleet's assessment of the battle |
 | `display.watch` | `{displays}` | the live printouts (Printout.live) the picture should carry |
+| `help.contents` | `{}` | the manual's pages by category |
+| `help.page` | `{id? \| query?}` | a page as blocks of styled text, live blocks filled in |
+| `help.search` | `{words}` | the pages that mention every word, best first |
 | `orders.accept_proposal` \* | `{choice?}` | yes to the waiting proposal; replies true if taken |
 | `orders.belay_proposal` \* | `{}` | no to the waiting proposal; replies true if there was one |
 | `orders.complete` | `{line}` | the line after one press of Tab, and the options |
@@ -117,17 +124,13 @@ The Pygame screen calls the session (session/interface.py) directly. Most member
 | --- | --- |
 | `allies`, `condition`, `counsel_goal`, `in_battle`, `in_command`, `inbound`, `lesson`, `live_chart`, `mission`, `named_orders`, `nearest_base`, `obs`, `observe`, `officer_activity`, `officer_name`, `officers`, `player`, `player_id`, `prefs`, `proposal`, `recording`, `repair_officer`, `running_order`, `ship_name`, `style`, `style_broken`, `tick_length`, `title`, `trust` | the picture |
 | `acc` | the screen's own clock, from the picture's tick |
-| `adopt` | not served yet: a tactic chosen while taking stock (phase 3, with stock) |
 | `close` | the server closes the battle when the last screen goes |
 | `comms` | the picture; channels.show and channels.dismiss |
 | `find_officer` | the screen looks in the picture's officers |
 | `finish_tour` | the server, when the screen leaves a tour stop (battle.leave) |
-| `help_context` | not served yet: the help pages come with the screens that show them (phase 3) |
+| `help_context` | help.page fills a page's live blocks from it |
 | `join_tour` | the server, when a tour stop begins (tours.launch) |
 | `situation` | the picture's mission |
-| `stock` | not served yet: taking stock (Space) comes to the Godot screen with its parity step (phase 3) |
 | `subscribe` | the news |
-| `tactic_check` | not served yet: the tactic's check-in (phase 3, with stock) |
-| `tactic_keep` | not served yet: carrying on after a check-in (phase 3, with stock) |
-| `tactic_view` | not served yet: the tactic's strip (phase 3, with stock) |
+| `tactic_view` | the picture's tactic |
 | `update` | the server keeps the battle's clock |

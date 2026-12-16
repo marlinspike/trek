@@ -342,3 +342,23 @@ func _cut(s: String, room: float, size: int, family := "ui") -> String:
 	while t.length() > 1 and width_of(t + "…", size, family) > room:
 		t = t.substr(0, t.length() - 1)
 	return t.strip_edges() + "…"
+
+
+## A soft shadow under a card, so it sits above the map (theme.shadow): only the rim past the card shows.
+func _shadow(box: Rect2) -> void:
+	for i in 4:
+		var grow := 2.0 + 2.0 * i
+		draw_rect(Rect2(box.position + Vector2(0, 4), box.size).grow(grow), Color(0, 0, 0, 0.10 - 0.02 * i))
+
+
+## At most `most` of `lines`; if some are left out the last one kept ends with an ellipsis (theme.clip_lines).
+func _clip_lines(lines: PackedStringArray, most: int, px: int, room: float) -> PackedStringArray:
+	if most <= 0:
+		return PackedStringArray()
+	if lines.size() <= most:
+		return lines
+	var kept := lines.slice(0, most)
+	kept[most - 1] = _cut(kept[most - 1] + " " + lines[most], room, px)
+	if not kept[most - 1].ends_with("…"):
+		kept[most - 1] = _cut(kept[most - 1].strip_edges() + "…", room, px)
+	return kept

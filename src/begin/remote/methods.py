@@ -19,6 +19,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..console.complete import Completer
+from ..console.debrief_words import debrief_words, starfleet_words
+from ..help.docs import Topic, library
+from ..help.markdown import parse
+from ..help.page import page_text
 from ..console.pointing import points, resolve_pointing
 from ..console.readback import readback
 from ..session.interface import Session
@@ -44,6 +48,8 @@ class Desk:
     behind: bool = False                     # a picture was skipped: send one as soon as the screen catches up
     completer: Completer = field(default_factory=Completer)
     plans: list[Any] = field(default_factory=list)    # the counsel last sent, so `crew.follow` can name one
+    tactics: list[Any] = field(default_factory=list)  # the tactics taking stock last sent, so `crew.tactic` can name one
+    check: Any = None                                 # the officer's check-in last sent, so `crew.answer_check` can follow it
 
 
 Handler = Callable[[Session, Desk, dict[str, Any]], JSON]
@@ -244,6 +250,51 @@ def _follow(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
     return None
 
 
+def _stock(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    """Taking stock (crew/stock.py): the fight read at a glance, with the officers' first tactics; null when there
+    is nothing to read (no fight, or it is over)."""
+    _only(p)
+    st = s.stock()
+    d.tactics = list(st.tactics) if st is not None else []
+    if st is None:
+        return None
+    return plain(st) | {"share": st.share, "tactics": [plain(x) | {"lines": x.lines} for x in st.tactics]}
+
+
+def _tactic(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    _only(p, "tactic")
+    i = _get(p, "tactic", int)
+    if not 0 <= i < len(d.tactics):
+        raise ParamError("'tactic' must be the number of one of the tactics crew.stock last sent")
+    s.adopt(d.tactics[i])          # run it and keep it: its strip shows how it goes, its officer reports
+    return None
+
+
+def _tactic_check(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    """The chosen tactic's officer reports, once, when its time is up (null until then)."""
+    _only(p)
+    c = s.tactic_check()
+    if c is None:
+        return None
+    d.check = c
+    return plain(c) | {"next": plain(c.next) | {"lines": c.next.lines} if c.next is not None else None}
+
+
+def _answer_check(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    """The captain's answer to a check-in: "next" (the officer's suggestion), "keep" (carry on), or "stock" (carry
+    on; the screen takes stock)."""
+    _only(p, "how")
+    how = _get(p, "how", str)
+    if how not in ("next", "keep", "stock"):
+        raise ParamError("'how' must be next, keep or stock")
+    c, d.check = d.check, None
+    if how == "next" and c is not None and c.next is not None:
+        s.adopt(c.next)
+    else:
+        s.tactic_keep()
+    return None
+
+
 def _counsel_order(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
     _only(p, "words")
     s.counsel_order(_get(p, "words", str, None))
@@ -308,12 +359,49 @@ def _debrief(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
     rows = _get(p, "rows", int, 9)
     if not 1 <= rows <= 50:
         raise ParamError("'rows' must be from 1 to 50")
-    return plain(s.debrief(rows))
+    deb = s.debrief(rows)
+    return plain(deb) | {"words": plain(debrief_words(deb))}     # the page in words, as Pygame shows it
 
 
 def _starfleet(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
     _only(p)
-    return plain(s.starfleet())
+    a = s.starfleet()
+    return plain(a) | {"conduct": a.conduct, "words": plain(starfleet_words(a, s.debrief()))}
+
+
+# ------------------------------------------------------------------ the manual
+
+def _topic_row(t: Topic) -> JSON:
+    return {"id": t.id, "title": t.title, "summary": t.summary}
+
+
+def _help_contents(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    _only(p)
+    lib = library()
+    lib.refresh()
+    return [{"category": cat, "topics": [_topic_row(t) for t in topics]} for cat, topics in lib.categories()]
+
+
+def _help_page(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    """A page by its id, or the page `help <query>` would open, as blocks of styled spans (help/markdown.py)."""
+    _only(p, "id", "query")
+    lib = library()
+    lib.refresh()
+    tid, query = _get(p, "id", str, None), _get(p, "query", str, None)
+    t = lib.topics.get(tid) if tid is not None else lib.resolve(query) if query else lib.topics.get("index")
+    missing = t is None
+    if t is None:
+        t = lib.topics.get("index")
+    if t is None:
+        raise ParamError("the manual has no pages")
+    return {"id": t.id, "title": t.title, "summary": t.summary, "category": t.category,
+            "path": str(t.path) if t.path is not None else "", "missing": missing, "live": "{{" in t.body,
+            "blocks": [plain(b) for b in parse(page_text(lib, t, s.help_context()))]}
+
+
+def _help_search(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    _only(p, "words")
+    return [_topic_row(t) for t in library().search(_get(p, "words", str))]
 
 
 def _picture(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
@@ -341,6 +429,10 @@ METHODS: dict[str, Method] = {
     "orders.complete": Method(_complete, False, "{line}: the line after one press of Tab, and the options"),
     "crew.counsel": Method(_counsel, True, "{force?}: each officer's plan from here"),
     "crew.follow": Method(_follow, True, "{plan, lines?}: run a plan (by its number in the last counsel)"),
+    "crew.stock": Method(_stock, False, "{}: taking stock: the fight read at a glance and three tactics, or null"),
+    "crew.tactic": Method(_tactic, True, "{tactic}: run a tactic (by its number in the last crew.stock)"),
+    "crew.tactic_check": Method(_tactic_check, True, "{}: the chosen tactic's check-in, once its time is up, or null"),
+    "crew.answer_check": Method(_answer_check, True, "{how}: answer a check-in: next, keep or stock"),
     "crew.counsel_order": Method(_counsel_order, True, "{words}: tell the officers what to plan for, or null"),
     "channels.hail": Method(_hail, True, "{target, words}: hail a ship (null: everyone)"),
     "channels.open": Method(_open_channel, True, "{ship}: open a channel to a ship"),
@@ -352,6 +444,9 @@ METHODS: dict[str, Method] = {
     "display.watch": Method(_watch, False, "{displays}: the live printouts (Printout.live) the picture should carry"),
     "display.debrief": Method(_debrief, False, "{rows?}: the battle's debrief"),
     "display.starfleet": Method(_starfleet, False, "{}: Starfleet's assessment of the battle"),
+    "help.contents": Method(_help_contents, False, "{}: the manual's pages by category"),
+    "help.page": Method(_help_page, False, "{id? | query?}: a page as blocks of styled text, live blocks filled in"),
+    "help.search": Method(_help_search, False, "{words}: the pages that mention every word, best first"),
     "server.picture": Method(_picture, False, "{}: a whole picture now; the next changes are against it"),
 }
 
@@ -374,12 +469,7 @@ UNSERVED: dict[str, str] = {
     "captain_typing": "display.set", "busy_elsewhere": "display.set", "display": "display.watch",
     "live_chart": "the picture", "ship_name": "the picture", "allies": "the picture",
     "nearest_base": "the picture", "inbound": "the picture",
-    "help_context": "not served yet: the help pages come with the screens that show them (phase 3)",
-    "stock": "not served yet: taking stock (Space) comes to the Godot screen with its parity step (phase 3)",
-    "adopt": "not served yet: a tactic chosen while taking stock (phase 3, with stock)",
-    "tactic_view": "not served yet: the tactic's strip (phase 3, with stock)",
-    "tactic_check": "not served yet: the tactic's check-in (phase 3, with stock)",
-    "tactic_keep": "not served yet: carrying on after a check-in (phase 3, with stock)",
+    "help_context": "help.page fills a page's live blocks from it",
     "debrief": "display.debrief", "starfleet": "display.starfleet",
     # a tour stop is joined and finished by the outside-the-battle service
     "join_tour": "the server, when a tour stop begins (tours.launch)", "finish_tour": "the server, when the screen leaves a tour stop (battle.leave)",
@@ -391,7 +481,8 @@ UNSERVED: dict[str, str] = {
     "take_command": "orders.take_command", "accept_proposal": "orders.accept_proposal",
     "belay_proposal": "orders.belay_proposal", "style_check": "orders.style_check", "preview": "orders.preview",
     "understood": "orders.understood", "counsel": "crew.counsel", "follow": "crew.follow",
-    "counsel_order": "crew.counsel_order", "hail": "channels.hail", "open_channel": "channels.open",
+    "counsel_order": "crew.counsel_order", "stock": "crew.stock", "adopt": "crew.tactic",
+    "tactic_view": "the picture's tactic", "tactic_check": "crew.tactic_check", "tactic_keep": "crew.answer_check", "hail": "channels.hail", "open_channel": "channels.open",
     "ally_report": "channels.ally_report",
 }
 

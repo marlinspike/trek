@@ -170,6 +170,8 @@ def _stage(scene: BattleScene, args: argparse.Namespace) -> None:
             for i, t in enumerate(scene.side_tabs.tabs):
                 if t.title.lower() == want:
                     scene.side_tabs.active = i
+        elif cmd.startswith("view manual"):  # 'view manual:torpedoes' opens the manual at that page
+            scene.open_manual(cmd[5:].strip().partition(":")[2] or None)
         elif cmd.startswith("view "):  # 'view damage' opens the damage view ('view scan', the target's last scan)
             scene.overlay = cmd[5:].strip()
         elif cmd.startswith("mouse "):  # 'mouse 1300 210': the mouse rests there (a panel's tip shows)
