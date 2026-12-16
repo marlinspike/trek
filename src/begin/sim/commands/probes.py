@@ -19,11 +19,17 @@ class LaunchProbe(Command):
     target: int | None = None
     course: float | None = None
     count: int = 1
+    points: tuple[tuple[float, float], ...] = ()   # [E] sensor probes: one to each point, to stop and listen there
+    sensor: bool = False                           # [E] fire the faction's sensor probe, whatever is loaded
     name: ClassVar[str] = "launch probe"
 
     def validate(self, world: World, ship: Ship) -> None:
+        from ..systems.ordnance import sensor_probe
+
         if not ship.launchers:
             raise Rejected(f"The {ship.cls.name} has no probe launchers.")
+        if self.sensor and sensor_probe(world, ship) is None:
+            raise Rejected("We carry no sensor probes.")
         if self.target is not None:
             _require_target(world, ship, self.target)
         idx = _indices(ship.launchers, self.launchers)
@@ -33,17 +39,35 @@ class LaunchProbe(Command):
     def apply(self, world: World, ship: Ship) -> None:
         from ..systems.ordnance import launch_probe
 
+        if self.points:
+            self._send(world, ship)
+            return
         n = 0
         for i in _indices(ship.launchers, self.launchers):
             lch = ship.launchers[i]
             if lch.loaded is None:
                 continue
-            p = launch_probe(world, ship, lch, self.target, self.course)
+            p = launch_probe(world, ship, lch, self.target, self.course, sensor=self.sensor)
             if p is not None:
                 n += 1
                 world.say(ship, f"Probe {p.code} away.", "info")
             if self.launchers is None and n >= self.count:
                 break
+
+    def _send(self, world: World, ship: Ship) -> None:
+        """[E] One sensor probe to each point, from whichever launchers are loaded; the rest wait for the next."""
+        from ..systems.ordnance import launch_probe
+
+        ready = [ship.launchers[i] for i in _indices(ship.launchers, self.launchers)
+                 if ship.launchers[i].loaded is not None]
+        codes = [p.code for lch, at in zip(ready, self.points, strict=False)
+                 if (p := launch_probe(world, ship, lch, None, None, at=at, sensor=True)) is not None]
+        if codes:
+            many = "s" if len(codes) > 1 else ""
+            world.say(ship, f"Sensor probe{many} {', '.join(codes)} away; they'll stop and listen.", "info",
+                      speaker="Science")
+        if len(codes) < len(self.points):
+            world.say(ship, f"Only {len(codes)} of {len(self.points)} launchers were loaded.", "dim", speaker="Science")
 
 
 @dataclass(kw_only=True)

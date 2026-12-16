@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "BEGIN : TREK game server protocol",
- "version": 9,
+ "version": 10,
  "picture": {
   "$ref": "#/$defs/Picture"
  },
@@ -3009,6 +3009,38 @@
        "type": "null"
       }
      ]
+    },
+    "stop": {
+     "anyOf": [
+      {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        {
+         "type": [
+          "number",
+          "null"
+         ]
+        }
+       ],
+       "minItems": 2,
+       "maxItems": 2
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "listening": {
+     "type": [
+      "number",
+      "null"
+     ]
     }
    },
    "required": [
@@ -3027,7 +3059,8 @@
     "code",
     "fuse",
     "count",
-    "faction"
+    "faction",
+    "listening"
    ],
    "additionalProperties": false
   },

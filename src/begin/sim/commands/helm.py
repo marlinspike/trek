@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from ...core.angles import norm360
 from ..ship import HelmMode, Ship
+from ..terrain import SILENT_WARP
 from .base import Authority, Command, Rejected, _require_target
 
 if TYPE_CHECKING:
@@ -65,7 +66,14 @@ def end_objectives(world: World, ship: Ship, ending: list[Objective], outcome: s
 
 
 def _end_evasive(world: World, ship: Ship, cmd: Command) -> None:
-    """Any navigation order from the captain ends evasive manoeuvres."""
+    """Any navigation order from the captain ends evasive manoeuvres, and silent running unless it keeps her at
+    warp 1 or less [E]."""
+    quiet = isinstance(cmd, SetHelm) and (cmd.warp is None or cmd.warp <= SILENT_WARP)
+    if cmd.issuer >= Authority.CAPTAIN and not isinstance(cmd, (RunSilent, Hide)):
+        ship.hide_at = None
+    if ship.silent and cmd.issuer >= Authority.CAPTAIN and not quiet:
+        ship.silent = False
+        world.say(ship, "Silent running ended.", "dim", speaker="Helm")
     if ship.evasive and cmd.issuer >= Authority.CAPTAIN:
         ship.evasive = False
         ship.evasive_resume = None
@@ -128,3 +136,66 @@ class Pursue(Command):
         ship.helm_keep = self.keep if self.keep is not None and self.keep > 0 else None
         if self.warp is not None:
             ship.desired_warp = max(world.rules.min_warp, min(self.warp, ship.cls.max_warp))
+
+
+@dataclass(kw_only=True)
+class RunSilent(Command):
+    """[E] Silent running (TNG "The Best of Both Worlds"): warp 1 or less, active scans off, the deflector at
+    minimum. In nebula gas a probe then sees her only within `SILENT_SIGHT`. A helm order faster than warp 1 ends it."""
+    on: bool = True
+    name: ClassVar[str] = "silent running"
+
+    def channels(self) -> tuple[str, ...]:
+        return ("helm",)
+
+    def validate(self, world: World, ship: Ship) -> None:
+        if ship.cls.is_base:
+            raise Rejected(f"{ship.cls.name}s are immobile.")
+
+    def apply(self, world: World, ship: Ship) -> None:
+        if self.on == ship.silent:
+            return
+        ship.silent = self.on
+        if self.on:
+            ship.desired_warp = min(ship.desired_warp, SILENT_WARP)
+            ship.evasive = False      # (the readback says it: console/readback.py)
+
+    def describe(self) -> str:
+        return "silent running" if self.on else "end silent running"
+
+
+@dataclass(kw_only=True)
+class Hide(Command):
+    """[E] Run for the nearest deep gas at best speed, then slow to warp 1 (where only probes can find her)."""
+    name: ClassVar[str] = "hide"
+
+    def channels(self) -> tuple[str, ...]:
+        return ("helm",)
+
+    def validate(self, world: World, ship: Ship) -> None:
+        from ..probing import deep_point
+
+        if ship.cls.is_base:
+            raise Rejected(f"{ship.cls.name}s are immobile.")
+        if not world.terrain or deep_point(world.terrain, ship.x, ship.y) is None:
+            raise Rejected("There's no nebula to hide in, Captain.")
+
+    def apply(self, world: World, ship: Ship) -> None:
+        from ..probing import deep_point
+
+        at = deep_point(world.terrain, ship.x, ship.y)
+        if at is None:
+            return
+        _end_evasive(world, ship, self)
+        ship.helm_mode = HelmMode.COURSE
+        ship.helm_target = None
+        if at == (ship.x, ship.y):
+            ship.desired_warp = min(ship.desired_warp, SILENT_WARP)
+            world.say(ship, "We're in deep gas already. Holding at warp 1.", "info", speaker="Helm")
+            return
+        ship.hide_at = at
+        if not ship.silent:      # [E] at cruise: flat out, her drives overheat long before the gas (Mac check)
+            ship.desired_warp = min(ship.cls.cruise_warp, ship.max_attainable_warp)
+
+    def describe(self) -> str:
+        return "hide in the nebula"

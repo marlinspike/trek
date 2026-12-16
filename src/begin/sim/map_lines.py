@@ -29,7 +29,7 @@ def own_ship_lines(obs: Observation, s: Ship, is_player: bool, op: AwayOp | None
             gas = map_words.nebula_words(cloud.name, cloud.density(s.x, s.y), HIDDEN_AT)
     return map_words.own_lines(player=is_player, warp=s.warp, cloaked=s.alive and s.cloaked, leaking=obs.leaking(s.id),
                                mission=st.summary(names) if st is not None else "", shuttle=shuttle, boarders=boarders,
-                               gas=gas)
+                               gas=gas, silent=s.alive and s.silent)
 
 
 __all__ = ["own_ship_lines"]

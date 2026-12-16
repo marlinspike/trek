@@ -14,10 +14,14 @@ from typing import TYPE_CHECKING
 
 from ..events import CloakFlash, ContactChanged, Message, ScanCompleted, Tone
 from ..ship import Kind, Ship
-from ..terrain import HIDDEN_AT, PROBE_SIGHT
+from ..ordnance import Probe
+from ..terrain import (
+    GAS_WARP, GLIMPSE_CYCLES, GLIMPSE_RANGE, GLIMPSE_RATE, GLIMPSE_SILENT, HIDDEN_AT, PROBE_NOTICE, PROBE_SIGHT,
+    SILENT_SIGHT,
+)
 
 if TYPE_CHECKING:
-    from ..ordnance import Probe, Torpedo
+    from ..ordnance import Torpedo
     from ..world import World
 
 
@@ -79,6 +83,8 @@ class SideIntel:
 def update_sensors(world: World) -> None:
     rules = world.rules
     ships = list(world.ships.values())
+    if world.terrain:
+        _roll_glimpses(world, ships)
     for side, intel in world.intel.items():
         platforms: list[tuple[float, float, float]] = []
         probes_at: list[tuple[float, float]] = []      # [E] sensor probes: the only eyes that work in nebula gas
@@ -109,6 +115,8 @@ def update_sensors(world: World) -> None:
             ratio = math.inf if hidden else true_ratio
             if world.terrain and not hidden:
                 ratio = _through_gas(world, s, platforms, probes_at, ratio)   # [E] nebulae (sim/terrain.py)
+                if ratio > rules.sensor_haze_limit and s.glimpse > 0 and s.glimpse_side == side:
+                    ratio = GLIMPSE_HAZE * rules.sensor_haze_limit        # [E] a fleeting fix: hazy, not identified
             if s.solution > 0 and s.solution_side == side:
                 hidden, ratio = False, min(true_ratio, 1.0)   # [E] a seeker's hit: her exact fix, whatever the range
             sweeping = any(o.side == side and o.sweep > 0 for o in ships)
@@ -134,36 +142,93 @@ def update_sensors(world: World) -> None:
                     first = not c.ever
                     c.ever = True
                     world.emit(ContactChanged(world.tick, side, s.id, True))
-                    if not first and side == world.player_side:
+                    glimpsed = s.glimpse > 0 and s.glimpse_side == side and ratio > 1.0   # [E] said already
+                    if not first and side == world.player_side and not glimpsed:
                         world.emit(Message(world.tick, f"Contact regained: {world.label(side, s.id)}.",
                                            Tone.CAUTION, visible_to=frozenset({side})))
             elif c.visible:
                 c.ghost = s.cloaked and s.cls.cloak_fire and c.trail < world.tick
                 c.visible = False
                 world.emit(ContactChanged(world.tick, side, s.id, False))
-                if side == world.player_side:
+                if side == world.player_side and not _glimpse_ended(world, s, side):
                     cloud = world.terrain.cloud_at(s.x, s.y) if world.terrain else None
                     what = "cloaked" if s.cloaked else (f"lost in the {cloud.name}" if cloud is not None
                                                         else "out of sensor range")
                     world.emit(Message(world.tick, f"Lost contact with {world.label(side, s.id)} ({what}).",
                                        Tone.CAUTION, visible_to=frozenset({side})))
 
-        vis: set[int] = set()
-        ordnance: list[Torpedo | Probe] = [*world.torpedoes, *world.probes]
-        for o in ordnance:
-            if o.side == side:
+        intel.visible_ordnance = _ordnance_seen(world, side, ships, platforms, probes_at)
+
+
+
+def _ordnance_seen(world: World, side: int, ships: list[Ship], platforms: list[tuple[float, float, float]],
+                   probes_at: list[tuple[float, float]]) -> set[int]:
+    """The rounds and probes `side` can see: its own; in the gas, only those near its probes [E]; a stopped sensor
+    probe only from close by [E]; the rest within its platforms' reach for so small a thing."""
+    vis: set[int] = set()
+    reflect = world.rules.probe_reflect
+    ordnance: list[Torpedo | Probe] = [*world.torpedoes, *world.probes]
+    for o in ordnance:
+        if o.side == side:
+            vis.add(o.id)
+            continue
+        if isinstance(o, Probe) and o.listening:
+            if any(sh.side == side and sh.alive and (o.x - sh.x) ** 2 + (o.y - sh.y) ** 2 <= PROBE_NOTICE ** 2
+                   for sh in ships):
                 vis.add(o.id)
-                continue
-            if world.terrain and world.gas(o.x, o.y) >= HIDDEN_AT:   # [E] a round in the gas: only a probe sees it
-                if any((o.x - px) ** 2 + (o.y - py) ** 2 <= PROBE_SIGHT * PROBE_SIGHT for px, py in probes_at):
-                    vis.add(o.id)
-                continue
-            for px, py, r in platforms:
-                reach = r * rules.probe_reflect
-                if (o.x - px) ** 2 + (o.y - py) ** 2 <= reach * reach:
-                    vis.add(o.id)
-                    break
-        intel.visible_ordnance = vis
+            continue
+        if world.terrain and world.gas(o.x, o.y) >= HIDDEN_AT:
+            if any((o.x - px) ** 2 + (o.y - py) ** 2 <= PROBE_SIGHT * PROBE_SIGHT for px, py in probes_at):
+                vis.add(o.id)
+            continue
+        for px, py, r in platforms:
+            reach = r * reflect
+            if (o.x - px) ** 2 + (o.y - py) ** 2 <= reach * reach:
+                vis.add(o.id)
+                break
+    return vis
+
+GLIMPSE_HAZE = 0.75    # [E] how hazy a glimpse is: well into the haze band, so the fix is rough and unidentified
+
+
+def glimpse_chance(observer: Ship, target: Ship, distance: float) -> float:
+    """[E] The chance, per cycle, that `observer`'s crew catches a fleeting fix on `target` hidden in nebula gas:
+    the best sensors and a confident crew, close by, against a ship moving fast enough to stir the gas. A silent
+    ship (`GLIMPSE_SILENT`) or a silent observer (her own active scans are off) all but never."""
+    if distance >= GLIMPSE_RANGE or observer.silent or not observer.alive:
+        return 0.0
+    skill = observer.sophistication ** 2 * (1.0 + 0.5 * observer.morale_factor)
+    stir = 0.35 + 0.65 * min(1.0, abs(target.warp) / GAS_WARP)
+    near = 1.0 - distance / GLIMPSE_RANGE
+    quiet = GLIMPSE_SILENT if target.silent else 1.0
+    return max(0.0, GLIMPSE_RATE * skill * stir * near * quiet)
+
+
+def _glimpse_ended(world: World, s: Ship, side: int) -> bool:
+    """[E] She slipped back into the gas as a glimpse ran out: expected, so not called out as a lost contact."""
+    return s.glimpse_side == side and s.glimpse <= 0 and world.tick - s.glimpse_tick <= world.rules.ticks_per_cycle
+
+
+def _roll_glimpses(world: World, ships: list[Ship]) -> None:
+    """[E] Once a tick, each ship hidden in gas may be glimpsed by the nearest enemy crew in range."""
+    per_tick = 1.0 / world.rules.ticks_per_cycle
+    for s in ships:
+        if not s.alive or s.glimpse > 0 or s.cloaked or world.gas(s.x, s.y) < HIDDEN_AT:
+            continue
+        foes = [(math.hypot(o.x - s.x, o.y - s.y), o) for o in ships if o.alive and o.side != s.side]
+        if not foes:
+            continue
+        d, o = min(foes, key=lambda f: f[0])
+        p = glimpse_chance(o, s, d) * per_tick
+        if p <= 0.0:
+            continue
+        roll = random.Random(((world.seed * 1_000_033 + world.tick) * 7_919 + s.id) * 104_723).random()
+        if roll < p:
+            s.glimpse, s.glimpse_side = GLIMPSE_CYCLES, o.side
+            s.glimpse_tick = world.tick + round(GLIMPSE_CYCLES * world.rules.ticks_per_cycle)
+            if o.side == world.player_side:
+                world.emit(Message(world.tick, f"Science: a glimpse of {world.label(o.side, s.id)} in the gas!",
+                                   Tone.CAUTION, visible_to=frozenset({o.side})))
 
 
 def _through_gas(world: World, s: Ship, platforms: list[tuple[float, float, float]],
@@ -175,8 +240,9 @@ def _through_gas(world: World, s: Ship, platforms: list[tuple[float, float, floa
         return ratio                     # lit by a tachyon burst: the gas hides nothing, for as far as sensors reach
     terrain = world.terrain
     here = terrain.gas(s.x, s.y)
+    sight = SILENT_SIGHT if s.silent else PROBE_SIGHT          # [E] running silent: a probe must all but touch her
     for px, py in probes_at:
-        if (s.x - px) ** 2 + (s.y - py) ** 2 <= PROBE_SIGHT * PROBE_SIGHT:
+        if (s.x - px) ** 2 + (s.y - py) ** 2 <= sight * sight:
             return min(ratio, 1.0)
     limit = world.rules.sensor_haze_limit
     best = math.inf

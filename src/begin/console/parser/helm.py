@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ...sim.commands import CeaseFire, DelegateStation, Evasive, OpenFire, Pursue, SetHelm, StandDown
+from ...sim.commands import CeaseFire, DelegateStation, Evasive, Hide, OpenFire, Pursue, RunSilent, SetHelm, StandDown
 from ..tokens import ParseError, Tokens
 from ..vocab import FILLER, HAVE_WORDS, STATION_WORDS
 from .base import KEEP_MIN, ParserBase, ParseResult
@@ -131,6 +131,16 @@ class HelmVerbs(ParserBase):
             self._v_evasive(tok, res)    # 'evade' with no ship to run from: evasive manoeuvres
             return
         self._pursue(tok, res, True)
+
+    def _v_silent(self, tok: Tokens, res: ParseResult) -> None:
+        """silent [running] [on|off] [E]: warp 1 at most, active scans off; in the gas only a probe close by finds us."""
+        off = any(w in ("off", "cancel", "stop", "end", "belay", "normal") for w in tok.rest())
+        res.commands.append(self._cmd(RunSilent, on=not off))
+
+    def _v_hide(self, tok: Tokens, res: ParseResult) -> None:
+        """hide [in the nebula] [E]: run for the nearest deep gas, then slow to warp 1."""
+        tok.rest()
+        res.commands.append(self._cmd(Hide))
 
     def _v_evasive(self, tok: Tokens, res: ParseResult) -> None:
         """evasive [manoeuvres|action] [on|off]: the helm dodges incoming torpedoes until the next navigation order."""

@@ -38,7 +38,7 @@ from .hulls import MIN_HULL_PX, draw_hull, hull_pixel_scale, transform
 from .starfield import Starfield
 from . import nebula
 from .nebula import NebulaLayer
-from ..sim.terrain import HIDDEN_AT, Terrain
+from ..sim.terrain import HIDDEN_AT, PROBE_LISTEN, PROBE_SIGHT, Terrain
 from . import gfx, stealth
 from .hive_marks import CRITICAL_LABEL_PX, HiveMark, adaptation_rings, critical_ring, dormant_veil, hive_mark
 from .labels import Ask, Placer, Spot, fade as name_fade
@@ -62,6 +62,8 @@ LIT_CACHE = 96             # lit copies of ship art kept, keyed by the art and t
 _LIT: dict[tuple[pygame.Surface, tuple[int, ...]], pygame.Surface] = {}
 LOST_NOTE = (186, 176, 200)                  # [E] "lost 12s" under a lost contact
 NEBULA_NOTE = (200, 186, 226)                # [E] the line under our ship in a nebula: pale lavender, clear on the gas
+PHASER_RING_ALPHA = 120   # [E] our phaser reach, dashed: a little stronger than the faint rings
+RING_ALPHA = 70           # [E] faint rings (our sensor range, a probe's hearing) are translucent cyan, never darkened
 FOUND_EASE = 0.5                              # [E] seconds a ship found again glides from her guess to her fix
 MAP_DIM = (164, 177, 199)                     # [E] quiet words under our ships, still clear on the gas
 LOST_PALE = (226, 216, 238)                  # [E] a lost contact's colour is paled toward this: clear on the gas
@@ -207,6 +209,7 @@ class TacticalView:
     _glow: pygame.Surface | None = None
     _lights: list[Light] = field(default_factory=list)
     _label_rects: list[pygame.Rect] = field(default_factory=list)   # labels drawn this frame
+    _names_were: list[pygame.Rect] = field(default_factory=list)    # last frame's names: probe codes yield to them [E]
     _range_tag: tuple[float, float] | None = None    # where 'phaser' goes by our range ring this frame
     _names: list[Callable[[], object]] = field(default_factory=list)   # ships' names, drawn after every hull
     _label_more: dict[int, int] = field(default_factory=dict)      # a group's named ship: how many more fly with her
@@ -616,6 +619,7 @@ class TacticalView:
         keep = [*self.keep_out, *self._aim_marks] + ([self.scale_rect.inflate(8, 8)] if self.scale_rect.w else [])
         spots = self.labels.place(asks, self.cam.rect, self._hulls, keep)
         self._label_rects = [sp.rect for sp in spots.values()]
+        self._names_were = list(self._label_rects)      # last frame's names, for what is drawn before them
         n = len(asks)
         glide: dict[int, tuple[float, float]] = {}
         finals = {k: sp.rect for k, sp in spots.items()}
@@ -912,11 +916,12 @@ class TacticalView:
         sx, sy = cam.to_screen(p[0], p[1])
         rr = me.cls.banks_range * cam.zoom
         if 12 < rr < 4000:
-            self._dashed_circle(surf, theme.dim(theme.FRIEND, 0.45), (sx, sy), rr)
+            self._dashed_circle(overlay, (*theme.FRIEND, PHASER_RING_ALPHA), (sx, sy), rr)   # translucent: shows over gas
             self._range_tag = (sx + rr * 0.707 + 4, sy - rr * 0.707 - 6)   # named after the ships: see `_range_label`
         sr = me.sensor_range() * cam.zoom
         if 12 < sr < 6000 and self._gas_at(p) < HIDDEN_AT:     # [E] deep in a nebula the ring would mean nothing
-            gfx.draw.circle(surf, theme.dim(theme.FRIEND, 0.22), (sx, sy), int(sr), 1)
+            # [E] translucent, not darkened: a dimmed cyan read as black over the bright gas (Mac check, 2026-12-16)
+            gfx.draw.circle(overlay, (*theme.FRIEND, RING_ALPHA), (sx, sy), int(sr), 1)
         if self.show_arcs:
             for b in me.banks:
                 c = b.mount.arc_center + p[2]
@@ -1446,10 +1451,29 @@ class TacticalView:
                     tags.append(box)                       # two salvos side by side: one count, never one over another
         else:
             col = f.torpedo_color if f is not None else theme.PROBE
-            gfx.draw.circle(surf, col, (sx, sy), 4, 1)
-            gfx.draw.circle(surf, col, (sx, sy), 1)
-            if o.code:
+            if o.stop is not None or o.listening > 0:
+                col = theme.FRIEND if o.friendly else col      # ours in our own colour: never read as a threat
+                self._sensor_probe(surf, overlay, o, sx, sy, col)
+            else:
+                gfx.draw.circle(surf, col, (sx, sy), 4, 1)
+                gfx.draw.circle(surf, col, (sx, sy), 1)
+            code_box = pygame.Rect(int(sx + 7), int(sy - 6), theme.text_width(o.code, 10, "mono"), 12) if o.code else None
+            if code_box is not None and code_box.collidelist(self._names_were) < 0:   # [E] a ship's name wins over a probe's code
                 theme.text(surf, o.code, (sx + 7, sy - 6), theme.dim(col, 0.9), 10, "mono")
+
+    def _sensor_probe(self, surf: pygame.Surface, overlay: pygame.Surface | None, o: OrdnanceView, sx: float, sy: float,
+                      col: theme.Color) -> None:
+        """[E] A sensor probe sent to stop and listen: a small diamond. Stopped and listening, a faint ring shows
+        how far it hears into the gas (`PROBE_SIGHT`), fading as its listening time runs out."""
+        r = 4.5
+        gfx.draw.polygon(surf, col, [(sx, sy - r), (sx + r, sy), (sx, sy + r), (sx - r, sy)], 1)
+        if o.listening <= 0:
+            return
+        gfx.draw.circle(surf, col, (sx, sy), 1)
+        ring = PROBE_SIGHT * self.cam.zoom
+        if o.friendly and overlay is not None and 14 <= ring <= max(self.cam.rect.w, self.cam.rect.h):
+            left = min(1.0, o.listening / PROBE_LISTEN)          # translucent cyan: it shows over bright gas too
+            gfx.draw.circle(overlay, (*col, round(RING_ALPHA + 70 * left)), (sx, sy), ring, 1)
 
     @staticmethod
     def _velocity_leader(surf: pygame.Surface, sx: float, sy: float, heading: float, warp: float, k: float,

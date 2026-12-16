@@ -10,6 +10,7 @@ from ...sim.commands import (
     SplitFire, TurnMounts,
 )
 from ...sim.objectives import ENGAGE_GROUP
+from ...sim.probing import at_bearing, fan_points, picket_point, reckon
 from ...sim.ship import BankRole, FireMode, PDDoctrine
 from ..tokens import ParseError, Tokens, aim_ahead, take_aim
 from ..vocab import AIM_FIRST, AIM_HELP, FILLER, WEAPONS, is_num, match_word, system_word
@@ -21,7 +22,8 @@ _REST = ("rest", "others", "remaining", "remainder", "other", "everything", "els
 _NUMBER_WORDS = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7",
                  "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12", "won": "1", "too": "2",
                  "for": "4", "ate": "8"}
-_REST_MARK = (-1,)      # a clause's mounts: whatever of that weapon no other clause named
+_REST_MARK = (-1,)
+_GAS_WORDS = ("nebula", "neb", "cloud", "gas", "nebulae")      # a clause's mounts: whatever of that weapon no other clause named
 
 
 def spoken_mounts(toks: list[str]) -> list[str]:
@@ -369,7 +371,38 @@ class WeaponVerbs(ParserBase):
         self._fire(tok, res, "tube", False)
 
     def _v_probe(self, tok: Tokens, res: ParseResult) -> None:
+        """`probe` as a verb [E]: `probe nebula` fans sensor probes across the nearest cloud (to the last fixes of
+        ships lost in it first); `probe <ship>` sends one to where we lost her in the gas; `probe <bearing> <range>`
+        to a point. Each stops there and listens. Anything else ('probe 1 at tal') fires the launchers as before."""
+        tok.skip_filler()
+        if tok.take_word(*_GAS_WORDS):
+            self._probe_points(res, fan_points(self.obs.terrain(), self.obs.hostile_contacts(), self.ship.x, self.ship.y),
+                               "There's no nebula to probe, Captain.")
+            return
+        if is_num(tok.peek()) and is_num(tok.peek(1)) and float(tok.peek(1) or 0) > 100:
+            brg = tok.number("bearing")
+            rng = tok.number("range")
+            self._probe_points(res, [at_bearing(self.ship.x, self.ship.y, brg, rng)], "")
+            return
+        start = tok.i
+        sid = None if is_num(tok.peek()) or tok.is_word("all") else self.resolve_ship(tok, allow_none=True)
+        c = self.obs.contact(sid) if sid is not None else None
+        if c is not None and not c.visible and self.obs.gas(c.x, c.y) > 0.0:
+            at = reckon(self.obs.terrain(), c)
+            res.commands.append(self._cmd(LaunchProbe, points=(at,), sensor=True, target=c.id))
+            return
+        tok.i = start
         self._fire(tok, res, "launcher", False)
+
+    def _probe_points(self, res: ParseResult, points: list[tuple[float, float]], none: str) -> None:
+        if not points:
+            raise ParseError(none)
+        res.commands.append(self._cmd(LaunchProbe, points=tuple(points), sensor=True))
+
+    def _v_picket(self, tok: Tokens, res: ParseResult) -> None:
+        """`picket` [E]: park a sensor probe off our beam to stop and listen; it hears ships in the gas we can't."""
+        tok.rest()
+        self._probe_points(res, [picket_point(self.ship.x, self.ship.y, self.ship.course)], "")
 
     def _v_fire(self, tok: Tokens, res: ParseResult) -> None:
         w, all_given = self._weapon(tok, "phaser")
