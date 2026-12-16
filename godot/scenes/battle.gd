@@ -34,7 +34,7 @@ var backdrop: ColorRect
 var log_panel: BridgeLog
 var order_line: OrderLine
 var _pointing_script: Variant = null   # a script's "point 3": the mouse rests on ship 3 from then on
-var proposal: ProposalCard
+var proposal: MapCards          # the officers' cards and the banners over the map (bridge._draw_proposal and co.)
 var status: StatusBar
 var voice: VoiceLink
 var mic_pill: MicPill
@@ -184,7 +184,10 @@ func _build_ui() -> void:
 	order_line.typing.connect(_on_typing)
 	order_line.field.text_changed.connect(func(_t: String) -> void: _keystroke())
 	ui.add_child(order_line)
-	proposal = ProposalCard.new()
+	proposal = MapCards.new()
+	proposal.link = link
+	proposal.answer = _answer
+	proposal.say = func(words: String) -> void: link.request("orders.say", {"text": words})
 	ui.add_child(proposal)
 	mic_pill = MicPill.new()
 	ui.add_child(mic_pill)
@@ -199,6 +202,7 @@ func _build_ui() -> void:
 	ui.add_child(side)
 	views = Views.new()
 	views.side = side
+	views.cards = proposal
 	views.link = link
 	views.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(views)
@@ -240,7 +244,9 @@ func _layout() -> void:
 	var log_h := log_panel.whole_lines(order_line.position.y - 4 - log_top)
 	log_panel.position = Vector2(bottom.position.x + 10, log_top)
 	log_panel.size = Vector2(bottom.size.x - 20, log_h)
-	proposal.position = Vector2(view.rect.get_center().x - 250, view.rect.end.y - 150)
+	proposal.position = view.rect.position
+	proposal.size = view.rect.size
+	proposal.console = Rect2(order_line.position - view.rect.position, order_line.size)
 	mic_pill.size = mic_pill.custom_minimum_size
 	mic_pill.position = Vector2(view.rect.end.x - 6 - mic_pill.size.x, log_panel.position.y - 4 - mic_pill.size.y)
 	(backdrop.material as ShaderMaterial).set_shader_parameter("res", size)
@@ -275,6 +281,8 @@ func _on_picture(p: Dictionary) -> void:
 	status.picture = p
 	side.show_picture(p, map.catalogue)
 	bottom_bar.picture = p
+	proposal.picture = p
+	proposal.catalogue = map.catalogue
 	views.picture = p
 	views.catalogue = map.catalogue
 	status.styles = map.catalogue.get("styles", {})
@@ -537,9 +545,10 @@ func _process(delta: float) -> void:
 	map.now = now
 	map.preview = order_line.previewed if order_line.field.has_focus() else []
 	map.keep_out = []                         # the cards over the map, as last drawn: names keep off them
-	for card: Control in [proposal, mic_pill]:
-		if card != null and card.is_visible_in_tree():
-			map.keep_out.append(card.get_global_rect())
+	for box: Rect2 in proposal.boxes:
+		map.keep_out.append(Rect2(box.position + proposal.position, box.size))
+	if mic_pill.is_visible_in_tree():
+		map.keep_out.append(mic_pill.get_global_rect())
 	if order_line.field.has_focus():
 		order_line.point_at(pointed_ship())   # the preview follows the mouse from ship to ship
 	effects.now = now
@@ -559,7 +568,7 @@ func _process(delta: float) -> void:
 	var bm := backdrop.material as ShaderMaterial
 	bm.set_shader_parameter("cam", view.centre)
 	bm.set_shader_parameter("drift", _drift)
-	proposal.show_proposal(session.get("proposal"), now, _focused)
+	proposal.typing = _focused and typing
 	sounds.focus = 1.0 if _focused else 0.0
 	var warp := 0.0
 	var player: Variant = p.get("player")
@@ -646,8 +655,8 @@ func _follow_ship(delta: float) -> void:
 		if at != null:
 			me = Vector2((at as Vector3).x, (at as Vector3).y)
 	var cover := 0.0                       # the officer's card at the foot of the map (battle_scene._bottom_cover)
-	if proposal != null and proposal.is_visible_in_tree():
-		cover = minf(proposal.size.y + 18.0, view.rect.size.y * 0.45)
+	if proposal != null and proposal.proposal_box.size.y > 0.0:
+		cover = minf(proposal.proposal_box.size.y + 18.0, view.rect.size.y * 0.45)
 	view.follow(me, _foes(), _foes(true), delta, cover)
 
 

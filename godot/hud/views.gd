@@ -5,6 +5,7 @@ extends PanelKit
 ## over, as the Pygame screen draws them (render._damage_view, _scan_view, _draw_printout, UI.draw_tooltip).
 
 var side: SideColumn
+var cards: PanelKit               # the cards over the map: their buttons have tips too
 var map_rect := Rect2()
 var now := 0.0
 
@@ -32,6 +33,8 @@ func _draw() -> void:
 	var tip := tip_here()
 	if tip == "":
 		tip = side.tip_here()
+	if tip == "" and cards != null:
+		tip = cards.tip_here()
 	_tooltip(tip)
 
 

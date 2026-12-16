@@ -1,0 +1,293 @@
+class_name MapCards
+extends PanelKit
+## The cards and banners over the map, as the Pygame screen draws them: an officer's proposal low on the map
+## (or a chip above the order line while the captain types; bridge._draw_proposal), what each officer is doing
+## at the top left (officer_view.draw_panel), the conn and evasive banners across the top (render._draw_conn_banner,
+## _draw_evasive_banner), and reinforcements' countdowns at the top right (render._map_overlay_text).
+##
+## It covers the map but takes only clicks on its own cards: the rest go on to the map.
+
+const PANEL_W := 470.0           # officer_view.PANEL_W
+const GAUGE_W := 84.0            # officer_view.GAUGE_W: the bar of a long job's progress
+const ROLE_WORDS := {"conn": "has the conn", "helm": "at the helm", "evasive": "evasive manoeuvres"}
+const STATION_COLOR := {"helm": Look.ALLY, "tactical": Look.PHASER, "engineering": Look.GOOD, "science": Look.CREW}
+
+var typing := false               # the captain is typing: the proposal folds to a chip above the order line
+var console := Rect2()            # the order line, in this layer's coordinates
+var answer: Callable              # (yes: bool, choice: int) -> void
+var say: Callable                 # (words: String) -> void: a console line, as clicking a banner says it
+var top := 36.0                   # where the officers' panel may start (below the status line)
+var boxes: Array[Rect2] = []      # the cards drawn this frame, in this layer's coordinates (names keep off them)
+var proposal_box := Rect2()       # the proposal's card this frame (empty when none, or folded to the chip)
+var _born := 0.0
+var _text := ""
+var _clock := 0.0
+
+
+func _init() -> void:
+	super()
+	framed = false
+	clip_contents = false
+	mouse_filter = Control.MOUSE_FILTER_PASS
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	super(delta)
+
+
+func _draw() -> void:
+	spots.clear()
+	boxes.clear()
+	proposal_box = Rect2()
+	if picture.is_empty():
+		return
+	var s: Dictionary = picture.get("session", {})
+	var banner_top := 10.0 + (36.0 if bool(s.get("paused", false)) and not _over() else 0.0)
+	var banner: Variant = _conn_banner(s, banner_top)
+	if banner is Rect2:
+		boxes.append(banner)
+	_inbound(s)
+	var at := Vector2(14, top)
+	for b: Rect2 in boxes:
+		if b.position.x < at.x + PANEL_W and b.end.x > at.x and b.end.y > at.y:
+			at.y = b.end.y + 4             # below a banner it would cover
+	var panel: Variant = _activity(s, at)
+	if panel is Rect2:
+		boxes.append(panel)
+	var card: Variant = _proposal(s)
+	if card is Rect2:
+		boxes.append(card)
+		proposal_box = card
+
+
+func _over() -> bool:
+	return bool(picture.get("outcome", {}).get("over", false))
+
+
+# ------------------------------------------------------------------ the officers at work
+
+func _officer_name(id: String) -> String:
+	var o: Variant = picture.get("session", {}).get("officers", {}).get(id)
+	return str(o.get("name", id)) if o is Dictionary else id
+
+
+## What each officer is doing: their name and job, the step they're on, and how the job stands.
+func _activity(s: Dictionary, at: Vector2) -> Variant:
+	var acts: Array = s.get("activity", [])
+	if acts.is_empty():
+		return null
+	var tick := int(picture.get("tick", 0))
+	var rows: Array = []                     # [text, colour, size, family, gauge or null]
+	for a: Dictionary in acts:
+		var role := str(a.get("role", ""))
+		rows.append(["%s  ·  %s" % [_officer_name(str(a.get("officer_id", ""))).to_upper(), ROLE_WORDS.get(role, role)],
+			Look.CREW, 12, "ui-semibold", null])
+		var fresh := tick - int(a.get("since", 0)) < 2 * 10
+		var col := Look.CAUTION if str(a.get("kind", "")) == "evade" else (Look.TEXT if fresh else Look.TEXT_DIM)
+		rows.append([str(a.get("doing", "")), col, 13, "ui", null])
+		var gauge: Variant = a.get("gauge")
+		if str(a.get("progress", "")) != "" or gauge != null:
+			rows.append([str(a.get("progress", "")), Look.TEXT_DIM, 12, "ui", gauge])
+	var h := 12.0 + 6.0 * (acts.size() - 1)
+	for r: Array in rows:
+		h += int(r[2]) + 6
+	var box := Rect2(at, Vector2(PANEL_W, h))
+	_card(box, Look.BG_PANEL_HI, Look.dim(Look.CREW, 0.6), 4)
+	var y := at.y + 7
+	for i in rows.size():
+		var r: Array = rows[i]
+		if i > 0 and str(r[3]) == "ui-semibold":
+			y += 6
+		var x := at.x + 10
+		if r[4] != null:                     # a long job's progress: a bar, then what it means
+			bar(Rect2(x, y + 4, GAUGE_W, 6), float(r[4]), Look.CREW, Look.dim(Look.CREW, 0.22))
+			x += GAUGE_W + 8
+		text(_cut(str(r[0]), at.x + PANEL_W - 10 - x, int(r[2]), str(r[3])), Vector2(x, y), r[1], int(r[2]), str(r[3]))
+		y += int(r[2]) + 6
+	return box
+
+
+# ------------------------------------------------------------------ banners
+
+## Who has the conn, when it isn't the captain (click: take the bridge back); else evasive manoeuvres.
+func _conn_banner(s: Dictionary, at_y: float) -> Variant:
+	var boss: Variant = s.get("in_command")
+	if boss != null:
+		var msg := "%s HAS THE CONN  ·  say \"I have the bridge\" to take it back" % _officer_name(str(boss)).to_upper()
+		var box := _banner(msg, at_y, Look.CREW)
+		add(box, func() -> void: _say("I have the bridge"), "Take the bridge back")
+		return box
+	var me: Dictionary = own()
+	if not bool(me.get("evasive", false)):
+		return null
+	var dodging := false
+	for a: Dictionary in s.get("activity", []):
+		dodging = dodging or (str(a.get("role", "")) == "evasive" and str(a.get("kind", "")) == "evade")
+	var msg := "EVASIVE MANOEUVRES  ·  " + ("dodging torpedoes" if dodging else "watching for torpedoes") + \
+		"  ·  any helm order ends them"
+	var box := _banner(msg, at_y, Look.CAUTION if dodging else Look.FRIEND)
+	add(box, func() -> void: _say("evasive off"), "End evasive manoeuvres (or give any helm order)")
+	return box
+
+
+func _banner(msg: String, at_y: float, col: Color) -> Rect2:
+	var w := width_of(msg, 13, "ui-semibold") + 32.0
+	var box := Rect2(roundf(size.x / 2.0 - w / 2.0), at_y, w, 28)
+	_card(box, Look.BG_PANEL_HI, col, 4, 2.0)
+	text(msg, box.get_center(), col, 13, "ui-semibold", "center")
+	return box
+
+
+## Reinforcements on the way, at the top right: a countdown that pulses as they get close.
+func _inbound(s: Dictionary) -> void:
+	var y := 48.0
+	for row: Array in s.get("inbound", []):
+		var eta := float(row[1])
+		var pulse := 0.5 + 0.5 * sin(_clock * TAU / 0.9) if eta < 15.0 else 1.0
+		var col := Look.TEXT_DIM.lerp(Look.GOOD, 0.4 + 0.6 * pulse)
+		boxes.append(text("%s  ·  ETA %4.0f cycles" % [str(row[0]), eta], Vector2(size.x - 14, y), col, 13, "mono",
+			"topright"))
+		y += 20.0
+
+
+# ------------------------------------------------------------------ an officer's proposal
+
+## The waiting proposal, low on the map, or a chip above the order line while the captain types.
+func _proposal(s: Dictionary) -> Variant:
+	var waiting: Variant = s.get("proposal")
+	if not waiting is Dictionary:
+		_text = ""
+		return null
+	var p: Dictionary = waiting.get("proposal", {})
+	var words := str(p.get("text", ""))
+	if words != _text:
+		_text = words
+		_born = _clock - float(p.get("age", 0.0))
+	var life := maxf(0.5, float(waiting.get("life", 8.0)))
+	var left := clampf(1.0 - (_clock - _born) / life, 0.0, 1.0)
+	var station := str(p.get("station", ""))
+	var col: Color = STATION_COLOR.get(station, Look.CREW)
+	var edge := Look.CAUTION if bool(p.get("urgent", false)) else col
+	var name := str(p.get("name", ""))
+	if typing:
+		var msg := "%s: %s" % [name, words]
+		var keys := "Ctrl+Y make it so"
+		var w := minf(console.size.x - 20.0, width_of(msg, 12) + width_of(keys, 11) + 60.0)
+		var chip := Rect2(console.end.x - w - 4, console.position.y - 52, w, 24)
+		_round(chip, Look.BG_PANEL_HI, 4)
+		_round(chip, edge, 4, false)
+		station_mark(self, station, Vector2(chip.position.x + 12, chip.get_center().y), 5.0, col)
+		text(msg, chip.position + Vector2(24, 4), Look.TEXT, 12)
+		text(keys, Vector2(chip.end.x - 10, chip.position.y + 5), Look.CAUTION, 11, "ui-semibold", "topright")
+		return null
+	var choices: Array = p.get("choices", [])
+	var text_w := width_of(words, 15) + width_of(name.to_upper(), 11, "ui-semibold")
+	if not choices.is_empty():
+		var sum := 60.0
+		for c: Dictionary in choices:
+			sum += width_of(str(c.get("label", "")), 13) + 52.0
+		text_w = maxf(text_w, sum)
+	var w := minf(size.x - 16.0, maxf(420.0, minf(floorf(size.x * 0.86), text_w + 76.0)))
+	var h := 74.0 if not choices.is_empty() else 56.0
+	var box := Rect2(roundf(size.x / 2.0 - w / 2.0), size.y - 18.0 - h, w, h)
+	_shadow(box)
+	_round(box, Color(Look.BG_PANEL_HI, 232.0 / 255.0), 6)
+	_round(box, edge, 6, false)
+	station_mark(self, station, box.position + Vector2(18, 18), 6.0, col)
+	text(name.to_upper(), box.position + Vector2(32, 11), col, 11, "ui-semibold")
+	var tx := box.position.x + 32.0 + width_of(name.to_upper(), 11, "ui-semibold") + 12.0
+	text(_cut(words, box.end.x - tx - 10.0, 15), Vector2(tx, box.position.y + 8), Look.TEXT, 15)
+	if choices.is_empty():
+		_yes_no(box, p)
+	else:
+		_choices(box, choices)
+	draw_rect(Rect2(box.position.x + 6, box.end.y - 3, floorf((box.size.x - 12) * left), 2), Look.dim(col, 0.8))
+	return box
+
+
+func _yes_no(box: Rect2, p: Dictionary) -> void:
+	var x := box.position.x + 32.0
+	for pair: Array in [["Y", "make it so"], ["N", "belay"]]:
+		var k := str(pair[0])
+		var label := str(pair[1])
+		var kr := Rect2(x, box.position.y + 31, 20, 18)
+		_key_cap(kr, k)
+		text(label, kr.position + Vector2(26, 2), Look.TEXT_DIM, 12)
+		var yes := k == "Y"
+		add(Rect2(kr.position, Vector2(28 + width_of(label, 12), 18)), func() -> void: _answer(yes, 0), "%s (%s)" % [label, k])
+		x = kr.end.x + 16.0 + width_of(label, 12)
+	text("→ " + str(p.get("line", "")), Vector2(box.end.x - 14, box.position.y + 33), Look.TEXT_FAINT, 11, "mono", "topright")
+
+
+## A beaten ship's fate, one key each: the choices spread across the box, N belays all of them.
+func _choices(box: Rect2, choices: Array) -> void:
+	var x := box.position.x + 32.0
+	var right := box.end.x - 12.0 - width_of("belay", 12) - 34.0
+	for i in choices.size():
+		var c: Dictionary = choices[i]
+		var kr := Rect2(x, box.position.y + 36, 20, 20)
+		_key_cap(kr, str(i + 1))
+		var full := str(c.get("label", ""))
+		var room := maxf(40.0, right - kr.end.x - 10.0) if i == choices.size() - 1 else width_of(full, 13) + 2.0
+		var label := _cut(full, room, 13)
+		text(label, kr.position + Vector2(27, 2), Look.TEXT, 13)
+		var hit := Rect2(kr.position, Vector2(30 + width_of(label, 13), 20))
+		var n := i
+		add(hit, func() -> void: _answer(true, n), "%s (%d): %s" % [full, i + 1, str(c.get("line", ""))])
+		x = hit.end.x + 18.0
+	var nr := Rect2(box.end.x - 12.0 - width_of("belay", 12) - 28.0, box.position.y + 37, 20, 18)
+	_key_cap(nr, "N")
+	text("belay", nr.position + Vector2(26, 2), Look.TEXT_DIM, 12)
+	add(Rect2(nr.position, Vector2(28 + width_of("belay", 12), 18)), func() -> void: _answer(false, -1), "belay (N)")
+
+
+func _key_cap(r: Rect2, k: String) -> void:
+	_round(r, Look.BG_INPUT, 3)
+	_round(r, Look.BORDER_HI, 3, false)
+	text(k, r.get_center(), Look.TEXT, 11, "mono", "center")
+
+
+func _answer(yes: bool, choice: int) -> void:
+	if answer.is_valid():
+		answer.call(yes, choice)
+
+
+func _say(words: String) -> void:
+	if say.is_valid():
+		say.call(words)
+
+
+func _card(box: Rect2, fill: Color, edge: Color, radius: int, width := 1.0) -> void:
+	_shadow(box)
+	_round(box, fill, radius)
+	if width > 1.0:
+		draw_rect(box.grow(-width / 2.0), edge, false, width)
+	else:
+		_round(box, edge, radius, false)
+
+
+## A soft shadow under a card, so it sits above the map (theme.shadow): only the rim past the card shows.
+func _shadow(box: Rect2) -> void:
+	for i in 4:
+		var grow := 2.0 + 2.0 * i
+		draw_rect(Rect2(box.position + Vector2(0, 4), box.size).grow(grow), Color(0, 0, 0, 0.10 - 0.02 * i))
+
+
+## Helm a chevron, tactical a diamond, engineering a hexagon, science a ring (subtitles.station_mark).
+static func station_mark(ci: CanvasItem, station: String, c: Vector2, r: float, col: Color) -> void:
+	match station:
+		"helm":
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-r, r * 0.6), c + Vector2(0, -r * 0.7), c + Vector2(r, r * 0.6)]),
+				col, 2.0, true)
+		"tactical":
+			ci.draw_polyline(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0),
+				c + Vector2(0, -r)]), col, 2.0, true)
+		"engineering":
+			var pts := PackedVector2Array()
+			for k in 7:
+				var a := deg_to_rad(60.0 * k + 30.0)
+				pts.append(c + Vector2(cos(a), sin(a)) * r)
+			ci.draw_polyline(pts, col, 2.0, true)
+		_:
+			ci.draw_arc(c, r, 0.0, TAU, 24, col, 2.0, true)
