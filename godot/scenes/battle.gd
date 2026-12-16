@@ -436,7 +436,8 @@ func _on_news(items: Array) -> void:
 			"Show":                            # a page over the battle: 'debrief' when it ends
 				var page := str(item.get("overlay", ""))
 				var ending := bool(item.get("ending", false))
-				if ending and _depart(func() -> void: overlays.show_news(page, ending)):
+				# the battle's end, or the captain's 'quit' (a debrief without the ending flag): she goes to warp first
+				if (ending or page == "debrief") and _depart(func() -> void: overlays.show_news(page, ending)):
 					continue                       # the page opens when she has gone to warp
 				overlays.show_news(page, ending)
 			"Ticked":
@@ -1042,10 +1043,15 @@ func _arrive() -> void:
 ## Leaving the battle (it is over and our ship is still with us): she goes to warp, seen from outside with the
 ## camera placed by how it went, then from the bridge; `then` opens the debrief. False if there is no departure.
 func _depart(then: Callable) -> bool:
-	if _departed or not _films_warp() or warp_scene.playing():
+	if _departed or not _films_warp():
 		return false
+	if warp_scene.playing():            # the battle ended while she was still arriving: leave once that is done
+		warp_scene.finished.connect(func() -> void:
+			if not _depart(then):
+				then.call(), CONNECT_ONE_SHOT | CONNECT_DEFERRED)
+		return true
 	var p := link.picture
-	var me: Dictionary = p.get("own", {}).get(str(p.get("player", -1)), {})
+	var me: Dictionary = p.get("own", {}).get(str(int(p.get("player", -1))), {})
 	if me.is_empty() or not bool(me.get("alive", me.get("exists", true))):
 		return false
 	_departed = true
@@ -1604,6 +1610,8 @@ func _ask_counsel(force: bool) -> void:
 ## Leave the battle. Until the Godot screen has its own menus (the plan's phase 4) that also closes the game;
 ## a soak run (--again) starts the next battle instead.
 func _leave() -> void:
+	if _depart(_leave):          # she goes to warp first, then the battle is left (_depart plays once)
+		return
 	link.request("battle.leave", {}, func(_r: Variant, _e: Variant) -> void:
 		if args.has("again"):
 			var next := {"preset": args["preset"]} if args.has("preset") else {"quick": int(args.get("quick", "1")) + _battles}

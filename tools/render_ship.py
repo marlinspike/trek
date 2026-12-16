@@ -17,6 +17,7 @@ from __future__ import annotations
 import math
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import pygame
@@ -58,8 +59,21 @@ def _poly_mask(x: np.ndarray, y: np.ndarray, pts: list[tuple[float, float]]) -> 
     return inside
 
 
-def render(heading: float) -> pygame.Surface:
-    step = 1.0 / (PX * SS)
+class Design(NamedTuple):
+    """The ship as maps over a top-down grid of hull units: what the sprites are lit from, and the 3D model's
+    shape and paint (tools/bake_ship_mesh.py)."""
+    x: np.ndarray            # hull-unit x of each sample (starboard +)
+    y: np.ndarray            # hull-unit y (forward +)
+    H: np.ndarray            # height of the top surface, 0 off the ship
+    part: np.ndarray         # 1 saucer 2 neck 3 hull 4 pylon 5 nacelle, 0 none
+    base: np.ndarray         # albedo, linear 0..1
+    em: np.ndarray           # light of its own: windows, grilles, bussard caps, deflector, impulse, nav lights
+    warp: np.ndarray         # where that light is the warp drive's (grilles and caps), which brightens at warp
+    shapes: dict[int, tuple[np.ndarray, np.ndarray]]   # each part whole, as if alone: (mask, top height)
+
+
+def design(step: float) -> Design:
+    """The design sampled every `step` hull units."""
     xs = np.arange(X0, X1, step)
     ys = np.arange(Y1, Y0, -step)
     x, y = np.meshgrid(xs, ys)
@@ -67,8 +81,13 @@ def render(heading: float) -> pygame.Surface:
     part = np.zeros(x.shape, np.int8)          # 1 saucer 2 neck 3 hull 4 pylon 5 nacelle
     rng = np.random.default_rng(1701)
 
+    shapes: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+
     def put(mask: np.ndarray, h: np.ndarray, pid: int) -> None:
         nonlocal H
+        had = shapes.get(pid)
+        own = np.where(mask, h, -1e9) if had is None else np.where(mask, h, had[1])
+        shapes[pid] = (mask if had is None else had[0] | mask, own)
         take = mask & (h > H)
         H = np.where(take, h, H)
         part[take] = pid
@@ -103,26 +122,6 @@ def render(heading: float) -> pygame.Surface:
 
     ship = part > 0
     H = np.where(ship, H, 0.0)
-
-    # normals from the combined height field (units of hull units)
-    gy, gx = np.gradient(H, step)
-    gx, gy = np.clip(gx, -6, 6), np.clip(-gy, -6, 6)            # rows run downward in y
-    N = _norm(np.stack([-gx, -gy, np.ones_like(H)], axis=-1))
-
-    # the light turns against the ship, so on screen it always comes from the same side
-    a = math.radians(heading)
-    def ship_frame(v: tuple[float, float, float]) -> np.ndarray:
-        lx, ly, lz = v
-        return _norm(np.array([lx * math.cos(a) - ly * math.sin(a), lx * math.sin(a) + ly * math.cos(a), lz]))
-    # heading is clockwise on screen; rotating the ship clockwise = rotating the light counter-clockwise
-    L, Rm = ship_frame(LIGHT), ship_frame(RIM)
-    V = np.array([0.0, 0.0, 1.0])
-    Hv = _norm(L + V)
-
-    ndl = np.clip(N @ L, 0, 1)
-    spec = np.clip(N @ Hv, 0, 1) ** 48
-    rim = np.clip(N @ Rm, 0, 1) ** 2 * (1 - N[..., 2]) ** 0.6
-    fill = 0.5 + 0.5 * N[..., 1] * 0.3
 
     # albedo: hull plating, a touch warmer on the saucer, darker nacelles
     base = np.zeros(x.shape + (3,))
@@ -165,18 +164,9 @@ def render(heading: float) -> pygame.Surface:
     bay = (part == 3) & (np.abs(x) < 2.6) & (y < -29.0)
     base[bay] *= 0.35
 
-    # ambient occlusion: where the surroundings stand higher
-    ao = np.clip(1.0 - np.clip(_blur(H, int(1.6 * PX * SS)) - H, 0, None) * 0.07, 0.6, 1.0)
-    ao = np.where(ship, ao, 1.0)
-
-    light = 0.14 * fill + 1.12 * ndl
-    col = base * (light * ao)[..., None]
-    col += (spec * 0.7 * ao)[..., None] + (np.clip(N @ Hv, 0, 1) ** 8 * 0.08 * ao)[..., None]
-    col += rim[..., None] * np.array([0.28, 0.42, 0.62]) * 0.9
-    col += ((1 - N[..., 2]) ** 3 * 0.25)[..., None] * np.array([0.5, 0.65, 0.9])     # a cool fresnel edge
-
     # emissive: windows, nacelle grilles, bussard caps, deflector halo, navigation lights
     em = np.zeros(x.shape + (3,))
+    warp = np.zeros(x.shape, bool)
     def dots(cx: np.ndarray, cy: np.ndarray, r: float, colr: tuple[float, float, float], where: np.ndarray) -> None:
         for px, py in zip(cx, cy):
             m = ((x - px) ** 2 + (y - py) ** 2 < r * r) & where
@@ -195,12 +185,14 @@ def render(heading: float) -> pygame.Surface:
         seg = np.abs(((dy + 40.0) / 1.5) % 1.0 - 0.5) < 0.36
         grille = (part == 5) & (np.abs(np.abs(dx) - 2.5) < 0.38) & (dy > -14.0) & (dy < 12.0) & seg
         em[grille] = (0.22, 0.5, 1.0)
+        warp |= grille
         spine = (part == 5) & (np.abs(dx) < 0.35) & (dy > -16.0) & (dy < 14.0)
         base[spine] *= 0.8
         # bussard caps: the front of each nacelle glows red-orange
         k = np.clip(1 - ((dx / 2.6) ** 2 + ((dy - 18.2) / 2.0) ** 2), 0, 1)
         cap = (part == 5) & (k > 0)
         em[cap] = np.maximum(em[cap], np.stack([k, 0.34 * k ** 1.5, 0.12 * k ** 2], axis=-1)[cap] * 1.1)
+        warp |= cap
     # impulse engines at the back of the saucer, and lights in the shuttle bay
     imp = on_s & (np.abs(np.abs(x) - 3.2) < 1.6) & (np.abs(y - 0.4) < 0.45)
     em[imp] = (0.85, 0.2, 0.1)
@@ -211,6 +203,43 @@ def render(heading: float) -> pygame.Surface:
 
     deflector = np.exp(-((x / 3.2) ** 2 + ((y + 2.0) / 1.6) ** 2)) * ((part == 3) | (part == 2))
     em += deflector[..., None] * np.array([1.0, 0.66, 0.32]) * 0.8
+
+    return Design(x, y, H, part, base, em, warp, shapes)
+
+
+def render(heading: float) -> pygame.Surface:
+    step = 1.0 / (PX * SS)
+    x, y, H, part, base, em, _, _ = design(step)
+    ship = part > 0
+    # normals from the combined height field (units of hull units)
+    gy, gx = np.gradient(H, step)
+    gx, gy = np.clip(gx, -6, 6), np.clip(-gy, -6, 6)            # rows run downward in y
+    N = _norm(np.stack([-gx, -gy, np.ones_like(H)], axis=-1))
+
+    # the light turns against the ship, so on screen it always comes from the same side
+    a = math.radians(heading)
+    def ship_frame(v: tuple[float, float, float]) -> np.ndarray:
+        lx, ly, lz = v
+        return _norm(np.array([lx * math.cos(a) - ly * math.sin(a), lx * math.sin(a) + ly * math.cos(a), lz]))
+    # heading is clockwise on screen; rotating the ship clockwise = rotating the light counter-clockwise
+    L, Rm = ship_frame(LIGHT), ship_frame(RIM)
+    V = np.array([0.0, 0.0, 1.0])
+    Hv = _norm(L + V)
+
+    ndl = np.clip(N @ L, 0, 1)
+    spec = np.clip(N @ Hv, 0, 1) ** 48
+    rim = np.clip(N @ Rm, 0, 1) ** 2 * (1 - N[..., 2]) ** 0.6
+    fill = 0.5 + 0.5 * N[..., 1] * 0.3
+
+    # ambient occlusion: where the surroundings stand higher
+    ao = np.clip(1.0 - np.clip(_blur(H, int(1.6 * PX * SS)) - H, 0, None) * 0.07, 0.6, 1.0)
+    ao = np.where(ship, ao, 1.0)
+
+    light = 0.14 * fill + 1.12 * ndl
+    col = base * (light * ao)[..., None]
+    col += (spec * 0.7 * ao)[..., None] + (np.clip(N @ Hv, 0, 1) ** 8 * 0.08 * ao)[..., None]
+    col += rim[..., None] * np.array([0.28, 0.42, 0.62]) * 0.9
+    col += ((1 - N[..., 2]) ** 3 * 0.25)[..., None] * np.array([0.5, 0.65, 0.9])     # a cool fresnel edge
 
     col = col * (1.0 - np.clip(em.max(axis=-1, keepdims=True) * 2.0, 0, 0.85)) + em
     # bloom: a soft glow around everything emissive, spilling past the hull

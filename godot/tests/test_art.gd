@@ -27,3 +27,12 @@ func test_a_faint_wash_is_as_faint_as_pygame_s_over_the_dark_map() -> void:
 	assert_float(pow(w.a, 1.0 / 2.2)).is_equal_approx(18.0 / 255.0, 0.0001)
 	assert_float(w.a).is_less(0.01)
 	assert_float(Look.wash(Look.GOOD, 1.0).a).is_equal(1.0)
+
+
+func test_the_warp_scenes_enterprise_is_the_baked_heavy_cruiser() -> void:
+	var mesh := StarshipModel.model_mesh()
+	assert_int(mesh.get_surface_count()).is_equal(1)
+	var box := mesh.get_aabb()
+	assert_float(box.size.z).is_greater(box.size.x)          # longer than she is wide, forward along −Z
+	assert_float(box.size.x).is_greater(box.size.y)          # wider than she is tall
+	assert_float(box.position.z).is_less(-6.0)               # the saucer leads

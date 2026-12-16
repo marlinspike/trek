@@ -60,6 +60,16 @@ func _ready() -> void:
 	add_child(_white)
 	visible = false
 	set_process(false)
+	_warm()
+
+
+## Draw the outside view once, hidden, as the scene is made: the graphics card builds the ship's and the
+## lights' shaders then, during loading, not with a half-second stall the first time the outside shot opens.
+func _warm() -> void:
+	_camera.position = Vector3(9.0, 2.0, 12.0)
+	_camera.look_at(Vector3.ZERO)
+	_flash.visible = true
+	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 ## Play these shots one after another; `finished` after the last (or when the captain skips).
@@ -69,6 +79,7 @@ func play(shots: Array, seed: int = 1701) -> void:
 	_rng.seed = seed
 	size = get_viewport_rect().size      # under a CanvasLayer the anchors alone leave it unsized
 	_shots = shots.duplicate()
+	_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	visible = true
 	set_process(true)
 	_next()
