@@ -40,6 +40,50 @@ static func make(e: Dictionary, colour: Color, style: String, strip: float, to: 
 	return b
 
 
+## A point held in a ship's frame (beams.Anchor): which ship, how far along her course and to her starboard, and
+## the course she had when it was taken, so a cone can turn with her.
+static func anchor(id: int, along: float, right: float, course: float) -> Dictionary:
+	return {"id": id, "along": along, "right": right, "course": course}
+
+
+## The world point (x, y) as seen from a ship at `pose` (x, y, course) (Anchor.of).
+static func anchor_of(id: int, pose: Vector3, x: float, y: float) -> Dictionary:
+	var a := deg_to_rad(pose.z)
+	var dx := x - pose.x
+	var dy := y - pose.y
+	return anchor(id, dx * sin(a) + dy * cos(a), dx * cos(a) - dy * sin(a), pose.z)
+
+
+## Where an anchored point is with her ship at `pose` (Anchor.at).
+static func anchor_at(an: Dictionary, pose: Vector3) -> Vector2:
+	var a := deg_to_rad(pose.z)
+	var along := float(an["along"])
+	var right := float(an["right"])
+	return Vector2(pose.x + along * sin(a) + right * cos(a), pose.y + along * cos(a) - right * sin(a))
+
+
+## [E] The shot rides on the ships that fired and took it (Beam.follow): each end is put back where its ship is
+## drawn now, so a beam leaves the bank as she moves and turns, and stays on her target as the target does.
+## `pose_of`: (ship id) -> Vector3 (x, y, course) or null.
+static func follow(b: Dictionary, pose_of: Callable) -> void:
+	var shooter: Variant = b.get("shooter")
+	if shooter is Dictionary:
+		var p: Variant = pose_of.call(int(shooter["id"]))
+		if p is Vector3:
+			var at := anchor_at(shooter, p)
+			b["x0"] = at.x
+			b["y0"] = at.y
+			b["facing"] = fposmod(float(b["facing"]) + (p as Vector3).z - float(shooter["course"]), 360.0)
+			shooter["course"] = (p as Vector3).z
+	var struck: Variant = b.get("struck")
+	if struck is Dictionary:
+		var q: Variant = pose_of.call(int(struck["id"]))
+		if q is Vector3:
+			var at := anchor_at(struck, q)
+			b["x1"] = at.x
+			b["y1"] = at.y
+
+
 ## (charge ends, tip arrives, tail starts in, gone), seconds from the shot (Beam.timeline).
 static func timeline(b: Dictionary) -> Array:
 	var defensive: bool = b["defensive"]
@@ -228,8 +272,11 @@ static func _light(ci: CanvasItem, soft: Texture2D, p: Vector2, radius: float, c
 	ci.draw_texture_rect(soft, Rect2(p - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false, _lit(c, k))
 
 
+## A colour to add at strength `k`. The Pygame overlay adds in screen (sRGB) terms; this layer adds in linear
+## light (HDR 2D), where a faint addition shows several times brighter, so add what reads as `k` on screen.
 static func _lit(c: Color, k: float) -> Color:
-	return Color(c.r, c.g, c.b, clampf(k, 0.0, 1.0))
+	var a := clampf(k, 0.0, 1.0)
+	return Color(Color(c.r * a, c.g * a, c.b * a).srgb_to_linear(), 1.0)
 
 
 static func _ease_out(t: float) -> float:

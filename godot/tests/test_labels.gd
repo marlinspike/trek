@@ -32,3 +32,17 @@ func test_a_pile_gives_way_but_ours_always_shows_and_off_map_names_dont() -> voi
 	assert_bool(out.has(0)).is_true()
 	assert_int(out.size()).is_less(40)
 	assert_int(Labels.new().place([Labels.ask(9, Vector2(900, 150), 10, 60, 14, 2.0, false)], AREA, []).size()).is_equal(0)
+
+
+func test_a_name_already_shown_keeps_its_claim_and_lingers_past_the_edge() -> void:
+	var p := Labels.new()
+	p.place([Labels.ask(5, Vector2(390, 150), 10, 40, 14, 3.0, false)], AREA, [])
+	# a nearer ship's name now wants the same spot: the one already shown keeps it
+	var both := p.place([Labels.ask(6, Vector2(392, 150), 10, 40, 14, 2.0, false),
+		Labels.ask(5, Vector2(390, 150), 10, 40, 14, 3.0, false)], AREA, [])
+	assert_bool(both.has(5)).is_true()
+	# her ship drifts just past the map's edge: her name stays until she is clearly gone
+	var past := p.place([Labels.ask(5, Vector2(400 + Labels.EDGE_SLACK - 5, 150), 10, 40, 14, 3.0, false)], AREA, [])
+	assert_bool(past.has(5)).is_true()
+	var fresh := Labels.new().place([Labels.ask(5, Vector2(410, 150), 10, 40, 14, 3.0, false)], AREA, [])
+	assert_bool(fresh.has(5)).is_false()

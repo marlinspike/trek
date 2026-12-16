@@ -20,8 +20,10 @@ from ..sim.commands import (
     ConfigureAutoload, ControlProbe, DelegateStation, Dock, Scan, SelectTarget, SetFireMode, SetPhaserSpread,
     SetPointDefense, SetShields, Tractor, Transport, split_locks,
 )
+from ..console import hud_words
+from ..console.hud_words import PD_TIP, torpedo_summary, tube_state
 from ..sim.ship import SHIELD_FACINGS
-from ..sim.ship import BankRole, FireMode, Kind, PDDoctrine, Ship, repair_words
+from ..sim.ship import BankRole, FireMode, Kind, PDDoctrine, Ship
 from ..sim.ship import bank_bears, bank_ready
 from . import theme
 from .hulls import draw_hull, transform
@@ -37,7 +39,10 @@ if TYPE_CHECKING:
 
 MODE_LETTER = {FireMode.MANUAL: "M", FireMode.ASSISTED: "A", FireMode.AUTOMATIC: "★"}
 MODE_CYCLE = [FireMode.MANUAL, FireMode.ASSISTED, FireMode.AUTOMATIC]
-PD_CYCLE = [PDDoctrine.OFF, PDDoctrine.CONSERVATIVE, PDDoctrine.BALANCED, PDDoctrine.AGGRESSIVE]
+TONES: dict[str, theme.Color] = {   # the colours of core words' tones (console/hud_words.py)
+    "good": theme.GOOD, "caution": theme.CAUTION, "alert": theme.ALERT, "dim": theme.TEXT_DIM, "text": theme.TEXT,
+    "repair": theme.REPAIR, "repair-dim": theme.dim(theme.REPAIR, 0.7),
+}
 SUB_GROUPS = [None, "shields", "power", "crew", "weapons", "propulsion", "sensors"]
 
 
@@ -60,37 +65,6 @@ class Panel:
 
 
 BANK_GLOW = 0.55      # seconds a phaser bank's button glows after it fires
-PD_TIP = ("Point defense: phasers shoot down incoming torpedoes and probes on their own. Click (or V) cycles "
-          "off, conservative (reserved banks, imminent threats), balanced (reserved banks, plus free ones against a "
-          "dangerous salvo) and aggressive (any idle bank). Right-click turns it off or back on. "
-          "Right-click a phaser bank to reserve it for point defense. Console: 'pd balanced'.")
-
-
-def tube_state(ship: Ship, i: int) -> tuple[str, str]:
-    """What tube `i` holds, as (state, mark): state is loaded, arming, empty, damaged or dry (magazine empty);
-    mark is the ordnance in it, or the one it is loading, in capitals ("MK7")."""
-    t = ship.tubes[i]
-    if t.loaded:
-        return "loaded", t.loaded.ordnance.upper()
-    mark = (t.load_ordnance or "").upper()
-    if not t.intact:
-        return "damaged", mark
-    if ship.torps_remaining <= 0:
-        return "dry", mark
-    if not t.autoload and not t.manual_load_pending:
-        return "empty", mark
-    return "arming", mark
-
-
-def torpedo_summary(ship: Ship) -> tuple[int, int, str]:
-    """(tubes loaded, tubes, the marks loaded or loading, "MK7" or "MK7/MK8"), for the one-line readout."""
-    states = [tube_state(ship, i) for i in range(len(ship.tubes))]
-    marks: list[str] = []
-    for st, mark in states:
-        if mark and st in ("loaded", "arming") and mark not in marks:
-            marks.append(mark)
-    return sum(st == "loaded" for st, _ in states), len(states), "/".join(marks)
-
 
 SPLIT_COLORS = (theme.CAUTION, theme.CREW)     # the target's tag (amber, as her brackets), the other ship's (lavender)
 
@@ -118,12 +92,10 @@ def split_tags(hud: BattleScene, ship: Ship) -> dict[int, tuple[str, str, theme.
 def pd_button(surf: pygame.Surface, hud: BattleScene, ship: Ship, r: pygame.Rect, short: bool = False) -> None:
     """One button for point defense: its posture in words, click cycles it, right-click turns it off or back on."""
     pd = ship.pd_doctrine
-    nxt = PD_CYCLE[(PD_CYCLE.index(pd) + 1) % len(PD_CYCLE)]
-    flip = PDDoctrine.BALANCED if pd == PDDoctrine.OFF else PDDoctrine.OFF
-    word = pd.value
+    nxt, flip = hud_words.pd_next(pd)
+    labels = hud_words.pd_labels(pd)
     room = r.width - 8
-    label = next((t for t in (f"Point defense: {word}", f"PD: {word}", f"PD {word}")
-                  if not short and theme.text_width(t, 12, "display") <= room), f"PD: {word}")
+    label = next((t for t in labels if not short and theme.text_width(t, 12, "display") <= room), labels[1])
     hud.ui.button(surf, r, label, lambda: hud.issue(SetPointDefense(ship_id=ship.id, doctrine=nxt)), PD_TIP,
                   active=pd != PDDoctrine.OFF, accent=theme.GOOD,
                   right=lambda: hud.issue(SetPointDefense(ship_id=ship.id, doctrine=flip)))
@@ -206,13 +178,7 @@ def _morale_tag(surf: pygame.Surface, hud: BattleScene, ship: Ship, at: tuple[in
     if theme.text_width(tag, 11) > hover.right - at[0]:
         tag = f"{shown:.0f}"            # a narrow panel: the number, the word in the tooltip
     theme.text(surf, tag, at, col, 11)
-    f = ship.morale_factor
-    r = hud.obs.rules
-    effect = ("no effect on the crew's work" if abs(f) < 0.05 else
-              f"repairs {r.morale_repair * f:+.0%}, torpedo loading {r.morale_reload * f:+.0%}, "
-              f"point defense and aim {r.morale_accuracy * f:+.0%}")
-    hud.ui.add(hover, lambda: None, f"Morale {m:.0f} of 100 ({morale_words(m)}): {effect}. Damage and losses lower it; "
-                                    "hits, kills, repairs and 'address crew' raise it.")
+    hud.ui.add(hover, lambda: None, hud_words.morale(ship, hud.obs.rules).tip)
 
 
 def diagram_legend(surf: pygame.Surface, x: int, y: int, width: int = 380) -> None:
@@ -261,8 +227,7 @@ class OwnShipPanel(Panel):
         theme.text(surf, sub, (rect.x + 12, y + 20), status_col if not ship.alive else theme.TEXT_DIM, 12)
         box = pygame.Rect(rect.x + 8, y + 40, 168, rect.bottom - y - 48)
         fixing, hull_fixing = hud.obs.repairs(ship.id)
-        hud.ui.add(box, lambda: hud.toggle_overlay("damage"),
-                   "Damage assessment (I). Dots are systems, coloured by health; rings mark repairs.")
+        hud.ui.add(box, lambda: hud.toggle_overlay("damage"), hud_words.DAMAGE_TIP)
         detail = hud.hud_detail or rect.collidepoint(hud.ui.mouse)    # the rest of the numbers, on hover
         hull_diagram(surf, ship, box, repairing=fixing, ui=hud.ui, on_click=lambda: hud.toggle_overlay("damage"),
                      numbers=detail, tweens=hud.tweens)
@@ -302,7 +267,7 @@ class OwnShipPanel(Panel):
             theme.text(surf, f"+{p.generation:.0f}  −{p.consumption:.0f}/cyc", (x + 92, yy), theme.TEXT, 12, "mono")
         else:
             net = p.generation - p.consumption
-            theme.text(surf, "charging" if net >= 0 else "draining", (x + 92, yy), theme.TEXT if net >= 0 else theme.CAUTION, 12)
+            theme.text(surf, hud_words.power(ship), (x + 92, yy), theme.TEXT if net >= 0 else theme.CAUTION, 12)
         yy += 17
         cap = max(1.0, p.capacity)
         theme.text(surf, "Battery", (x, yy), theme.TEXT_DIM, 12)
@@ -313,54 +278,27 @@ class OwnShipPanel(Panel):
         yy += 19
         _torpedo_row(surf, hud, ship, x, yy, rect.right - x - 92 - 8, detail)
         yy += 18
-        rp = repair_words(ship.repair_priority)
         who = hud.crew.repair_officer(ship)
-        n = len(fixing) + (1 if hull_fixing else 0)
-        boosting = ship.engine_boost > 0.0
-        if n == 0:
-            rp = "nothing to repair"
-        elif boosting:   # the engine boost took a team off them [E]
-            room = rect.right - x - 92 - 8
-            rp = next((t for t in (f"{n} · slowed · team on engines", f"{n} · slowed · engines", f"{n} · slowed")
-                       if theme.text_width(t, 12, "mono") <= room), f"{n} · slowed")
-        else:
-            rp = f"{n} · {rp}" + (f" · {who.name.split()[0]}" if who is not None else "")
-        _kv(surf, x, yy, "Repairs", rp, (theme.dim(theme.REPAIR, 0.7) if boosting else theme.REPAIR) if n else theme.TEXT_DIM)
-        team = (f"An engineering team is on the engines, so the other repairs run at "
-                f"{hud.obs.rules.boost_repair_share * 100:.0f}% speed ('boost off' sends them back). ") if boosting else ""
-        hud.ui.add(pygame.Rect(x, yy, rect.right - x - 8, 16), lambda: hud.toggle_overlay("damage"),
-                   team + f"{n} under repair{' including the hull' if hull_fixing else ''}; priority: "
-                   f"{repair_words(ship.repair_priority, 'none')}; "
-                   + (f"{who.name} directs the crews ('repair manual' to take them back)" if who is not None
-                      else "'repair auto' lets an officer direct the crews"))
+        line = hud_words.repairs(ship, len(fixing), hull_fixing, who.name if who is not None else None, hud.obs.rules)
+        room = rect.right - x - 92 - 8
+        rp = next((t for t in line.tries if theme.text_width(t, 12, "mono") <= room), line.tries[-1])
+        _kv(surf, x, yy, "Repairs", rp, TONES[line.tone])
+        hud.ui.add(pygame.Rect(x, yy, rect.right - x - 8, 16), lambda: hud.toggle_overlay("damage"), line.tip)
         yy += 22
         bw = (rect.right - x - 12) // 2 - 3
         anyup = any(s.up for s in ship.shields)
         hud.ui.button(surf, pygame.Rect(x, yy, bw, 22), "Lower shields" if anyup else "Raise shields",
-                      lambda: hud.issue(SetShields(ship_id=ship.id, up=not anyup)), "Toggle all shields (G)")
+                      lambda: hud.issue(SetShields(ship_id=ship.id, up=not anyup)), hud_words.SHIELDS_TIP)
         pd_button(surf, hud, ship, pygame.Rect(x + bw + 6, yy, bw, 22))
 
 
 def _torpedo_row(surf: pygame.Surface, hud: BattleScene, ship: Ship, x: int, y: int, room: int, detail: bool) -> None:
     """Torpedoes at a glance, on every window size: how many tubes are loaded, with what, and what is left."""
-    loaded, n, marks = torpedo_summary(ship)
-    if not ship.tubes:
-        _kv(surf, x, y, "Torpedoes", "none fitted", theme.TEXT_DIM)
-        return
-    left = "" if ship.cls.torps_carried >= 1000 else f"{ship.torps_remaining} left"
-    tries = [" · ".join(w for w in (f"{loaded}/{n} loaded", marks, left) if w),
-             " · ".join(w for w in (f"{loaded}/{n}", marks, left) if w), f"{loaded}/{n} {marks}".strip(), f"{loaded}/{n}"]
-    if detail:
-        tries.insert(0, tries[0] + f" · {ship.probes_remaining} probes")
-    words = next((t for t in tries if theme.text_width(t, 12, "mono") <= room), tries[-1])
-    arming = any(tube_state(ship, i)[0] == "arming" for i in range(n))
-    col = theme.GOOD if loaded else theme.CAUTION if arming else theme.TEXT_DIM
-    _kv(surf, x, y, "Torpedoes", words, col)
-    hud.ui.add(pygame.Rect(x, y, room + 92, 16), lambda: hud.side_tabs.show(WeaponsPanel),
-               f"{loaded} of {n} tubes loaded"
-               + (f" with {marks}" if marks else "") + (f"; {ship.torps_remaining} torpedoes in the magazine" if left else "")
-               + f"; {ship.probes_remaining} probes. The Weapons panel shows each tube. Hover the panel for more numbers"
-               " ('hud detail' keeps them).")
+    line = hud_words.torpedoes(ship, detail)
+    words = next((t for t in line.tries if theme.text_width(t, 12, "mono") <= room), line.tries[-1])
+    _kv(surf, x, y, "Torpedoes", words, TONES[line.tone])
+    if line.tip:
+        hud.ui.add(pygame.Rect(x, y, room + 92, 16), lambda: hud.side_tabs.show(WeaponsPanel), line.tip)
 
 
 def _drives_row(surf: pygame.Surface, hud: BattleScene, ship: Ship, x: int, y: int, width: int) -> None:
@@ -381,13 +319,7 @@ def _drives_row(surf: pygame.Surface, hud: BattleScene, ship: Ship, x: int, y: i
     span = pygame.Rect(x + 92, y + 14, width, 2)
     if boosting:
         theme.bar(surf, span, left / max(1e-6, rules.boost_cycles), theme.REPAIR, bg=theme.dim(theme.REPAIR, 0.18))
-        tip = (f"Engine boost: a team keeps the drives cooler, so they run {(rules.boost_endurance - 1) * 100:.0f}% "
-               f"longer before they overheat. {left:.0f} cycles left; other repairs are slower till it ends "
-               "('boost off' to end it now).")
-    else:
-        tip = ("Drive heat. Above cruise warp they heat up, and past the limit one burns out. "
-               "Ask engineering for all she's got ('boost') and a team keeps them cooler for a while.")
-    hud.ui.add(pygame.Rect(x, y, width + 92, 17), lambda: None, tip)
+    hud.ui.add(pygame.Rect(x, y, width + 92, 17), lambda: None, hud_words.drives_tip(ship, rules))
 
 
 # ------------------------------------------------------------------ target

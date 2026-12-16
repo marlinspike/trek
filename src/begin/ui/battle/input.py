@@ -14,7 +14,8 @@ from ...crew.proposals import Proposal
 from ...sim.commands import Pursue, Scan, SelectTarget, SetHelm, SetPointDefense, SetShields
 from ...sim.ship import Ship
 from .. import theme
-from ..hud import PD_CYCLE, SUB_GROUPS
+from ...console.hud_words import pd_next
+from ..hud import SUB_GROUPS
 from .common import FKEYS, SPEEDS
 from .state import SceneState
 
@@ -357,7 +358,7 @@ def _cycle_aim(s: BattleScene, p: Ship, shift: bool) -> None:
 
 
 def _cycle_pd(s: BattleScene, p: Ship, shift: bool) -> None:
-    nxt = PD_CYCLE[(PD_CYCLE.index(p.pd_doctrine) + 1) % len(PD_CYCLE)]
+    nxt = pd_next(p.pd_doctrine)[0]
     s.issue(SetPointDefense(ship_id=p.id, doctrine=nxt))
     s.toast = (f"Point defense: {nxt.value}", theme.GOOD, 2.0)
 

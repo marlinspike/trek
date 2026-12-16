@@ -76,7 +76,11 @@ each of our ships carries her helm's standing order (`helm_mode`, `helm_target`,
 of our ships carries her map `label` ("Yorktown · docked", "Uranus — destroyed") and the `lines` under it (our
 warp and CLOAKED, an ally's standing orders, a shuttle's away team, "boarders aboard: 3"), notes like a contact's,
 where `inline` puts a note on the same line as the one before. Both `orders.say` and `orders.preview` take
-`pointing`, the ship under the mouse, so "fire at him" means her.
+`pointing`, the ship under the mouse, so "fire at him" means her. Since protocol 7 the side panels' words come from the game
+too (`console/hud_words.py`, `console/target_words.py`): each of our ships carries `panel` (the torpedo, repair,
+morale, power and point-defence lines with their tones and tooltips) and `ally_summary`, her tubes carry `state`
+and `arc`, a scanned contact's systems carry `aim` and `tip` and the contact her schematic's `rows`, and the
+catalogue carries the panels' fixed tooltips (`tips`) and the career styles' names (`styles`).
 
 The screen commands with the battle methods: `orders.say {text: "red alert"}` is a line typed at the console,
 exactly as the Pygame console takes it, and the officers answer in the news. `orders.fire_phasers`,

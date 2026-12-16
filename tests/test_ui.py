@@ -132,7 +132,7 @@ def test_single_key_controls(scene) -> None:  # type: ignore[no-untyped-def]
     """Every one-key control does what the controls list says, with and without Shift."""
     scene, _ = scene
     from begin.sim.ship import PDDoctrine
-    from begin.ui.hud import PD_CYCLE
+    from begin.console.hud_words import PD_CYCLE
 
     def press(key: int, mod: int = 0) -> None:
         scene.handle(pygame.event.Event(pygame.KEYDOWN, key=key, mod=mod, unicode=""))
