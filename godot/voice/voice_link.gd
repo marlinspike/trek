@@ -18,6 +18,7 @@ var mic: Mic
 var state := "idle"               # idle | listening | hearing | testing
 var info: Dictionary = {}         # the game's `voice.ready`: enabled, engine, key, listen, problem
 var muted := false
+var open_page: Callable           # (page: String) -> void: `speak` alone opens the Bridge voices page
 var played := 0                   # officers' lines played (Piper's), for the report
 
 const KEYS := {"right alt": [KEY_ALT, KEY_LOCATION_RIGHT], "right ctrl": [KEY_CTRL, KEY_LOCATION_RIGHT],
@@ -139,6 +140,9 @@ func _on_notice(method: String, p: Dictionary) -> void:
 			_player.stop()
 		"voice.note":
 			_say(str(p.get("text", "")), str(p.get("tone", "dim")))
+		"voice.page":
+			if open_page.is_valid():
+				open_page.call("voices")
 		"voice.ready":
 			info = p
 			pill.key = str(info.get("key", "right alt"))

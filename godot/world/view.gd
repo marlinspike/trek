@@ -35,6 +35,7 @@ var captain_zoom := START_ZOOM     # the zoom the captain chose (or the start fr
 var close := false
 var released := false              # the captain took the zoom during a close fight: leave it alone until it opens
 var following := true              # C keeps our ship centred; the arrow keys pan and let her go (camera.follow)
+var shake := Vector2.ZERO          # pixels the map is thrown by a heavy blow on our ship, this frame (effects.jolt)
 var lift := 0.0                   # pixels our ship sits above the middle in a close-up, clear of a card low on the map
 var _quiet := 0.0
 var _held := -1.0                  # the zoom the close-up holds (-1: none)
@@ -44,12 +45,12 @@ var _framed := false
 
 ## Screen point of world point (x, y).
 func to_screen(x: float, y: float) -> Vector2:
-	return rect.get_center() + Vector2(x - centre.x, centre.y - y) * zoom
+	return rect.get_center() + shake + Vector2(x - centre.x, centre.y - y) * zoom
 
 
 ## World point of a screen point.
 func to_world(p: Vector2) -> Vector2:
-	var d := (p - rect.get_center()) / zoom
+	var d := (p - shake - rect.get_center()) / zoom
 	return Vector2(centre.x + d.x, centre.y - d.y)
 
 

@@ -20,7 +20,7 @@ signal closed(why: String)
 
 const ALIVE_EVERY := 1.0        # seconds between `screen.alive` in real time; the game waits 3 before giving up
 const CONNECT_WAIT := 60.0      # seconds the game may take to start and call back
-const PROTOCOL := 8              # the protocol this screen speaks (remote/schema.py PROTOCOL_VERSION)
+const PROTOCOL := 9              # the protocol this screen speaks (remote/schema.py PROTOCOL_VERSION)
 const ENDED := "the game ended"
 const NO_CALL := "the game didn't call back"
 const QUIT_WAIT := 3.0          # seconds the game may take to end after we close, before it is stopped
@@ -195,6 +195,9 @@ func _hear(message: Variant) -> void:
 	if hello_params.is_empty():
 		# The first word must be the game's hello, with our password: anything else is not our game.
 		var params: Dictionary = m.get("params", {})
+		if m.get("method") == "server.bye":     # the game couldn't start (no battle to pick up...): say why
+			_close(str(params.get("why", "the game said goodbye")))
+			return
 		if m.get("method") != "server.hello" or params.get("token") != _token:
 			_close("whatever called back didn't know the password")
 			return

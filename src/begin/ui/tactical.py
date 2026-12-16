@@ -37,7 +37,7 @@ from .showpiece import SPRITE_CENTRE_Y, SPRITE_PX, ship_image, ship_lights
 from .hulls import MIN_HULL_PX, draw_hull, hull_pixel_scale, transform
 from .starfield import Starfield
 from . import gfx, stealth
-from .hive_marks import HiveMark, adaptation_rings, critical_ring, dormant_veil, hive_mark
+from .hive_marks import CRITICAL_LABEL_PX, HiveMark, adaptation_rings, critical_ring, dormant_veil, hive_mark
 from .labels import Ask, Placer, Spot, fade as name_fade
 
 if TYPE_CHECKING:
@@ -62,6 +62,7 @@ TORP_TRAIL_POINT = 0.05   # cycles between the points of a torpedo trail
 SEEKER_TRAIL = 4.0        # × a torpedo's trail: a plasma-seeker's winding path lingers [E]
 LABEL_GROUP_PX = 40       # ships closer than this on screen share one name on the map
 LOCK_TIME = 0.35          # seconds the target brackets take to close in
+AIM_UNDER_COUNTDOWN = 18  # the aim under a ship counting down sits this far below her countdown
 BLAST_MIN_PX = 12.0       # the fireball of the smallest ship on screen, pixels
 COLLAPSE = (255, 120, 90)  # a shield giving way flares red
 JOLT_FROM = 8.0           # hull damage in one blow that jolts the map (our ship only)
@@ -201,7 +202,9 @@ class TacticalView:
     labels: Placer = field(default_factory=Placer)                  # where every name goes (see `labels`)
     _name_at: dict[int, tuple[float, float]] = field(default_factory=dict)   # each name's drawn offset from its ship
     keep_out: list[pygame.Rect] = field(default_factory=list)       # the map's own writing: names keep off it
-    _aim_marks: list[pygame.Rect] = field(default_factory=list)     # [E] this frame's "⊕ weapons" under the target
+    _aim_marks: list[pygame.Rect] = field(default_factory=list)     # [E] this frame's "⌖ weapons" under the target
+    _counting: set[int] = field(default_factory=set)   # ships counting down to blowing up, this frame
+    scale_floor: int | None = None           # the printout's top while it is open: the scale bar stands above it
     _asks: list[tuple[Ask, Callable[[Spot, float], None]]] = field(default_factory=list)   # names asking for a place
     _hulls: list[tuple[int, float, float, float]] = field(default_factory=list)   # (ship, x, y, radius) drawn this frame
     _me_at: tuple[float, float] | None = None    # our ship, world units, this frame
@@ -593,7 +596,9 @@ class TacticalView:
     def _countdowns(self, surf: pygame.Surface, overlay: pygame.Surface, obs: Observation) -> None:
         """A ship about to go up: how far the blast will reach."""
         cam = self.cam
+        self._counting = set()
         for sid, x, y, left, reach in obs.countdowns():
+            self._counting.add(sid)
             if cam.visible(x, y, reach + 100):
                 sx, sy = cam.to_screen(x, y)
                 critical_ring(surf, overlay, sx, sy, reach * cam.zoom, left, self.clock,
@@ -828,7 +833,7 @@ class TacticalView:
             px = units * cam.zoom
             if px >= 70:
                 break
-        x, y = r.left + 16, r.bottom - 18
+        x, y = r.left + 16, (r.bottom - 18 if self.scale_floor is None else self.scale_floor - 12)
         gfx.draw.line(surf, theme.TEXT_DIM, (x, y), (x + px, y))
         gfx.draw.line(surf, theme.TEXT_DIM, (x, y - 4), (x, y + 2))
         gfx.draw.line(surf, theme.TEXT_DIM, (x + px, y - 4), (x + px, y + 2))
@@ -1350,8 +1355,9 @@ class TacticalView:
             gfx.draw.line(surf, col, (cx, cy), a2, 2)
         if t < 1.0 and overlay is not None:
             gfx.draw.circle(overlay, (*theme.CAUTION, int(60 * (1 - t))), (int(sx), int(sy)), int(b), 1)
-        if sub:
-            r = theme.text(surf, f"⊕ {sub}", (sx, sy + b + 6), col, 11, anchor="midtop")
+        if sub:                    # under a countdown, if she has one: never over "CORE CRITICAL"
+            below = sy + b + 6 if c.id not in self._counting else max(sy + b + 6, sy + CRITICAL_LABEL_PX + AIM_UNDER_COUNTDOWN)
+            r = theme.text(surf, f"⌖ {sub}", (sx, below), col, 11, anchor="midtop")
             self._aim_marks.append(r.inflate(4, 2))
 
     @staticmethod

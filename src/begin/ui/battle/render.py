@@ -28,6 +28,9 @@ if TYPE_CHECKING:
 LOG_SIZE = 12        # the log's lettering
 LOG_ROW = 16         # pixels from one row of the log to the next
 LOG_INDENT = 14      # a wrapped line's later rows sit this far in, so each line reads as one
+PRINTOUT_PX = 12     # the printout's lettering
+PRINTOUT_ROW = 15    # pixels from one row of the printout to the next
+LOW_CARD_ROOM = 520  # a card at the map's foot goes beside the printout when this much is left, otherwise above it
 
 
 @lru_cache(maxsize=1024)
@@ -61,7 +64,9 @@ class RenderMixin(SceneState):
         obs = self.obs
         p = self.player
         marks = comms_view.mood_marks(obs, self.cam, self.comms, self.map_rect, p.target if p else None)
-        self.view.keep_out = self.stage.cards + comms_view.mark_rects(marks)    # names keep off the cards and marks
+        pr = self.printout_rect()
+        self.view.keep_out = self.stage.cards + comms_view.mark_rects(marks) + ([pr] if pr else [])   # names keep off
+        self.view.scale_floor = pr.top if pr else None       # the scale bar stands above the printout, not under it
         self.view.draw(surf, obs, self.prev, self.now, alpha, self.player_id,
                        p.target if p else None, p.target_subsystem if p else None, self.selected_ally)
         self.ui.add(self.map_rect, lambda: None)
@@ -112,7 +117,8 @@ class RenderMixin(SceneState):
         cards.append(printout)
         self._draw_focus(surf)
         lift = self._proposal_height()
-        area = self.map_rect.inflate(0, -lift).move(0, -lift // 2) if lift else self.map_rect
+        area = self.low_area(self.map_rect)          # off the printout, as the proposal is
+        area = pygame.Rect(area.x, area.y, area.width, max(0, area.height - lift)) if lift else area
         if counsel_box is not None:      # subtitles keep to the open part of the map
             area = area.clip(pygame.Rect(counsel_box.right + 8, area.y, area.right - counsel_box.right - 8, area.height))
         if tbox is not None:             # [E] and clear of the tactic's strip: beside it, or below it if narrow
@@ -152,7 +158,8 @@ class RenderMixin(SceneState):
             msg, col, t = self.toast
             w = theme.text_width(msg, 13) + 24
             r = pygame.Rect(0, 0, w, 30)
-            r.midbottom = (self.map_rect.centerx, self.map_rect.bottom - 14)
+            low = self.low_area(self.map_rect)
+            r.midbottom = (low.centerx, low.bottom - 14)
             theme.shadow(surf, r)
             gfx.draw.rect(surf, theme.BG_PANEL_HI, r, border_radius=4)
             gfx.draw.rect(surf, col, r, 1, border_radius=4)
@@ -394,18 +401,46 @@ class RenderMixin(SceneState):
         self.ui.add(box, lambda: self.run_console("evasive off"), "End evasive manoeuvres (or give any helm order)")
         return box
 
+    def _printout_lines(self: BattleScene) -> list[str]:
+        """The printout's rows that fit the map, each cut to the width the printout takes."""
+        lines = (self.printout or [])[:max(1, min(30, (self.map_rect.height - 54) // PRINTOUT_ROW))]
+        if not lines:
+            return []
+        w = self._printout_width(lines)
+        return [theme.fit(t, PRINTOUT_PX, w - 24, "mono") for t in lines]   # a narrow map: long lines are cut, not run on
+
+    def _printout_width(self: BattleScene, lines: list[str]) -> int:
+        return min(self.map_rect.width - 24, max(theme.text_width(t, PRINTOUT_PX, "mono") for t in lines) + 24)
+
+    def printout_rect(self: BattleScene) -> pygame.Rect | None:
+        """Where the printout sits (the map's lower-left corner), or None while there is none. Taking stock and an
+        officer's check-in have the foot of the map to themselves: the printout steps aside until they close."""
+        if not self.printout or self.stock_open or self.check is not None:
+            return None
+        lines = self.printout[:max(1, min(30, (self.map_rect.height - 54) // PRINTOUT_ROW))]
+        h = PRINTOUT_ROW * len(lines) + 30
+        return pygame.Rect(self.map_rect.x + 12, self.map_rect.bottom - h - 12, self._printout_width(lines), h)
+
+    def low_area(self: BattleScene, r: pygame.Rect) -> pygame.Rect:
+        """`r`, a part of the map whose foot holds a card (a proposal, a spoken line, a notice), kept off the printout:
+        beside it when there is room for a card there, otherwise above it. Cards never cover the printout."""
+        pr = self.printout_rect()
+        if pr is None or not pr.colliderect(r):
+            return r
+        beside = pygame.Rect(pr.right + 8, r.y, r.right - pr.right - 8, r.height)
+        if beside.width >= LOW_CARD_ROOM:
+            return beside
+        return pygame.Rect(r.x, r.y, r.width, max(0, pr.top - 8 - r.y))
+
     def _draw_printout(self: BattleScene, surf: pygame.Surface) -> pygame.Rect | None:
         """The latest Begin text display, in the map's lower-left corner. Returns the area it covers, so the
-        subtitles keep clear of it."""
-        if not self.printout:
+        subtitles and the proposal keep clear of it."""
+        r = self.printout_rect()
+        if r is None:
             return None
-        size = 12
-        lh = 15
-        lines = self.printout[:max(1, min(30, (self.map_rect.height - 54) // lh))]
-        w = min(self.map_rect.width - 24, max(theme.text_width(t, size, "mono") for t in lines) + 24)
-        lines = [theme.fit(t, size, w - 24, "mono") for t in lines]       # a narrow map: long lines are cut, not run on
-        h = lh * len(lines) + 30
-        r = pygame.Rect(self.map_rect.x + 12, self.map_rect.bottom - h - 12, w, h)
+        size = PRINTOUT_PX
+        lh = PRINTOUT_ROW
+        lines = self._printout_lines()
         theme.shadow(surf, r)
         panel = gfx.Surface(r.size, pygame.SRCALPHA)
         panel.fill((*theme.BG_PANEL, 246))     # nearly solid: the map's scale bar mustn't show through the text

@@ -1,7 +1,8 @@
 class_name Rounds
 extends RefCounted
 ## Torpedoes in flight, each race's rounds drawn their own way (ui/torpedo_art.py): photon, disruptor, plasma,
-## pulse and borg. Lines and cores go on the map; the halos are added onto the glow layer.
+## pulse and borg. Lines and cores go on the map; the halos are added onto the glow layer. Both blend in linear
+## light, so the faint lines are washes (Look.wash) and the halos light as Pygame's add_light does (Beams._lit).
 
 const BASE_PX := 4.0               # a Mark 7's core, pixels, at ordinary zoom
 const REF_YIELD := 15.0            # the warhead drawn at BASE_PX
@@ -37,12 +38,12 @@ static func draw(ci: CanvasItem, at: Vector2, course: float, col: Color, style: 
 			halos.append([at, px * 1.3, hot, 0.95 * bright])
 			for spec: Array in [[fly, 4.2, 170.0], [Vector2(-fly.y, fly.x), 1.8, 110.0]]:
 				var d: Vector2 = spec[0] * px * float(spec[1]) * jag
-				ci.draw_line(at - d, at + d, Color(hot, float(spec[2]) * bright / 255.0), 1.0, true)
+				ci.draw_line(at - d, at + d, Look.wash(hot, float(spec[2]) * bright / 255.0), 1.0, true)
 			ci.draw_circle(at, maxf(1.0, px * 0.4), hot.lerp(Color.WHITE, 0.4 * bright))
 		"pulse":
 			var on := 0.6 + (0.4 if sin(clock * TAU * 12.0 + seed) > 0.0 else 0.0)
 			var tail := px * 4.5
-			ci.draw_line(at, at - fly * tail, Color(col, 120.0 * bright * on / 255.0), maxf(2.0, floorf(px * 0.8)), true)
+			ci.draw_line(at, at - fly * tail, Look.wash(col, 120.0 * bright * on / 255.0), maxf(2.0, floorf(px * 0.8)), true)
 			ci.draw_line(at, at - fly * tail * 0.6, hot, 1.0, true)
 			halos.append([at, px * 2.4, col, 0.6 * bright * on])
 			halos.append([at, px * 1.2, hot, 0.9 * bright])
@@ -56,7 +57,7 @@ static func draw(ci: CanvasItem, at: Vector2, course: float, col: Color, style: 
 				var pts := PackedVector2Array()
 				for q in 5:
 					pts.append(at + Vector2(cos(a0 + q * PI / 2.0), sin(a0 + q * PI / 2.0)) * r)
-				ci.draw_polyline(pts, Color(col, float(spec[2]) * bright / 255.0), 1.0, true)
+				ci.draw_polyline(pts, Look.wash(col, float(spec[2]) * bright / 255.0), 1.0, true)
 				j += 1
 			ci.draw_circle(at, maxf(1.0, px * 0.35), hot.lerp(Color.WHITE, 0.3 * bright))
 		_:
@@ -68,6 +69,6 @@ static func draw(ci: CanvasItem, at: Vector2, course: float, col: Color, style: 
 				var a := spin + j * PI / 4.0
 				var reach := px * (3.6 if j % 2 == 0 else 2.0) * (0.85 + 0.15 * beat)
 				var alpha := (150.0 if j % 2 == 0 else 90.0) * bright * beat / 255.0
-				ci.draw_line(at, at + Vector2(cos(a), sin(a)) * reach, Color(hot, alpha), 1.0, true)
+				ci.draw_line(at, at + Vector2(cos(a), sin(a)) * reach, Look.wash(hot, alpha), 1.0, true)
 			ci.draw_circle(at, maxf(1.0, px * 0.45), hot.lerp(Color.WHITE, 0.5 * bright))
 	return halos
