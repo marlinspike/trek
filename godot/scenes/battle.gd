@@ -47,6 +47,7 @@ var _stock_cam: Array = []        # [centre, zoom, following] to go back to afte
 var _stock_age := 0.0
 var _stock_shown := 0.0           # seconds the read has been up (a parity still waits a second for it)
 var _check_shown := 0.0           # seconds an officer's check-in has been up (likewise)
+var _check_wait := 0.0            # seconds a due check-in has been waited for
 const STOCK_EVERY := 0.25         # seconds between re-reads while taking stock (Pygame: once a tick)
 const STOCK_REACH := 20000.0      # world units from us: an enemy further out is left off the frame (battle_scene)
 const STOCK_MAX_ZOOM := 0.12      # taking stock never frames closer than this, so a duel still shows the room round it
@@ -101,6 +102,7 @@ func _ready() -> void:
 	if args.has("novsync"):                  # --novsync: measure the frames' real cost, not the display's pace
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		Engine.max_fps = 0
+	_open_in_points()
 	_build_world()
 	_build_ui()
 	_layout()
@@ -257,6 +259,20 @@ func _build_ui() -> void:
 	voice.log_panel = log_panel
 	voice.pill = mic_pill
 	add_child(voice)
+
+
+## The window's size (project setting or --resolution) is in points, as Pygame's --size is: on a Retina screen
+## 1600x900 opens 3200x1800 pixels, not a quarter of the room the layout was made for. Kept on the screen, centred.
+func _open_in_points() -> void:
+	var win := get_window()
+	var scale := DisplayServer.screen_get_scale(win.current_screen)
+	if scale <= 1.0 or win.mode != Window.MODE_WINDOWED:
+		return
+	var room := DisplayServer.screen_get_usable_rect(win.current_screen)
+	var want := (Vector2(win.size) * scale).round()
+	var fit := minf(1.0, minf(room.size.x / want.x, room.size.y / want.y))
+	win.size = Vector2i((want * fit).round())
+	win.position = room.position + (room.size - win.size) / 2
 
 
 ## One unit of the layout is one point of the window, as on the Pygame screen: a bigger window shows more map
@@ -704,7 +720,10 @@ func _process(delta: float) -> void:
 	# and one whose tactic's officer reports, once the report has been up a second
 	_check_shown = _check_shown + delta if not proposal.check.is_empty() else 0.0
 	stocked = stocked or _check_shown >= 1.0
-	if args.has("quit-after") and not _shooting and (stocked or float(p.get("tick", 0)) / 10.0 >= float(args["quit-after"])):
+	# a check-in that is due is waited for (a few seconds at most), so the still has the report, not its countdown
+	_check_wait = _check_wait + delta if _check_due() and proposal.check.is_empty() else 0.0
+	var due := _check_wait > 0.0 and _check_wait < 3.0
+	if args.has("quit-after") and not _shooting and (stocked or (not due and float(p.get("tick", 0)) / 10.0 >= float(args["quit-after"]))):
 		_write_report()
 		if args.has("shot"):
 			_take_shot(str(args["shot"]))
@@ -972,7 +991,7 @@ func _watch_tactic(delta: float) -> void:
 		_check_age = 0.0
 		return
 	_check_age += delta
-	if _check_age < CHECK_EVERY:
+	if _check_age < CHECK_EVERY and not _check_due():   # its time is up: ask at once, not on the next round
 		return
 	_check_age = 0.0
 	link.request("crew.tactic_check", {}, func(c: Variant, _e: Variant) -> void:
