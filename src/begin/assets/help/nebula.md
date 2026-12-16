@@ -2,7 +2,7 @@
 title: Nebulae
 category: Sensors and status
 order: 5
-aliases: nebula, nebulae, cloud, gas, gas cloud, dust cloud, ion cloud, devron, hide, hiding, shroud, impulse, blind, sensors blind, silent, silent running, run silent, picket, probe nebula, glimpse
+aliases: nebula, nebulae, cloud, gas, gas cloud, dust cloud, ion cloud, devron, hide, hiding, shroud, impulse, blind, sensors blind, silent, silent running, run silent, picket, probe nebula, glimpse, blind salvo, ambush in the gas
 summary: Clouds of gas that hold every ship to impulse and hide what is inside them from ship sensors.
 see: probes, tachyon, chart, helm, cloak
 ---
@@ -55,5 +55,23 @@ hunt gorkon
 - **See them before they see you.** Probes stopped in the gas give you her position without giving away yours.
 - **Strike on the fix.** The moment a probe or a glimpse shows her, Worf will urge a spread: she may be gone again in seconds. Then go in at impulse to finish her.
 - **The counsel knows the gas.** Your officers propose running for it when you're outgunned, going silent once inside, probing for ships you lost there, and striking a fresh fix.
+
+## Enemy captains in the gas
+
+The enemy is as blind in the gas as you are, and each navy deals with that its own way. When you vanish, they lose you at your last fix, and give you a few seconds' grace before they start looking.
+
+| Navy | When you vanish into the gas | When they are beaten |
+| --- | --- | --- |
+| Klingon | Holds off the edge nearest your last fix, sends sensor probes after you, and now and then puts a blind salvo into the gas where you should be (three at most until he finds you again). Goad him first and his blood takes him straight in after you. | Often runs for the gas to lick his wounds. |
+| Romulan | Waits at the edge with probes, and seldom follows you in. Before a fight she may slip into the fringe of a cloud near you, go silent, and fire first from the gas when you come within reach (or when her patience runs out). | Usually runs for the gas. |
+| Orion | Doesn't follow; he'll take an easier prize. | A hurt raider runs for the nearest gas, goes quiet, and slips away if you don't find him. |
+| Starfleet allies | Go in after the enemy with probes ahead of them. | Sometimes take cover in the gas. |
+| Borg | Never enter a cloud. The hive waits at its edge and fires into it at your last fix. | They don't run. |
+
+Whatever navy, a fix changes things. The moment one of their probes or a glimpse finds you, they know where you hide, and any captain willing to enter the gas comes in after you. A captain hiding in the gas runs silent and holds his fire, unless you blunder within phaser range of him: then he takes the shot.
+
+- **Their probes give them away.** Science calls it when enemy sensor probes come into the gas while you are hidden. A probe on its way to listen shows on the map as a diamond; once stopped, it is hard to see. Move off before it settles, or go silent so that it must all but touch you.
+- **Don't wait where you went in.** Their probes aim at where you should be by now, along your last track. A turn once you're out of sight, and a crawl, beats a straight run.
+- **A beaten enemy in the gas isn't gone.** Probe for him before he slips out the far side.
 
 The **Shroud** battle puts four Klingon battle cruisers against the Enterprise beside the Devron nebula.

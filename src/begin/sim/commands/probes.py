@@ -66,6 +66,8 @@ class LaunchProbe(Command):
             many = "s" if len(codes) > 1 else ""
             world.say(ship, f"Sensor probe{many} {', '.join(codes)} away; they'll stop and listen.", "info",
                       speaker="Science")
+        if codes:
+            _warn_the_hidden(world, ship)
         if len(codes) < len(self.points):
             world.say(ship, f"Only {len(codes)} of {len(self.points)} launchers were loaded.", "dim", speaker="Science")
 
@@ -150,3 +152,18 @@ class SetPointDefense(Command):
                     b.lock = None
                 elif b.role == BankRole.DEFENSE:
                     b.role = BankRole.FLEX
+
+
+def _warn_the_hidden(world: World, ship: Ship) -> None:
+    """[E] An enemy sending sensor probes into the gas while one of our ships hides there, in plain sight of us: Science
+    says so once a spread (the probes give the hunt away before they settle and go quiet)."""
+    from ..events import Message, Tone
+    from ..terrain import HIDDEN_AT
+
+    side = world.player_side
+    hidden = any(s.side == side and s.alive and not s.cls.craft and world.gas(s.x, s.y) >= HIDDEN_AT
+                 for s in world.ships.values())
+    if ship.side == side or not hidden or not world.is_visible(side, ship.id):
+        return
+    world.emit(Message(world.tick, f"Science: {world.label(side, ship.id)} is sending sensor probes into the gas after us.",
+                       Tone.CAUTION, visible_to=frozenset({side})))

@@ -166,6 +166,7 @@ Space battles are not hailstorms of torpedoes. A warship carries a few dozen rou
 
 - **The face-off.** A disciplined captain doesn't just close in, where your torpedoes are deadliest. They hold you at a distance, or lure you after them, and work at you with a torpedo or two. They close for the phaser kill only once there is less danger: when you are weakened, or your tubes are knocked out. Guard your tubes. When Worf reports them out, expect every patient enemy on the field to come in. Your own officers fight the same way: they count every round an enemy fires, and once her magazine is down to her last salvo they close in for the kill.
 - **Each power pulls the trigger its own way.** Starfleet escorts fire measured half salvos and keep a quarter of their magazine for the moment that counts; the Enterprise, with thousands of rounds and the finest crew, fires whole salvos, which swamp point defense. Klingons hold their tubes for the knife fight and fire heavier and faster in anger. Romulans wait for one sure strike. Orions fire early and often, a tube or two at a time, and throw everything at you once they are cornered.
+- **Each uses a nebula its own way.** Klingons hold the edge, probe and fire blind, and charge in only with their blood up; Romulans wait in the fringe; a hurt Orion runs for the gas; the Borg never enter it. See *Nebulae*.
 - **Each keeps faith its own way.** Starfleet and Klingon ships turn on whoever is hurting a friend. Romulans help when it pays. Orions leave a sinking partner to take it.
 
 Each power's numbers are below.
@@ -2733,6 +2734,24 @@ hunt gorkon
 - **See them before they see you.** Probes stopped in the gas give you her position without giving away yours.
 - **Strike on the fix.** The moment a probe or a glimpse shows her, Worf will urge a spread: she may be gone again in seconds. Then go in at impulse to finish her.
 - **The counsel knows the gas.** Your officers propose running for it when you're outgunned, going silent once inside, probing for ships you lost there, and striking a fresh fix.
+
+#### Enemy captains in the gas
+
+The enemy is as blind in the gas as you are, and each navy deals with that its own way. When you vanish, they lose you at your last fix, and give you a few seconds' grace before they start looking.
+
+| Navy | When you vanish into the gas | When they are beaten |
+| --- | --- | --- |
+| Klingon | Holds off the edge nearest your last fix, sends sensor probes after you, and now and then puts a blind salvo into the gas where you should be (three at most until he finds you again). Goad him first and his blood takes him straight in after you. | Often runs for the gas to lick his wounds. |
+| Romulan | Waits at the edge with probes, and seldom follows you in. Before a fight she may slip into the fringe of a cloud near you, go silent, and fire first from the gas when you come within reach (or when her patience runs out). | Usually runs for the gas. |
+| Orion | Doesn't follow; he'll take an easier prize. | A hurt raider runs for the nearest gas, goes quiet, and slips away if you don't find him. |
+| Starfleet allies | Go in after the enemy with probes ahead of them. | Sometimes take cover in the gas. |
+| Borg | Never enter a cloud. The hive waits at its edge and fires into it at your last fix. | They don't run. |
+
+Whatever navy, a fix changes things. The moment one of their probes or a glimpse finds you, they know where you hide, and any captain willing to enter the gas comes in after you. A captain hiding in the gas runs silent and holds his fire, unless you blunder within phaser range of him: then he takes the shot.
+
+- **Their probes give them away.** Science calls it when enemy sensor probes come into the gas while you are hidden. A probe on its way to listen shows on the map as a diamond; once stopped, it is hard to see. Move off before it settles, or go silent so that it must all but touch you.
+- **Don't wait where you went in.** Their probes aim at where you should be by now, along your last track. A turn once you're out of sight, and a crawl, beats a straight run.
+- **A beaten enemy in the gas isn't gone.** Probe for him before he slips out the far side.
 
 The **Shroud** battle puts four Klingon battle cruisers against the Enterprise beside the Devron nebula.
 

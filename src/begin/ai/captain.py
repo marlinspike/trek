@@ -51,6 +51,7 @@ from ..sim.ship import SHIELD_FACINGS, Ship
 from ..sim.ship import bank_ready
 from ..sim.systems.phasers import bank_bears_point
 from .computer import torpedo_envelope
+from .nebula import GasState, GasTactics, lost_in_gas
 from .personality import Personality
 from .trace import Trace
 
@@ -152,7 +153,7 @@ def strength(banks: int, bank_range: float, tubes: int) -> float:
 
 
 @dataclass
-class AICaptain:
+class AICaptain(GasTactics):
     ship_id: int
     side: int
     personality: Personality
@@ -195,6 +196,7 @@ class AICaptain:
     slipped: int | None = None # tick we cloaked to slip a hive ship's tractor beam [E]
     fresh_shield: int | None = None   # [E] the shield we turned toward the enemy, held until `fresh_until`
     fresh_until: int = 0
+    gas: GasState = field(default_factory=GasState)   # [E] hunting in, hiding in and waiting in nebula gas
 
     def obeys_flagship(self, ship: Ship) -> bool:
         """Will this captain hold back from a kill because the flagship wants the ship disabled? [E]"""
@@ -295,6 +297,7 @@ class AICaptain:
         if self.retreating and not self.withdrawing and m.fear > 0.6 and not ship.cls.is_base:
             self.withdrawing = True     # [E] cowed by what they've watched: they leave the field rather than hover
             self._log(obs, f"cowed (fear {m.fear:.2f}): leaving the field")
+        self._choose_cover(obs, ship)         # [E] beaten: the gas, if the navy likes it, rather than off the field
         st = obs.ally_order(ship.id)
         if st is not None and st.movement == "run":
             self.retreating = True  # told to run: never rejoins until the order is cancelled
@@ -344,6 +347,8 @@ class AICaptain:
             if s > best_score:
                 best, best_score = c, s
         new_target = best.id if best is not None else None
+        if st is None or st.movement is None:
+            self._choose_lurk(obs, ship, best)   # [E] a patient navy may wait for her in a cloud's fringe
         if new_target != self.target:
             self._log(obs, f"target -> {best.label if best else 'none'} (score {best_score:.1f})")
             self.target = new_target
@@ -442,8 +447,8 @@ class AICaptain:
             self.stall_mark = mark
             self.stall_since = obs.tick
             return
-        if self.pressing or self.withdrawing:
-            return
+        if self.pressing or self.withdrawing or self.gas.lurk is not None:
+            return                    # [E] lying in wait is not a stalled fight: his patience has its own limit
         if (obs.tick - self.stall_since) * obs.rules.dt < AI_STALL_CYCLES:
             return
         hostiles = [c for c in obs.hostile_contacts() if c.visible and c.cls is not None]
@@ -574,6 +579,9 @@ class AICaptain:
             self.order_done = False
             self.last_helm = None
         hold_fire = (st is not None and st.hold_fire) or ship.hold_fire   # [E] or they agreed to stand down
+        quiet, hidden = self._quiet(obs, ship, c)   # [E] hidden in the gas: silent, and no shot that gives us away
+        out.extend(quiet)
+        hold_fire = hold_fire or hidden
         # Begin's reflexes [R]: run from a blast, snap phasers at whoever charges us, set our probes off
         flee = self._flee_blast(obs, ship)
         if flee is not None:
@@ -583,7 +591,10 @@ class AICaptain:
             out.extend(self._remote_detonate(obs, ship))
         # a running ship still uses its weapons while an enemy is in range (manual p. 23)
         if c is not None and not hold_fire:
-            out.extend(self._weapons(obs, ship, c, st))
+            if not lost_in_gas(obs, c):       # [E] no aimed shot at a fix gone stale in the gas: only a blind one
+                out.extend(self._weapons(obs, ship, c, st))
+            out.extend(self._blind_fire(obs, ship, c))
+        out.extend(self._gas_probes(obs, ship, c))
         out.extend(self._shields(obs, ship, c))
         out.extend(self._cloak(obs, ship, c))
         out.extend(self._remodulate(obs, ship, c))
@@ -1195,6 +1206,7 @@ class AICaptain:
         return max(1.0, w)
 
     def _helm(self, obs: Observation, ship: Ship, course: float, warp: float) -> Command | None:
+        course, warp = self._keep_out(obs, ship, course, warp)   # [E] the hive stops at the gas's edge
         course = norm360(course)
         warp = max(0.0, warp)
         if self.last_helm is not None and ang_dist(self.last_helm[0], course) < 2 and abs(self.last_helm[1] - warp) < 0.2:
@@ -1360,6 +1372,16 @@ class AICaptain:
                          brg: float) -> tuple[bool, Command | None]:
         """The moods and moments that decide the helm before any weighing of weapons: running, pressing in, a last
         stand, standing off while our probes work, a signature tactic. (True, command) when one of them did."""
+        free = st is None or st.movement is None
+        if self.retreating and self.gas.cover is not None:
+            return True, self._cover_helm(obs, ship)         # [E] beaten: into the gas, and quiet there
+        if self.gas.lurk is not None and free and not self.retreating:
+            lurk = self._lurk_helm(obs, ship, c)
+            if self.gas.lurk is not None:
+                return True, lurk                            # [E] waiting for her in the fringe
+        self._gas_found(obs, c)
+        if lost_in_gas(obs, c) and free and not self.retreating:
+            return True, self._gas_hunt(obs, ship, c)        # [E] she's in the gas: after her, or hold the edge
         if self.retreating:
             self.style_phase = ""               # a broken captain has no tricks left
             if self.withdrawing and d >= AI_WEAVE_THREAT_RANGE:
