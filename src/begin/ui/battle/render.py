@@ -122,7 +122,7 @@ class RenderMixin(SceneState):
         if floor is not None:            # [E] spoken lines keep above the tactics or the officer's report
             area = area.clip(pygame.Rect(area.x, area.y, area.width, max(0, floor - 8 - area.y)))
         if self.stage.subtitle:          # one card at a time: otherwise the line waits in the log
-            cards.append(self.subs.draw(surf, area, self._keep_clear(p)))
+            cards.append(self.subs.draw(surf, area, self._keep_clear(p), self._other_ships(p), [self.view.scale_rect]))
         cards.append(self._draw_proposal(surf))
         self.stage.cards = [c for c in cards if c is not None]
         if self.check is not None:
@@ -175,6 +175,18 @@ class RenderMixin(SceneState):
             if pose is not None:
                 pts.append(self.cam.to_screen(pose[0], pose[1]))
         return pts
+
+    def _other_ships(self: BattleScene, p: object) -> list[tuple[float, float]]:
+        """[E] Screen points of every other ship we know of on the map: a card covers them only if it must."""
+        keep = {self.player_id, getattr(p, "target", None)}
+        r = self.map_rect
+        out = []
+        for sid, pose in self.now.ships.items():
+            if sid not in keep:
+                pt = self.cam.to_screen(pose[0], pose[1])
+                if r.collidepoint(pt):
+                    out.append(pt)
+        return out
 
     def _hear_channels(self: BattleScene, now: float) -> None:
         """A hail channel opening or closing gets its whistle."""

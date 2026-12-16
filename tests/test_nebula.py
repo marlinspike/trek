@@ -254,7 +254,7 @@ def test_the_map_draws_the_cloud_and_rescales_only_when_it_must() -> None:
     import pygame
 
     from begin.ui.camera import Camera
-    from begin.ui.nebula import NebulaLayer, name_position
+    from begin.ui.nebula import SETTLE_FRAMES, NebulaLayer, name_position
 
     pygame.init()
     t = Terrain.of([ROUND])
@@ -270,8 +270,13 @@ def test_the_map_draws_the_cloud_and_rescales_only_when_it_must() -> None:
         cam.cx += 300.0
         layer.draw(surf, cam, t)
     assert layer.builds == 1
-    cam.zoom = 0.02
-    layer.draw(surf, cam, t)
+    for z in (0.012, 0.015, 0.02):                                  # a zoom under way stretches the last picture
+        cam.zoom = z
+        surf.fill((0, 0, 0))
+        layer.draw(surf, cam, t)
+        assert layer.builds == 1 and sum(surf.get_at(cam.to_screen(40000.0, 0.0))[:3]) > 30
+    for _ in range(SETTLE_FRAMES):                                  # once it holds, it is rescaled, once
+        layer.draw(surf, cam, t)
     assert layer.builds == 2
     x, y = name_position(ROUND.build())
     assert ROUND.build().density(x, y) < 1.0 and y > 0             # the name sits at the top edge
@@ -294,7 +299,7 @@ def test_gas_that_hides_a_ship_is_always_drawn_as_gas() -> None:
             if cloud.density(x0 + i * UNITS, y1 - j * UNITS) >= HIDDEN_AT:
                 dim.append(sum(art.get_at((i, j))[:3]))
     dim.sort()
-    assert dim and dim[len(dim) // 100] >= 50
+    assert dim and dim[len(dim) // 100] >= 40           # open space is 0: even a dark lane of dust reads as gas
 
 
 def test_our_ship_in_the_gas_says_what_it_does_to_her() -> None:
@@ -305,3 +310,37 @@ def test_our_ship_in_the_gas_says_what_it_does_to_her() -> None:
     assert nebula_words("Devron nebula", 1.0, HIDDEN_AT) == "Devron nebula: impulse only, sensors blind"
     lines = own_lines(player=True, warp=3.0, cloaked=False, leaking=False, gas="Devron nebula: impulse only, sensors blind")
     assert any(n.words.endswith("sensors blind") for n in lines)
+
+
+def test_a_retina_screen_stretches_the_cloud_mid_zoom_where_it_belongs() -> None:
+    import pygame
+
+    from begin.ui import gfx
+    from begin.ui.camera import Camera
+    from begin.ui.nebula import NebulaLayer
+
+    pygame.init()
+    t = Terrain.of([ROUND])
+    gfx.set_scale(2.0)
+    try:
+        layer = NebulaLayer()
+        cam = Camera(pygame.Rect(0, 0, 800, 450), cx=20000.0, cy=0.0, zoom=0.01)
+        surf = gfx.Canvas((800, 450), 0, 2.0)
+        layer.draw(surf, cam, t)
+        cam.zoom = 0.014
+        surf.fill((0, 0, 0))
+        layer.draw(surf, cam, t)
+        assert layer.builds == 1                                     # stretched, not rescaled
+        assert sum(surf.get_at(cam.to_screen(40000.0, 0.0))[:3]) > 30
+        assert sum(surf.get_at(cam.to_screen(-8000.0, 0.0))[:3]) == 0
+    finally:
+        gfx.set_scale(1.0)
+
+
+def test_the_clouds_can_be_painted_before_the_first_frame() -> None:
+    from begin.ui.nebula import NebulaLayer
+
+    layer = NebulaLayer()
+    t = Terrain.of([ROUND])
+    layer.prepare(t)
+    assert layer._for is t and len(layer._art) == 1 and layer.builds == 0      # painted, nothing scaled yet

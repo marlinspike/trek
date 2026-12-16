@@ -86,20 +86,20 @@ tubes = [
 launchers = [{pos=[-4, -28], arc=[180, 360]}, {pos=[0, -30], arc=[180, 360]}, {pos=[4, -28], arc=[180, 360]}]
 
 [hull."federation.dn"]
+# she is drawn as the title screen's Enterprise (the heavy cruiser's lines, scaled to her length): same outline here
 length = 330
 shapes = [
-  {kind="ellipse", c=[0, 25], r=[26, 25], role="hull"},
-  {kind="poly", pts=[[-5, 4], [5, 4], [6, -6], [-6, -6]], role="hull"},
-  {kind="ellipse", c=[0, -14], r=[9, 22], role="hull"},
-  {kind="poly", pts=[[-7, -14], [-20, -22], [-19, -27], [-7, -21]], role="hull"},
-  {kind="poly", pts=[[7, -14], [20, -22], [19, -27], [7, -21]], role="hull"},
-  {kind="ellipse", c=[-21, -28], r=[3.6, 21], role="nacelle"},
-  {kind="ellipse", c=[21, -28], r=[3.6, 21], role="nacelle"},
-  {kind="ellipse", c=[0, -36], r=[3.6, 14], role="nacelle"},
-  {kind="ellipse", c=[0, 27], r=[8, 8], role="detail"},
-  {kind="ellipse", c=[0, 25], r=[18, 17], role="detail"},
+  {kind="ellipse", c=[0, 24], r=[25, 25], role="hull"},
+  {kind="poly", pts=[[-3.5, 4], [3.5, 4], [4.5, -6], [-4.5, -6]], role="hull"},
+  {kind="ellipse", c=[0, -14], r=[7, 19], role="hull"},
+  {kind="poly", pts=[[-5, -16], [-16, -24], [-15, -28], [-5, -22]], role="hull"},
+  {kind="poly", pts=[[5, -16], [16, -24], [15, -28], [5, -22]], role="hull"},
+  {kind="ellipse", c=[-17, -30], r=[3.5, 20], role="nacelle"},
+  {kind="ellipse", c=[17, -30], r=[3.5, 20], role="nacelle"},
+  {kind="ellipse", c=[0, 26], r=[7, 7], role="detail"},
+  {kind="ellipse", c=[0, 24], r=[17, 17], role="detail"},
 ]
-anchors = {bridge=[0, 28], core=[0, -10], nose=[0, 48], aft=[0, -30], nacelles=[[-21, -28], [21, -28], [0, -38]]}
+anchors = {bridge=[0, 27], core=[0, -12], nose=[0, 47], aft=[0, -31], nacelles=[[-17, -30], [17, -30], [0, -31]]}
 banks = [
   {pos=[-12, 34], arc=[-35, 260]}, {pos=[12, 34], arc=[35, 260]},
   {pos=[-22, 18], arc=[-90, 220]}, {pos=[22, 18], arc=[90, 220]},

@@ -100,6 +100,7 @@ static func note_tone(tone: String) -> Color:
 		"hive": return HIVE
 		"hive-dim": return dim(HIVE, 0.85)
 		"faint": return TEXT_FAINT
+		"nebula": return Color8(200, 186, 226)   # our ship in a nebula (tactical.NEBULA_NOTE)
 		"crew": return CREW
 		"alert": return dim(ALERT, 0.9)
 		"caution": return dim(CAUTION, 0.9)

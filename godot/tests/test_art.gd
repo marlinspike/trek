@@ -8,7 +8,8 @@ func test_every_class_in_the_game_has_its_art_at_every_heading() -> void:
 	for f in DirAccess.get_files_at(dir):
 		if f.ends_with("-000.png"):
 			classes[f.trim_suffix("-000.png").replace("-", ".")] = true
-	classes[Art.SHOWPIECE] = true
+	for cls: String in Art.SHOWPIECES:
+		classes[cls] = true
 	assert_int(classes.size()).is_greater(20)
 	for cls: String in classes:
 		for h in range(0, 360, 30):

@@ -17,7 +17,9 @@ from . import gfx
 
 FLEET_DIR = Path(__file__).resolve().parent.parent / "assets" / "ships" / "fleet"
 BAKED = 12                          # sprites per class, one per 30° of heading
-HAND_BUILT = frozenset({"federation.hc"})
+# the hand-built heavy cruiser art (showpiece.py, the title screen's ship): the heavy cruiser, and the dreadnought
+# the Enterprise is, scaled to her length (Reuben 2026-12-16: the title screen's Enterprise, not the baked one)
+HAND_BUILT = frozenset({"federation.hc", "federation.dn"})
 
 
 def art_px(length: float) -> float:

@@ -1,34 +1,38 @@
 """Nebulae on the tactical map: one quiet shape of glowing gas under everything else [E] (sim/terrain.py).
 
 Each cloud's art is painted once per battle, in world space at `UNITS` world units to a texel: the cloud's own
-density (so the picture and the rules agree on where the gas is), made ragged at the edge by a little noise, with
-the softly tiled texture of brighter wisps through it. It is added to the frame (it glows; it never hides the
+density (so the picture and the rules agree on where the gas is), made ragged at the edge by a little noise, laid
+over the baked gas of its kind (assets/nebula, from tools/render_nebula.py: drifting colour, faint filaments and
+lanes of dust). It is added to the frame (it glows; it never hides the
 stars or a ship), above the backdrop and the grid and below every trail, round, ring and hull.
 
 Drawing it costs one blit a frame. The visible part of the cloud is scaled to the screen with a margin all
-round and kept: it is rebuilt only when the zoom changes or the view pans past the margin (a ship followed
-across the map at impulse takes many seconds to use it up).
+round and kept: it is rebuilt only when the zoom settles at a new value or the view pans past the margin (a ship
+followed across the map at impulse takes many seconds to use it up). While the zoom moves, the last picture is
+stretched instead, so zooming stays smooth. The art itself is painted before the battle's first frame.
 """
 
 from __future__ import annotations
 
 import math
 import random
+from pathlib import Path
 
 import pygame
 
 from ..sim.terrain import Cloud, Terrain
 from . import gfx, theme
 from .camera import Camera
-from .starfield import _soft_noise
 
-UNITS = 250.0             # world units per texel of a cloud's art
+UNITS = 125.0             # world units per texel of a cloud's art: fine enough that close in the wisps still have edges
 SHAPE_UNITS = 1000.0      # world units per sample of the cloud's shape (scaled up smoothly to UNITS)
 MARGIN = 0.3              # × the map's size: the part of the cloud scaled beyond each edge of the view
-DETAIL_TILE = 256         # texels: the wisps' texture repeats at this size
+SETTLE_FRAMES = 4         # while the zoom moves the last picture is stretched; it is rescaled once the zoom holds
 HIDE_DEPTH = 0.5          # × a fringe: the depth where the gas hides a ship (its density there is HIDDEN_AT)
-# the gas's glow at full density, added to the dark backdrop: low, so ships and words stand out against it
-TINTS = {"dust": ((50, 32, 64), (46, 30, 34)), "ion": ((24, 38, 70), (22, 38, 58))}   # (body, wisps)
+TEXTURE_DIR = Path(__file__).resolve().parent.parent / "assets" / "nebula"   # baked by tools/render_nebula.py
+# the gas is added to the dark map: its texture is scaled by GLOW, so ships and words still stand out on it
+GLOW = (212, 212, 212)
+PLAIN_GLOW = (50, 32, 64)
 NAME_COLOUR = (150, 128, 168)
 
 
@@ -85,31 +89,32 @@ def paint(cloud: Cloud, seed: int = 0) -> tuple[pygame.Surface, float, float]:
     blur = getattr(pygame.transform, "gaussian_blur", None)
     if blur is not None:
         big = blur(big, 3)
-    body_tint, wisp_tint = TINTS.get(cloud.kind, TINTS["dust"])
-    detail = _detail(rng)
+    gas = _texture(cloud.kind)
     art = pygame.Surface(size)
-    art.fill(body_tint)
-    art.blit(big, (0, 0), special_flags=pygame.BLEND_MULT)
-    texture = pygame.Surface(size)
-    for ty in range(0, size[1], DETAIL_TILE):
-        for tx in range(0, size[0], DETAIL_TILE):
-            texture.blit(detail, (tx, ty))
-    wisps = texture.copy()
-    texture.fill((70, 70, 70), special_flags=pygame.BLEND_RGB_ADD)   # the body: never fully dark inside
-    art.blit(texture, (0, 0), special_flags=pygame.BLEND_MULT)
-    wisps.blit(big, (0, 0), special_flags=pygame.BLEND_MULT)            # brighter wisps, only where there is gas
-    wisps.fill(wisp_tint, special_flags=pygame.BLEND_MULT)
-    art.blit(wisps, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+    if gas is None:                               # no baked texture: a plain glow
+        art.fill(PLAIN_GLOW)
+    else:
+        tw, th = gas.get_size()
+        ox, oy = rng.randrange(tw), rng.randrange(th)   # each cloud shows its own part of the gas
+        for ty in range(-oy, size[1], th):
+            for tx in range(-ox, size[0], tw):
+                art.blit(gas, (tx, ty))
+    art.fill(GLOW, special_flags=pygame.BLEND_RGB_MULT)
+    art.blit(big, (0, 0), special_flags=pygame.BLEND_RGB_MULT)   # the cloud's own shape: gas only where it is
     return art, x0, y1
 
 
-def _detail(rng: random.Random) -> pygame.Surface:
-    """A tiling grey texture of soft clumps and finer wisps."""
-    a = _soft_noise(rng, 5, DETAIL_TILE)
-    b = _soft_noise(rng, 13, DETAIL_TILE)
-    b.fill((140, 140, 140), special_flags=pygame.BLEND_MULT)
-    a.blit(b, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
-    return a
+_TEXTURES: dict[str, pygame.Surface | None] = {}
+
+
+def _texture(kind: str) -> pygame.Surface | None:
+    """The baked gas of a kind of cloud (tools/render_nebula.py): a seamless tile, or None if it is missing."""
+    if kind not in _TEXTURES:
+        try:
+            _TEXTURES[kind] = pygame.image.load(str(TEXTURE_DIR / f"{kind}.png"))
+        except (FileNotFoundError, pygame.error, OSError):
+            _TEXTURES[kind] = None
+    return _TEXTURES[kind]
 
 
 class NebulaLayer:
@@ -122,6 +127,8 @@ class NebulaLayer:
         # (left, top, right, bottom; unbounded on a side where it reaches the cloud's edge), the picture)
         self._view: dict[int, tuple[float, tuple[float, float], tuple[float, float, float, float], pygame.Surface]] = {}
         self.builds = 0           # how often a picture was rescaled (the tests and the frame counters read it)
+        self._zoom = 0.0          # the zoom of the last frame drawn, and for how many frames it has held
+        self._still = 0
 
     def _ready(self, terrain: Terrain) -> None:
         if self._for is not terrain:
@@ -129,11 +136,18 @@ class NebulaLayer:
             self._art = [(c, paint(c, i)) for i, c in enumerate(terrain.clouds)]
             self._view = {}
 
+    def prepare(self, terrain: Terrain) -> None:
+        """Paint the clouds now (a fraction of a second), so the battle's first frame does not wait on it."""
+        if terrain:
+            self._ready(terrain)
+
     def draw(self, surf: pygame.Surface, cam: Camera, terrain: Terrain) -> None:
         """Add every cloud in view to the map."""
         if not terrain:
             return
         self._ready(terrain)
+        self._still = self._still + 1 if cam.zoom == self._zoom else 0
+        self._zoom = cam.zoom
         r = cam.rect
         vx0, vy1 = cam.to_world(r.left, r.top)
         vx1, vy0 = cam.to_world(r.right, r.bottom)
@@ -144,11 +158,39 @@ class NebulaLayer:
             if ax1 < vx0 or ax0 > vx1 or ay1 < vy0 or ay0 > vy1:
                 continue
             got = self._view.get(i)
-            if got is None or got[0] != cam.zoom or not _inside(view, got[2]):
+            covered = got is not None and _inside(view, got[2])
+            if got is not None and got[0] != cam.zoom and covered and self._still < SETTLE_FRAMES:
+                self._stretch(surf, cam, got)       # mid-zoom: the last picture stretched; rescaled once it settles
+                continue
+            if got is None or got[0] != cam.zoom or not covered:
                 got = self._view[i] = self._rescale(cloud, art, cam.zoom, view)
             _, (left, top), _, pic = got
             sx, sy = cam.to_screen(left, top)
             surf.blit(pic, (round(sx), round(sy)), special_flags=pygame.BLEND_RGB_ADD)
+
+    def _stretch(self, surf: pygame.Surface, cam: Camera,
+                 got: tuple[float, tuple[float, float], tuple[float, float, float, float], pygame.Surface]) -> None:
+        """The last picture, stretched to the zoom the view has now: only the part under the view, and at the
+        nearest pixel (cheap, and soft gas shows no difference while the view moves)."""
+        zoom0, (left, top), _, pic = got
+        f = cam.zoom / zoom0
+        sx, sy = cam.to_screen(left, top)
+        pw, ph = pic.get_size()
+        vis = pygame.Rect(round(sx), round(sy), max(1, round(pw * f)), max(1, round(ph * f))).clip(cam.rect)
+        if vis.width <= 0 or vis.height <= 0:
+            return
+        ps = getattr(pic, "density", 1.0)        # physical pixels per logical pixel, picture and screen
+        ss = getattr(surf, "density", 1.0)
+        x0, y0 = (vis.left - sx) / f, (vis.top - sy) / f          # the view's corners in the picture (logical)
+        x1, y1 = (vis.right - sx) / f, (vis.bottom - sy) / f
+        full = pygame.Surface.get_rect(pic)
+        src = pygame.Rect(int(x0 * ps), int(y0 * ps), math.ceil((x1 - x0) * ps), math.ceil((y1 - y0) * ps)).clip(full)
+        if src.width <= 0 or src.height <= 0:
+            return
+        dx, dy = sx + src.x / ps * f, sy + src.y / ps * f             # where that part lands (logical)
+        size = (max(1, round(src.width / ps * f * ss)), max(1, round(src.height / ps * f * ss)))
+        part = pygame.transform.scale(pygame.Surface.subsurface(pic, src), size)
+        pygame.Surface.blit(surf, part, (round(dx * ss), round(dy * ss)), None, pygame.BLEND_RGB_ADD)
 
     def _rescale(self, cloud: Cloud, painted: tuple[pygame.Surface, float, float], zoom: float,
                  view: tuple[float, float, float, float]

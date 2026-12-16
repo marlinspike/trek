@@ -32,7 +32,7 @@ from .camera import Camera
 from .blast import SHIELD as SHIELD_GLOW, Blast, HullHit as HitFlash, ShieldFlare
 from .effects import Effects, Light, Spark
 from .torpedo_art import draw_round, round_size
-from .fleet_art import art_px, fleet_image, has_art
+from .fleet_art import HAND_BUILT, art_px, fleet_image, has_art
 from .showpiece import SPRITE_CENTRE_Y, SPRITE_PX, ship_image, ship_lights
 from .hulls import MIN_HULL_PX, draw_hull, hull_pixel_scale, transform
 from .starfield import Starfield
@@ -59,7 +59,9 @@ SPRITE_MIN_K = 0.9         # pixels per hull unit at which a ship is drawn with 
 HULL_LIGHT_MAX = 0.8       # the most a hull is lit by weapon light (1 would wash her out)
 LIT_CACHE = 96             # lit copies of ship art kept, keyed by the art and the light's colour step
 _LIT: dict[tuple[pygame.Surface, tuple[int, ...]], pygame.Surface] = {}
-SHOWPIECE = frozenset({"federation.hc"})     # the hand-built art (showpiece.py); the rest is fleet_art.py
+NEBULA_NOTE = (200, 186, 226)                # [E] the line under our ship in a nebula: pale lavender, clear on the gas
+LOST_GREY = (150, 140, 160)                  # [E] what a lost contact's colour is greyed toward
+SHOWPIECE = HAND_BUILT                       # the hand-built art (showpiece.py); the rest is fleet_art.py
 TORP_TRAIL = 1.4          # cycles of exhaust a torpedo leaves behind it
 TORP_TRAIL_POINT = 0.05   # cycles between the points of a torpedo trail
 SEEKER_TRAIL = 4.0        # × a torpedo's trail: a plasma-seeker's winding path lingers [E]
@@ -159,7 +161,7 @@ def note_color(tone: str) -> theme.Color:
     """The map's colour for a tone of core/map_words.py."""
     return {
         "solution": theme.mix(theme.EXHAUST, (255, 255, 255), 0.45), "exhaust": theme.EXHAUST, "hive": theme.HIVE,
-        "hive-dim": theme.dim(theme.HIVE, 0.85), "faint": theme.TEXT_FAINT, "crew": theme.CREW,
+        "hive-dim": theme.dim(theme.HIVE, 0.85), "faint": theme.TEXT_FAINT, "nebula": NEBULA_NOTE, "crew": theme.CREW,
         "alert": theme.dim(theme.ALERT, 0.9), "caution": theme.dim(theme.CAUTION, 0.9),
     }.get(tone, theme.TEXT)
 
@@ -185,6 +187,7 @@ class TacticalView:
     trails: dict[int, list[tuple[float, float, float]]] = field(default_factory=dict)   # ship -> [(x, y, time)]
     _cloaked: dict[int, bool] = field(default_factory=dict)     # how each ship looked last frame, to see it vanish
     stars: Starfield = field(default_factory=Starfield)
+    scale_rect: pygame.Rect = field(default_factory=lambda: pygame.Rect(0, 0, 0, 0))   # [E] where the scale bar is
     nebulae: NebulaLayer = field(default_factory=NebulaLayer)   # [E] the battle's clouds of gas (ui/nebula.py)
     _terrain: Terrain | None = None                              # [E] and where they are, as last drawn
     _sounds: list[tuple[str, float, float]] = field(default_factory=list)   # (sound, x, y) seen this frame
@@ -839,6 +842,8 @@ class TacticalView:
         gfx.draw.line(surf, theme.TEXT_DIM, (x, y - 4), (x, y + 2))
         gfx.draw.line(surf, theme.TEXT_DIM, (x + px, y - 4), (x + px, y + 2))
         theme.text(surf, f"{units:,}", (x + px + 6, y - 7), theme.TEXT_DIM, 11, "mono")
+        w = theme.text_width(f"{units:,}", 11, "mono")
+        self.scale_rect = pygame.Rect(int(x), int(y) - 8, int(px + 6 + w), 14)   # [E] the cards keep off it
 
     def _later(self, draw: Callable[..., object], *args: object, **kw: object) -> None:
         """A ship's name (or a line under it), drawn once every hull is down, so a neighbour's hull never covers it."""
@@ -1202,8 +1207,8 @@ class TacticalView:
         else:
             self._last.pop(c.id, None)
         color = theme.HOSTILE if c.identified else theme.UNKNOWN
-        if not c.visible:
-            color = theme.dim(color, 0.45)
+        if not c.visible:                          # lost: a paler, greyer tone that still reads on the gas
+            color = theme.mix(theme.dim(color, 0.7), LOST_GREY, 0.35)
         art, rad = self._contact_art(surf, c, p, sx, sy, color, overlay)
         if c.visible:
             self._hulls.append((c.id, sx, sy, rad))

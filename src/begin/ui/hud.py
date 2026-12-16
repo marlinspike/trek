@@ -26,7 +26,9 @@ from ..sim.ship import SHIELD_FACINGS
 from ..sim.ship import BankRole, FireMode, Kind, PDDoctrine, Ship
 from ..sim.ship import bank_bears, bank_ready
 from . import theme
+from .fleet_art import HAND_BUILT
 from .hulls import draw_hull, transform
+from .showpiece import SPRITE_CENTRE_Y, SPRITE_PX, ship_image
 from .target_view import draw_systems
 from . import gfx
 
@@ -106,6 +108,26 @@ def _kv(surf: pygame.Surface, x: int, y: int, k: str, v: str, vcol: theme.Color 
     theme.text(surf, v, (x + w, y), vcol, 12, "mono")
 
 
+PORTRAIT_LIGHT = (128, 134, 146)   # the hand-built art under the damage diagram is dimmed to about half
+
+
+def _portrait(class_id: str, k: float) -> pygame.Surface | None:
+    """A class's hand-built art, bow up, at `k` pixels per hull unit and dimmed, or None if it has none."""
+    if class_id not in HAND_BUILT:
+        return None
+    key = (class_id, k)
+    if key not in _PORTRAITS:
+        img = ship_image(0.0, round(k / SPRITE_PX, 3))
+        if img is not None:
+            img = img.copy()
+            img.fill(PORTRAIT_LIGHT, special_flags=pygame.BLEND_RGB_MULT)
+        _PORTRAITS[key] = img
+    return _PORTRAITS[key]
+
+
+_PORTRAITS: dict[tuple[str, float], pygame.Surface | None] = {}
+
+
 def hull_diagram(surf: pygame.Surface, ship: Ship, box: pygame.Rect, show_shields: bool = True,
                  highlight: set[Kind] | None = None, repairing: set[str] | None = None,
                  ui: UI | None = None, on_click: Callable[[], object] | None = None,
@@ -115,12 +137,18 @@ def hull_diagram(surf: pygame.Surface, ship: Ship, box: pygame.Rect, show_shield
     each system has a tooltip saying what it is and how it stands."""
     k = min(box.width, box.height) / 125.0
     cx, cy = box.centerx, box.centery
-    draw_hull(surf, ship.cls.hull, cx, cy, 0.0, k, theme.FRIEND_DIM, fill_alpha=0.18)
+    art = _portrait(ship.cls.hull.class_id, round(k, 3))
+    if art is not None:              # the title screen's Enterprise, dimmed so the systems on her read clearly
+        surf.blit(art, art.get_rect(center=(round(cx), round(cy - SPRITE_CENTRE_Y * k))))
+    else:
+        draw_hull(surf, ship.cls.hull, cx, cy, 0.0, k, theme.FRIEND_DIM, fill_alpha=0.18)
     pulse = 0.55 + 0.45 * math.sin(pygame.time.get_ticks() / 220.0)
     for sub in ship.subsystems():
         (px, py), = transform([sub.pos], cx, cy, 0.0, k)
         col = theme.health_color(sub.health, sub.destroyed)
         r = 3 if sub.kind not in (Kind.REACTOR, Kind.DRIVE) else 4
+        if art is not None and sub.intact:   # on her picture a sound system is a small quiet dot; the hurt stand out
+            r, col = r - 1, theme.dim(col, 0.75)
         if highlight and sub.kind in highlight:
             gfx.draw.circle(surf, theme.CAUTION, (int(px), int(py)), r + 3, 1)
         fixing = bool(repairing and sub.sid in repairing)

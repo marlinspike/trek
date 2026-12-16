@@ -99,7 +99,7 @@ def own_lines(*, player: bool, warp: float, cloaked: bool, leaking: bool, missio
         if leaking:
             out.append(Note("venting plasma", "exhaust", "regular"))
         if gas:
-            out.append(Note(gas, "faint", "regular"))      # [E] in a nebula: what the gas does to her
+            out.append(Note(gas, "nebula", "regular"))     # [E] in a nebula: what the gas does to her
     elif shuttle is not None:
         out.append(Note(shuttle[0], "alert" if shuttle[1] else "hive", "regular"))
     elif mission:

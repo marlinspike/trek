@@ -46,6 +46,7 @@ def ellipse_points(cx: float, cy: float, rx: float, ry: float, n: int = 18) -> l
 ICON_MAX_PX = 96.0     # below this span a hull is drawn as one smoothed silhouette, not a stack of outlines
 ICON_SS = 4            # supersampling of those silhouettes
 ICON_TURN = 3.0
+HOLLOW_BELOW = 0.1      # a fill fainter than this is left out: a lost ship is an outline the gas shows through
 ICON_DETAIL_PX = 56.0  # smaller than this, panel details are only noise        # their headings are cached every few degrees
 
 
@@ -115,7 +116,8 @@ def _icon(class_id: str, _hull_id: int, course: float, k: float, color: Color, f
     m = pygame.mask.from_surface(solid)
     t = ICON_SS                       # a one-pixel line once scaled down
     m.to_surface(big, setcolor=(*color, 255), unsetcolor=None)
-    _eroded(m, t).to_surface(big, setcolor=(*fill, 255), unsetcolor=None)
+    hollow = fill_alpha < HOLLOW_BELOW
+    _eroded(m, t).to_surface(big, setcolor=(0, 0, 0, 0) if hollow else (*fill, 255), unsetcolor=None)
     for shp in nacelles:
         pts = _shape_pts(shp, c, c, course, kk)
         if len(pts) < 3:
@@ -124,7 +126,7 @@ def _icon(class_id: str, _hull_id: int, course: float, k: float, color: Color, f
         gfx.draw.polygon(ns, (255, 255, 255, 255), pts)
         nm = pygame.mask.from_surface(ns)
         nm.to_surface(big, setcolor=(*eng, 255), unsetcolor=None)
-        _eroded(nm, t).to_surface(big, setcolor=(*theme.dim(eng, 0.45), 255), unsetcolor=None)
+        _eroded(nm, t).to_surface(big, setcolor=(0, 0, 0, 0) if hollow else (*theme.dim(eng, 0.45), 255), unsetcolor=None)
     for shp in hull.shapes if _span(hull) * 2 * k >= ICON_DETAIL_PX else ():
         if shp.role == "detail":
             pts = _shape_pts(shp, c, c, course, kk)
@@ -157,10 +159,12 @@ def draw_hull(surf: pygame.Surface, hull: HullDef, sx: float, sy: float, course:
         if len(pts) < 3:
             continue
         if shp.role == "hull":
-            gfx.draw.polygon(surf, fill, pts)
+            if fill_alpha >= HOLLOW_BELOW:
+                gfx.draw.polygon(surf, fill, pts)
             gfx.draw.polygon(surf, color, pts, outline)
         elif shp.role == "nacelle":
-            gfx.draw.polygon(surf, theme.dim(eng, 0.45), pts)
+            if fill_alpha >= HOLLOW_BELOW:
+                gfx.draw.polygon(surf, theme.dim(eng, 0.45), pts)
             gfx.draw.polygon(surf, eng, pts, outline)
         else:
             gfx.draw.polygon(surf, theme.dim(color, 0.75), pts, 1)
