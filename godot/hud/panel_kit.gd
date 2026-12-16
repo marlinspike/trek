@@ -160,6 +160,8 @@ func bar(r: Rect2, frac: float, colour: Color, bg: Color = Look.BAR_BG) -> void:
 ## the accent colour; `right` answers a right-click.
 func button(r: Rect2, label: String, action: Callable, tip := "", active := false, accent: Color = Look.FRIEND,
 		size := 12, right := Callable(), enabled := true) -> void:
+	if r.size.x <= 0.0 or r.size.y <= 0.0:
+		return                             # no room left in its row (a narrow panel): nothing to draw, as in Pygame
 	var hover := r.has_point(mouse) and enabled
 	var bg := Look.BG_PANEL_HI if hover else Look.BG_INPUT
 	if active:

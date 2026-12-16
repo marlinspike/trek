@@ -34,3 +34,12 @@ func test_bridge_log_rows_are_one_height_so_whole_rows_fit() -> void:
 func test_the_status_line_names_a_condition_in_its_tone() -> void:
 	assert_str(StatusBar.CONDITION_TONE["red"]).is_equal("alert")
 	assert_str(StatusBar.CONDITION_TONE["yellow"]).is_equal("caution")
+
+
+func test_a_button_with_no_room_left_in_its_row_draws_nothing_and_takes_no_clicks() -> void:
+	var kit: PanelKit = auto_free(PanelKit.new())
+	add_child(kit)
+	kit.size = Vector2(300, 100)
+	kit.button(Rect2(200, 4, -40, 22), "PD: balanced", func() -> void: pass)
+	assert_int(kit.spots.size()).is_equal(0)
+	remove_child(kit)
