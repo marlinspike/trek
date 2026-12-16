@@ -295,7 +295,8 @@ class RenderMixin(SceneState):
             gfx.draw.rect(surf, theme.CAUTION, b, 1, border_radius=4)
             theme.text(surf, msg, b.center, theme.CAUTION, 14, weight="semibold", anchor="center")
             cards.append(b)
-        conn = None if self._conn_on_card() else self._draw_conn_banner(surf, banner_top + (36 if self.paused and not self.obs.outcome.over else 0),
+        # [E] taking stock: the read holds the top left, and the game is stopped; who has the conn can wait
+        conn = None if self._conn_on_card() or self.stock_open else self._draw_conn_banner(surf, banner_top + (36 if self.paused and not self.obs.outcome.over else 0),
                                       [c for c in cards if c is not None])
         if conn is not None:
             cards.append(conn)

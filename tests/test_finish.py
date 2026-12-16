@@ -184,3 +184,18 @@ def test_boarding_is_offered_only_with_crew_to_spare_and_no_whole_ship_near_her(
     w.add_ship("klingon.bc", 1, kl.x + 1500, kl.y, name="Gorkon")
     obs = _scan(w, fed, kl)
     assert not safe_to_board(obs, fed, obs.contact(kl.id))             # a whole cruiser beside her
+
+
+def test_taking_stock_hides_a_proposal_and_its_keys_until_it_closes(content) -> None:  # type: ignore[no-untyped-def]
+    import pygame
+
+    from begin.crew.proposals import Proposal
+    from tests.test_orders_pressure import _hunt
+
+    sc = _hunt(content, seed=1)
+    surf = pygame.display.get_surface()
+    sc.proposal = Proposal("worf", "Worf", "tactical", "The Wraith is weakened, Captain. Board her?", "capture wraith")
+    sc.stock_open = True
+    assert sc._draw_proposal(surf) is None                       # the tactic cards hold the foot of the map
+    sc.stock_open = False
+    assert sc._draw_proposal(surf) is not None                   # and it is back once taking stock closes

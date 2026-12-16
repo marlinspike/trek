@@ -146,9 +146,9 @@ class InputMixin(SceneState):
         if self.overlay and self.overlay.startswith("help") and k not in (pygame.K_F1, pygame.K_h):
             self.overlay = None
         shift = bool(ev.mod & pygame.KMOD_SHIFT)
-        if k == pygame.K_y and self.accept_proposal():
-            return          # an officer's proposal: Y makes it so
-        if k == pygame.K_n and self.belay_proposal():
+        if k == pygame.K_y and not self.stock_open and self.accept_proposal():
+            return          # an officer's proposal: Y makes it so (not while it is hidden behind taking stock)
+        if k == pygame.K_n and not self.stock_open and self.belay_proposal():
             return
         if self.check is not None and k in (pygame.K_1, pygame.K_2, pygame.K_SPACE) and \
                 self.answer_check({pygame.K_1: "next", pygame.K_2: "keep"}.get(k, "stock")):
@@ -157,7 +157,7 @@ class InputMixin(SceneState):
             return          # taking stock: 1 to 3 choose an officer's tactic
         if self.counsel_open and pygame.K_1 <= k <= pygame.K_4 and self.follow_plan(k - pygame.K_1):
             return          # counsel open: 1 to 4 go all in on that officer's plan
-        if pygame.K_1 <= k <= pygame.K_4 and self._choice_open() and self.accept_proposal(k - pygame.K_1):
+        if pygame.K_1 <= k <= pygame.K_4 and not self.stock_open and self._choice_open() and self.accept_proposal(k - pygame.K_1):
             return          # an officer offers a choice: 1 to 4 pick it
         scene_action = SCENE_KEYS.get(k)
         if scene_action is not None:
@@ -209,7 +209,7 @@ class InputMixin(SceneState):
         if k == pygame.K_TAB:
             self.complete_console()
             return
-        if k == pygame.K_y and ev.mod & pygame.KMOD_CTRL and self.accept_proposal():
+        if k == pygame.K_y and ev.mod & pygame.KMOD_CTRL and not self.stock_open and self.accept_proposal():
             return
         self.completer.reset()
         if k == pygame.K_ESCAPE:
