@@ -177,9 +177,12 @@ def plan_marks(plan: Plan, s: Situation) -> tuple[Mark, ...]:
     enemies = [(e.handle, e.id) for e in s.enemies]
     allies = [(a.name.lower(), a.id) for a in s.allies]
     out: list[Mark] = []
+    own: int | None = None                  # the ship the tactic's own `target` line names
     for line in plan.lines:
         low = line.lower().strip()
         whom = [sid for h, sid in enemies if _named(low, h)]
+        if low.startswith("target ") and whom:
+            own = whom[0]
         if low.startswith("tell "):
             ally = next((sid for n, sid in allies if _named(low, n)), None)
             if ally is None:
@@ -193,7 +196,8 @@ def plan_marks(plan: Plan, s: Situation) -> tuple[Mark, ...]:
         elif low.startswith(_AWAY_VERBS):
             out.append(Mark(None, whom[0] if whom else None, "away"))
         elif low.startswith(_ATTACK_VERBS) or "," in low:
-            out.extend(Mark(None, w, "attack") for w in whom or _aimed(s))
+            # an order that names nobody goes where the tactic aimed, else at our target
+            out.extend(Mark(None, w, "attack") for w in whom or ([own] if own is not None else _aimed(s)))
     return tuple(dict.fromkeys(out))      # each stroke once, in order
 
 
@@ -285,8 +289,11 @@ def begin(plan: Plan, marks: tuple[Mark, ...], s: Situation, dealt: float, taken
 def again(t: Tactic, s: Situation, dealt: float, taken: float, seconds: float | None = None) -> Tactic:
     """The same tactic kept on: measured afresh from now, so its next report is about the next stretch."""
     seconds = stretch(s) if seconds is None else seconds
-    return _measured(replace(Tactic(t.plan, s.time, s.time + seconds, dealt, taken, s.hull, t.targets, ()),
-                             names=t.names), s)
+    # [E] a ship already out of the fight was reported on: the next stretch is judged on the ones left
+    keep = [i for i, x in enumerate(t.targets) if not _out(_enemy(s, x))]
+    names = tuple(t.names[i] if i < len(t.names) else "" for i in keep)
+    return _measured(replace(Tactic(t.plan, s.time, s.time + seconds, dealt, taken, s.hull,
+                                    tuple(t.targets[i] for i in keep), ()), names=names), s)
 
 
 def _measured(t: Tactic, s: Situation) -> Tactic:

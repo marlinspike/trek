@@ -78,6 +78,10 @@ def test_an_order_that_names_nobody_goes_for_our_target(content) -> None:  # typ
     assert plan_marks(plan, alone) == (Mark(None, foe.id, "attack"),)
     chase = Plan("tactical", "worf", "Worf", "Strike", "Strike her", "Because.", (Step(f"pursue {foe.handle}", ""),))
     assert plan_marks(chase, sit) == (Mark(None, foe.id, "attack"),)
+    other = next(e for e in sit.enemies if e.id != foe.id)
+    aimed = Plan("tactical", "worf", "Worf", "Cripple", "Cripple her", "Because.",
+                 (Step(f"target {foe.handle} propulsion", ""), Step("fire all torpedoes", "")))
+    assert plan_marks(aimed, replace(sit, target=other.id)) == (Mark(None, foe.id, "attack"),)   # not our old target
 
 
 def test_a_ship_coming_on_fast_is_closing_not_standing_off(content) -> None:  # type: ignore[no-untyped-def]
@@ -141,6 +145,9 @@ def test_the_check_in_says_how_the_tactic_went_by_what_it_did_to_her(content) ->
     k = again(t, hurt, 3000.0, 500.0)
     assert k.since == hurt.time and k.dealt0 == 3000.0 and k.their_hull0 == (0.7,) and k.plan == plan
     assert view(k, hurt, 3000.0, 500.0).span == DUEL_CHECK_IN
+    # one of two gone: the next stretch is judged on the one left, not on the one already reported
+    k2 = again(t2, replace(split, enemies=(replace(mate, hull=0.5),)), 0.0, 0.0)
+    assert k2.targets == (mate.id,) and k2.names == (mate.name,)
 
 
 @pytest.fixture()
