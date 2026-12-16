@@ -339,8 +339,8 @@ def test_a_federation_ally_disables_with_us_and_then_spares_them(content) -> Non
 
     # a seed where both raiders live through the shield work (the Enterprise is a Dreadnought): seeds 1 to 12
     # gave 3 such before the captains thought on fresh sensors and 2 after; since greedy Orions break off when
-    # hurt and Starfleet stands off while they're armed, seed 7 is the one
-    sc = _hunt(content, seed=7)
+    # hurt, Starfleet stands off while they're armed and closes only on a weakened ship with none whole beside her, seed 5 is the one
+    sc = _hunt(content, seed=5)
     me, w = sc.player, sc.session.world
     enemies = [s for s in w.ships.values() if s.side != me.side]
     sc.run_console(f"target #{enemies[0].id}")

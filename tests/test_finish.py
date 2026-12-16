@@ -119,3 +119,51 @@ def test_no_more_than_two_ships_go_in_to_finish_one_enemy(content) -> None:  # t
     ph, tp = third._dominance(ship, c, third.personality)
     ph2, knife = third._weigh_range(obs, ship, c, third.personality, ph, tp)
     assert not knife                                                # two are on her: this one keeps its range
+
+
+def test_the_enterprise_goes_in_on_a_weakened_ship_only_when_no_whole_ship_is_beside_her(content) -> None:  # type: ignore[no-untyped-def]
+    from begin.crew.objectives import clear_to_finish
+
+    w, fed, kl = _pair(content)
+    for s in kl.subsystems():
+        if s.kind in (Kind.PHASER, Kind.TUBE, Kind.LAUNCHER):
+            s.damage = 100
+    mate = w.add_ship("klingon.bc", 1, kl.x + 1500, kl.y, name="Gorkon")
+    obs = _scan(w, fed, kl)
+    c = obs.contact(kl.id)
+    assert weakened(c, obs) and not clear_to_finish(c, obs)            # a whole cruiser 1,500 off her
+    mate.x, mate.y = kl.x + 40000, kl.y
+    w.step()
+    obs = w.observe(fed.side)
+    assert clear_to_finish(obs.contact(kl.id), obs)
+
+
+def test_worf_asks_to_board_a_weakened_ship_even_while_spock_has_the_conn(content) -> None:  # type: ignore[no-untyped-def]
+    from begin.crew.proposals import candidates
+    from tests.test_standoff import _session
+
+    s = _session(content)
+    w, me = s.world, s.world.ships[s.player_id]  # type: ignore[index]
+    foe = next(x for x in w.ships.values() if x.side != me.side)
+    foe.x, foe.y = me.x + 6000, me.y
+    for sub in foe.subsystems():
+        if sub.kind in (Kind.PHASER, Kind.TUBE, Kind.LAUNCHER):
+            sub.damage = 100
+    obs = _scan(w, me, foe)
+    me.conn = "spock"                                                  # an officer has the conn: no other proposals
+    asks = [p for p in candidates(obs, me, s.officers()) if p.station == "tactical"]
+    assert any(p.line.startswith("capture ") or p.choices for p in asks)
+
+
+def test_boarding_a_weakened_ship_always_gets_a_place_when_you_take_stock(content) -> None:  # type: ignore[no-untyped-def]
+    from begin.crew.counsel import Plan
+    from begin.crew.stock import TACTICS, take_stock
+    from tests.test_standoff import _session
+
+    s = _session(content, seconds=5.0)
+    sit = s.situation()
+    assert sit is not None
+    plans = [Plan("tactical", "worf", "Worf", "The sword", f"Plan {i}", "", (), (f"k{i}",)) for i in range(5)]
+    plans.append(Plan("tactical", "worf", "Worf", "The sword", "Board her", "", (), ("prize",)))
+    st = take_stock(sit, 0.0, 0.0, plans)
+    assert len(st.tactics) == TACTICS and st.tactics[-1].title == "Board her"

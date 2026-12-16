@@ -427,8 +427,9 @@ class RenderMixin(SceneState):
         # time controls
         x = r.x + 10
         y = r.y + 8
-        self.ui.button(surf, pygame.Rect(x, y, 70, 24), "▶ Run" if self.paused else "‖ Pause",
-                       lambda: setattr(self, "paused", not self.paused), "Space", active=not self.paused, accent=theme.GOOD)
+        self.ui.button(surf, pygame.Rect(x, y, 70, 24), "Run" if self.paused else "Pause",
+                       lambda: setattr(self, "paused", not self.paused), "Space", active=not self.paused, accent=theme.GOOD,
+                       icon="play" if self.paused else "pause")
         x += 78
         for s in SPEEDS:
             label = f"{s:g}×"

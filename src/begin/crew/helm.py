@@ -297,10 +297,12 @@ def standoff_range(obs: Observation, ship: Ship, c: ContactView) -> float | None
     she is weakened (disarmed, or opened up and crippled: then we close to finish her with phasers and boarders) or when we have no torpedoes to fight at range with.
     A faster ship that gets inside is still not fought there while she is armed: the helm keeps opening the range
     (Reuben, 2026-12-16: stand off and weaken her first; phasers and boarders are the finish, not the fight)."""
-    from .objectives import weakened
+    from .objectives import clear_to_finish, weakened
 
-    if c.cls is None or not c.visible or obs.is_hive(c.id) or c.cls.is_base or weakened(c, obs):
+    if c.cls is None or not c.visible or obs.is_hive(c.id) or c.cls.is_base:
         return None
+    if weakened(c, obs) and clear_to_finish(c, obs):
+        return None                         # [E] the finish: in with phasers, unless whole ships are beside her
     usable = [t for t in ship.tubes if t.intact and t.enabled]
     if not usable or ship.torps_remaining <= 0:
         return None
@@ -325,15 +327,17 @@ def _hobbled(obs: Observation, c: ContactView) -> bool:
 def _torpedoes_held(obs: Observation, ship: Ship, c: ContactView) -> bool:
     """[E] An officer disabling or taking a ship that can't run holds torpedoes once her hull is low, so only
     phasers will do, and the helm goes in to phaser range."""
-    from .objectives import DISABLE_TORPEDO_HULL, hull_seen
+    from .objectives import DISABLE_TORPEDO_HULL, clear_to_finish, hull_seen, weakened
     from .officers import _cannot_run
 
     jobs = [o for o in ship.objectives if o.goal in ("disable", "capture") and c.id in o.targets]
     if not jobs:
         return False
     hobbling = any(o.goal == "disable" and o.group == "propulsion" for o in jobs)
-    if not hobbling and not _cannot_run(obs, c):
-        return False        # she can still fight and run: closing to phaser range on her is how ships are lost
+    if not hobbling and not _cannot_run(obs, c) and not (weakened(c, obs) and clear_to_finish(c, obs)):
+        # she can still fight and run: closing to phaser range on her is how ships are lost. A weakened ship with
+        # no whole one beside her is the exception: boarding her starts with thinning her crew at phaser range [E]
+        return False
     # [E] taking out her engines is the exception: with torpedoes held, only phasers can finish the job, and
     # standing off at torpedo range would leave her to limp on forever
     hull = hull_seen(c)

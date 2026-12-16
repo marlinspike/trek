@@ -68,6 +68,7 @@ DISABLE_STOP_HULL = 0.25    # [E] disabling: below this share of her hull, more 
 DISABLE_TORPEDO_HULL = 0.65  # and the same when disabling: below it (as low as we've seen it), aimed phasers only [E]:
                              # a Dreadnought's full salvo can take a third of a cruiser's hull at once
 WEAKENED_HULL = 0.5       # [E] her hull under this (as low as we've seen it) opens her up like a fallen shield
+FINISH_CLEAR = 2.0        # [E] × a healthy enemy's phaser reach: the Enterprise goes in only on a weakened ship this clear
 FINISHED_HULL = 0.3       # [E] and under this she is weakened whatever still works: close and finish her
 GAP_STANDOFF = 0.55       # × phaser range: where the helm holds us, off her open shield
 THIN_GENTLY = 200         # capture: her crew at or under this, the volleys at her decks are two banks [E]
@@ -115,6 +116,18 @@ def weakened(c: ContactView | None, obs: Observation) -> bool:
     most = st is not None and st[0] > 0 and st[1] * 2 >= st[0]
     opened = bool(open_shields(c, obs.rules.shield_gap)) or (hull is not None and hull < WEAKENED_HULL)
     return opened and (most or disabled(c, "propulsion", obs))
+
+
+def clear_to_finish(c: ContactView, obs: Observation) -> bool:
+    """[E] No healthy armed ship near her: going in on a weakened ship beside whole ones put the Enterprise in
+    knife fights (Mac pressure test, 2026-12-16: her close-range time 12% to 27%). Healthy means armed and not
+    weakened; near means within twice that ship's phaser reach of her."""
+    for o in obs.hostile_contacts():
+        if o.id == c.id or not o.visible or o.cls is None or not o.cls.banks or o.id in obs.surrendered():
+            continue
+        if o.distance_to(c.x, c.y) < o.cls.banks_range * FINISH_CLEAR and not weakened(o, obs):
+            return False
+    return True
 
 
 @dataclass
@@ -650,6 +663,14 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
         return out
     # open a shield first
     hull_ok = (hull := hull_seen(c)) is None or hull > CAPTURE_TORPEDO_HULL
+    if not hull_ok and disabled(c, "shields", obs):
+        # [E] her generators are wrecked but what is left of the shield toward us still holds, and her hull is too
+        # thin for torpedoes: plan_disable calls that done and waits on a scan forever (Mac pressure test,
+        # 2026-12-16). Aimed phasers at the facing shield, from phaser range, until it falls and a gap opens.
+        out = out_up + _knock_down_facing(p, obs, ship, c, toward, toward)
+        out.append(_hold_station(p, obs, ship, c, _gap_station(ship, c, toward, ship.cls.banks_range * GAP_STANDOFF),
+                                 brain))
+        return out
     return out_up + work("shields", torpedoes=hull_ok)
 
 
@@ -927,7 +948,7 @@ PLANNERS: dict[str, Plan] = {"disable": plan_disable, "destroy": plan_disable, "
 
 
 __all__ = [
-    "PLANNERS", "Planner", "baitable", "boarding_ready", "disabled", "group_state", "label", "open_shields", "plan_capture", "plan_disable",
+    "PLANNERS", "Planner", "baitable", "boarding_ready", "clear_to_finish", "disabled", "group_state", "label", "open_shields", "plan_capture", "plan_disable",
     "plan_engage", "plan_hunt", "plan_strike",
-    "progress", "summary",
+    "progress", "summary", "weakened",
 ]

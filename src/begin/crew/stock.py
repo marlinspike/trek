@@ -221,6 +221,10 @@ def take_stock(s: Situation, dealt: float, taken: float, plans: list[Plan],
     notes = tuple(Note(e.id, words, _level(e, words, at_us, level[e.id])) for e, (words, at_us) in read)
     head, tone = headline(s, dealt, taken)
     tactics = tuple(plans[:TACTICS])
+    board = next((p for p in plans if "prize" in p.keys), None)
+    if board is not None and board not in tactics and tactics:
+        # [E] a weakened ship to board always gets a place: it was crowded out of 47 of 48 fleet actions
+        tactics = (*tactics[:-1], board)
     return Stock(head, tone, detail(s, dealt, taken), dealt, taken, notes, tactics,
                  tuple(plan_marks(p, s) for p in tactics))
 

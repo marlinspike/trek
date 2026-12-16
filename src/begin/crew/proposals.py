@@ -131,15 +131,33 @@ def choices_for(obs: Observation, ship: Ship, c: ContactView, hostile: list[Cont
     return tuple(out)
 
 
+BOARD_OFFER_RANGE = 8000.0   # [E] a weakened ship further off than this is not worth breaking the line for
+
+
+def _to_board(obs: Observation, ship: Ship, hostile: list[ContactView]) -> ContactView | None:
+    """[E] The nearest weakened ship we could take (crew/objectives.weakened), when we have transporters and
+    aren't already taking or destroying her. The captain's call, so it is asked even while an officer has the conn."""
+    from .objectives import DISABLE_STOP_HULL, hull_seen, weakened
+
+    if not any(not t.destroyed for t in ship.transporters):
+        return None
+    busy = {t for o in ship.objectives for t in o.targets}     # already ours to deal with (disable, capture...)
+    ok = [c for c in hostile if c.id not in busy and not obs.is_hive(c.id) and c.cls is not None
+          and not c.cls.is_base and c.distance_to(ship.x, ship.y) < BOARD_OFFER_RANGE
+          and obs.demeanour(c.id) != "withdrawing" and weakened(c, obs) and ((h := hull_seen(c)) is None or h > DISABLE_STOP_HULL)]
+    # [E] a hull nearly gone can't be boarded: the volleys that thin her crew or open her shield would destroy her
+    return min(ok, key=lambda c: c.distance_to(ship.x, ship.y), default=None)
+
+
 def candidates(obs: Observation, ship: Ship, officers: dict[str, OfficerProfile]) -> list[Proposal]:
     """Everything worth proposing right now, most pressing first."""
     out: list[Proposal] = []
     free = set(officers) - set(ship.delegated) if not ship.conn else set()
 
     def say(station: str, text: str, line: str, urgent: bool = False, choices: tuple[Choice, ...] = (),
-            about: int | None = None) -> None:
+            about: int | None = None, always: bool = False) -> None:
         o = officers.get(station)
-        if o is not None and station in free:
+        if o is not None and (station in free or always):     # always: the captain's call even under the conn [E]
             out.append(Proposal(o.id, o.name, station, text, choices[0].line if choices else line, urgent,
                                 choices=choices, about=about))
 
@@ -157,7 +175,11 @@ def candidates(obs: Observation, ship: Ship, officers: dict[str, OfficerProfile]
             not any(o.goal in ("capture", "destroy") and down.id in o.targets for o in ship.objectives):
         name = _name(obs, down.id)
         say("tactical", f"Your orders for {the(name)}, Captain?", "",
-            choices=choices_for(obs, ship, down, hostile), about=down.id)
+            choices=choices_for(obs, ship, down, hostile), about=down.id, always=True)
+    elif (prize := _to_board(obs, ship, hostile)) is not None:
+        name = _name(obs, prize.id)
+        say("tactical", f"{the(name, cap=True)} is weakened, Captain. Board her?", f"capture {name}",
+            about=prize.id, always=True)
     # helm: torpedoes on the way in
     threats = incoming(obs, ship)
     if threats and not ship.evasive:
