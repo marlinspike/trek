@@ -201,6 +201,7 @@ class TacticalView:
     labels: Placer = field(default_factory=Placer)                  # where every name goes (see `labels`)
     _name_at: dict[int, tuple[float, float]] = field(default_factory=dict)   # each name's drawn offset from its ship
     keep_out: list[pygame.Rect] = field(default_factory=list)       # the map's own writing: names keep off it
+    _aim_marks: list[pygame.Rect] = field(default_factory=list)     # [E] this frame's "⊕ weapons" under the target
     _asks: list[tuple[Ask, Callable[[Spot, float], None]]] = field(default_factory=list)   # names asking for a place
     _hulls: list[tuple[int, float, float, float]] = field(default_factory=list)   # (ship, x, y, radius) drawn this frame
     _me_at: tuple[float, float] | None = None    # our ship, world units, this frame
@@ -488,6 +489,7 @@ class TacticalView:
         self._names = []
         self._asks = []
         self._hulls = []
+        self._aim_marks = []
         self._burning = []
         return overlay
 
@@ -559,7 +561,8 @@ class TacticalView:
     def _place_names(self) -> None:
         """Every name asked for this frame, placed in order of how much it matters, then drawn (see `labels`)."""
         asks = [a for a, _ in self._asks]
-        spots = self.labels.place(asks, self.cam.rect, self._hulls, self.keep_out)
+        # [E] names (and the WEAPONS OUT under one) keep off the aim word under the target's brackets too
+        spots = self.labels.place(asks, self.cam.rect, self._hulls, [*self.keep_out, *self._aim_marks])
         self._label_rects = [sp.rect for sp in spots.values()]
         n = len(asks)
         glide: dict[int, tuple[float, float]] = {}
@@ -1348,7 +1351,8 @@ class TacticalView:
         if t < 1.0 and overlay is not None:
             gfx.draw.circle(overlay, (*theme.CAUTION, int(60 * (1 - t))), (int(sx), int(sy)), int(b), 1)
         if sub:
-            theme.text(surf, f"⌖ {sub}", (sx, sy + b + 6), col, 11, anchor="midtop")
+            r = theme.text(surf, f"⊕ {sub}", (sx, sy + b + 6), col, 11, anchor="midtop")
+            self._aim_marks.append(r.inflate(4, 2))
 
     @staticmethod
     def _split_brackets(surf: pygame.Surface, sx: float, sy: float, rad: float) -> None:

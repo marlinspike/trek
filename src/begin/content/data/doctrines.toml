@@ -24,7 +24,9 @@
 # greed (0..1, default 0): raiders go for the easiest prize, a smaller or hurt ship, before the strongest, and a
 #   raider whose own hull is badly hurt breaks off rather than die for it.
 # standoff (0 or 1, default 0): fight at torpedo range while the enemy is armed, even one fast enough to close; close
-#   for phasers only once her weapons are out, to finish her or board her. Starfleet's way.
+#   for phasers only once she is weakened (weapons out, or a shield down and her engines or most weapons gone),
+#   two ships at most going in to finish or board her while the rest cover; a ship with an empty magazine keeps
+#   out of an armed enemy's reach. Starfleet's way.
 
 [doctrine.starfleet]
 weapon_bias = {phaser = 1.0, torpedo = 1.05, probe = 0.9}

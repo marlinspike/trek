@@ -107,6 +107,12 @@ AI_STRIKE_CLOSE = 1.6            # [E] × her phaser range: this close in she st
 AI_HEADLONG_CLOSE = 0.7          # × our phaser range: inside it a headlong captain presses in as any would
 AI_PRIZE_RANGE = (0.25, 4.0)     # [E] limits on how much a greedy raider favours a ship for being smaller than hers
 AI_GREED_BREAK = 0.5             # [E] hull fraction below which a greedy raider breaks off: no prize is worth dying for
+AI_STANDOFF_MARGIN = 2.0         # [E] × her phaser range: where a Starfleet torpedo ship holds an armed enemy
+AI_HOLD_OFF_MARGIN = 1.6         # [E] × her phaser range: where a Starfleet ship with an empty magazine waits
+AI_FINISHERS = 2                 # [E] Starfleet ships that go in close to finish one weakened enemy; the rest cover
+AI_FINISH_PICK = 3.0             # [E] × target score for a weakened enemy, to a Starfleet ship with nothing to stand off with
+AI_SPARE_VOLLEYS = 8             # [E] full volleys' worth in the magazine below which Starfleet spaces its salvos
+AI_SALVO_SPACING = 8.0           # [E] seconds between a Starfleet ship's salvos once its magazine is short
 AI_KITE_MARGIN = 1.3             # × an enemy's phaser range: a torpedo boat keeps at least this far out
 AI_SHIELD_BACK_OFF = 35.0        # % effective on the shield facing the enemy: below it, turn a fresh one toward it
 # [E] an ally told (through the flagship's own orders) to disable a ship, not destroy her: Federation captains always
@@ -162,6 +168,8 @@ class AICaptain:
     cloaked_at: int | None = None   # [E] tick she last cloaked (her patience runs from it)
     sprints: bool = True       # [E] a hot-blooded navy runs down a ship that holds her off (not the player's officers)
     docking: bool = False      # [E] on the way to (or docked at) a friendly base for repairs
+    last_salvo: int = -10 ** 9      # tick of our last torpedo salvo [E]
+    holding_off: bool = False  # [E] magazine dry, her weapons up: keeping out of her reach until she's weakened
     pressing: bool = False     # [E] the fight stalled and we are the stronger side: close and finish it
     withdrawing: bool = False  # [E] the fight stalled and we are the weaker side: leave the field
     stall_mark: float = -1.0
@@ -488,6 +496,10 @@ class AICaptain:
             # [E] finish what the scans show is hurt; leave a screened base for last
             if c.scan is not None:
                 score *= 1.0 + AI_HURT_BONUS * (1.0 - c.scan.structure_frac)
+            if self.personality.doctrine.standoff > 0 and ship.torps_remaining <= 0:
+                from ..crew.objectives import weakened
+                if weakened(c, obs):
+                    score *= AI_FINISH_PICK      # [E] nothing left to stand off with: go where the finish is
             greed = self.personality.doctrine.greed
             if greed > 0 and c.cls is not None and not c.cls.is_base:
                 # [E] a raider's eye: the smaller and more hurt the ship, the better the prize
@@ -729,6 +741,17 @@ class AICaptain:
                 else:
                     volley = op_tubes // 2
                 tol = (12.0 + (AI_JINK_LEAD_OFFSET if pressure > 80 else 0.0)) / 2.0
+                if (p.doctrine.standoff > 0 and ship.torps_remaining < op_tubes * AI_SPARE_VOLLEYS
+                        and not obs.is_hive(c.id)):      # a hive ship asleep is everything at once
+                    # [E] Starfleet spaces its salvos once the magazine is short (Begin's escorts empty theirs in a
+                    # minute): half the tubes at a time, and not again for a while unless her shield toward us is
+                    # down, so the torpedoes last the fight and the ship can keep standing off
+                    gap = (obs.tick - self.last_salvo) * obs.rules.dt
+                    from ..crew.objectives import facing_sector, open_shields
+                    toward = facing_sector(c, ship.x, ship.y) in open_shields(c, obs.rules.shield_gap)
+                    volley = max(1, (op_tubes + 1) // 2) if volley > 1 else volley
+                    if gap < AI_SALVO_SPACING and not toward:
+                        volley = 0
                 volley = min(volley, len(loaded))  # fire what is loaded rather than wait for a full volley
                 blocked = volley > 0 and self._friendly_blocks(obs, ship, brg, hi, tol)
                 if blocked:
@@ -737,6 +760,7 @@ class AICaptain:
                     fan = AI_JINK_LEAD_OFFSET if (pressure > 80 and not spec.homing and volley > 1) else 0.0
                     out.append(self._cmd(FireTorpedoes, ship, tubes=tuple(loaded[:volley]), target=c.id, fan=fan,
                                          subsystem=aim))
+                    self.last_salvo = obs.tick
                     self._log(obs, f"torpedoes x{volley} at {c.label} ({d:,.0f}, pressure {pressure:.0f})")
 
         # probes [R]: launch when the target is slow or has no charged banks; doctrine scales use
@@ -1140,6 +1164,23 @@ class AICaptain:
             return self._weave(obs, ship, brg, d)
         return self._helm(obs, ship, brg, c.warp + self.helm_aggression(obs, ship) * AI_APPROACH_WARP_AGGR)
 
+    @staticmethod
+    def _finishers(obs: Observation, ship: Ship, c: ContactView) -> int:
+        """[E] Shipmates already in close on her to finish her (each holding her as target, inside phaser reach)."""
+        return sum(1 for o in obs.own_ships() if o.id != ship.id and o.target == c.id
+                   and math.hypot(o.x - c.x, o.y - c.y) < o.cls.banks_range * AI_KNIFE_FIGHT_RANGE)
+
+    def _hold_off(self, obs: Observation, ship: Ship, c: ContactView, d: float, brg: float) -> Command | None:
+        """[E] Out of torpedoes, she still armed: open to outside her reach, then hold there across her bearing,
+        ready to go in on whichever ship the line weakens."""
+        reach = (c.cls.banks_range if c.cls is not None else 2200.0) * AI_HOLD_OFF_MARGIN
+        side = 1.0 if ship.id % 2 else -1.0
+        if d < reach:
+            return self._weave(obs, ship, brg + 180.0 - side * AI_STANDOFF_OPEN_ANGLE, d)
+        if d < reach * 1.6:
+            return self._helm(obs, ship, norm360(brg + 90.0 * side), self.combat_speed(ship, obs) * 0.6)
+        return self._weave(obs, ship, brg, d)
+
     def _headlong(self, ship: Ship, c: ContactView | None) -> bool:
         """[E] Blood up (sim/systems/disposition.py) and the ship they blame in front of them."""
         return (ship.mood.headlong and c is not None and c.id == ship.mood.nemesis and c.visible
@@ -1209,6 +1250,8 @@ class AICaptain:
             if fresh is not None:
                 return fresh
             ph_dom, knife_ok = self._weigh_range(obs, ship, c, p, ph_dom, tp_dom)
+        if self.holding_off:
+            return self._hold_off(obs, ship, c, d, brg)
         if ph_dom > 0 and ph_dom > tp_dom:
             return self._close_for_phasers(obs, ship, c, d, brg)
         if tp_dom > 0:
@@ -1273,11 +1316,30 @@ class AICaptain:
         """[E] Close in or stand off, by the odds at each range. Returns the phaser dominance as adjusted, and
         whether a knife fight is acceptable."""
         armed_us = ship.torps_remaining + sum(t.loaded is not None for t in ship.tubes) > 0 and tp_dom > 0
-        if p.doctrine.standoff > 0 and armed_us and c.cls is not None and c.cls.banks:
-            from ..crew.objectives import disabled
-            if not disabled(c, "weapons", obs):
+        self.holding_off = False
+        if p.doctrine.standoff > 0 and c.cls is not None and c.cls.banks:
+            from ..crew.objectives import disabled, weakened
+            if obs.is_hive(c.id):
+                if armed_us and not disabled(c, "weapons", obs):
+                    return min(ph_dom, tp_dom * 0.5), False     # a hive ship: Starfleet stands off, no more
+                return self._weigh_odds(obs, ship, c, p, ph_dom, tp_dom)
+            if weakened(c, obs) and self._finishers(obs, ship, c) < AI_FINISHERS:
+                # [E] she is opened up and crippled: close and finish her with phasers (and boarders)
+                return max(ph_dom, tp_dom * 2.0, 1.0), True
+            if armed_us:
                 # [E] Starfleet stands off while she can answer: tubes from outside her reach, no knife fight
                 return min(ph_dom, tp_dom * 0.5), False
+            d = c.distance_to(ship.x, ship.y)
+            if not (c.cls.max_warp > ship.max_attainable_warp and d < c.cls.banks_range * AI_KNIFE_FIGHT_RANGE):
+                # [E] magazine dry and she isn't beaten yet: keep back out of her reach rather than charge her
+                # alone (a faster ship already on us can't be kept off, and is fought where she is)
+                self.holding_off = True
+                return 0.0, False
+        return self._weigh_odds(obs, ship, c, p, ph_dom, tp_dom)
+
+    def _weigh_odds(self, obs: Observation, ship: Ship, c: ContactView, p: Personality, ph_dom: float,
+                    tp_dom: float) -> tuple[float, bool]:
+        """[E] Close in or stand off by the odds at each range (any navy, and Starfleet once standoff is done)."""
         close, stand = self._odds(obs, ship, c)
         # [E] what this navy has learned on the tour: wary of our aimed fire, or sure our magazines are low
         close *= 1.0 + 0.6 * p.press - 0.4 * p.caution
@@ -1304,6 +1366,9 @@ class AICaptain:
         if self.smart and c.cls is not None and c.cls.banks:
             # [E] a torpedo boat keeps outside the reach of the target's banks
             standoff = max(standoff, min(c.cls.banks_range * AI_KITE_MARGIN, hi * 0.6))
+            if p.doctrine.standoff > 0 and not obs.is_hive(c.id):
+                # [E] Starfleet holds well outside her reach, as our own helm does (crew/helm.STANDOFF_MARGIN)
+                standoff = max(standoff, min(c.cls.banks_range * AI_STANDOFF_MARGIN, hi * 0.8))
         # [E] a faster enemy cannot be held off, and one already inside phaser reach must be fought there:
         # turning away only shows it the weaker shields and the tubes' blind arcs
         faster = c.cls is not None and c.cls.max_warp >= ship.max_attainable_warp

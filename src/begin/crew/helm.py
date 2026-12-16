@@ -294,12 +294,12 @@ def support_range(obs: Observation, ship: Ship, c: ContactView) -> float | None:
 def standoff_range(obs: Observation, ship: Ship, c: ContactView) -> float | None:
     """[E] Where the helm holds an armed enemy when no objective sets the range: inside our torpedo reach and
     outside her phasers, so the fight is fought at our range and she is crippled before she can answer. None when
-    she is already disarmed (then closing to finish her is safe) or when we have no torpedoes to fight at range with.
+    she is weakened (disarmed, or opened up and crippled: then we close to finish her with phasers and boarders) or when we have no torpedoes to fight at range with.
     A faster ship that gets inside is still not fought there while she is armed: the helm keeps opening the range
     (Reuben, 2026-12-16: stand off and weaken her first; phasers and boarders are the finish, not the fight)."""
-    from .objectives import disabled
+    from .objectives import weakened
 
-    if c.cls is None or not c.visible or obs.is_hive(c.id) or c.cls.is_base or disabled(c, "weapons", obs):
+    if c.cls is None or not c.visible or obs.is_hive(c.id) or c.cls.is_base or weakened(c, obs):
         return None
     usable = [t for t in ship.tubes if t.intact and t.enabled]
     if not usable or ship.torps_remaining <= 0:

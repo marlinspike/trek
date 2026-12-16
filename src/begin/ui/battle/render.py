@@ -236,7 +236,7 @@ class RenderMixin(SceneState):
         x = r.x + 130 + theme.text_width(state, 14, "mono", "medium") + 16
         if self.focus_k > 0.05:                 # tactical focus: the battle has stepped back while you give an order
             eff = self.effective_speed()
-            tag = f"FOCUS {eff:.2g}×" if eff > 0.01 else "FOCUS ❚❚"
+            tag = f"FOCUS {eff:.2g}×" if eff > 0.01 else "FOCUS ‖"
             theme.text(surf, tag, (x, r.y + 12), theme.mix(theme.TEXT_DIM, theme.CAUTION, self.focus_k), 11,
                        weight="semibold")
             x += theme.text_width(tag, 11, weight="semibold") + 16
@@ -427,7 +427,7 @@ class RenderMixin(SceneState):
         # time controls
         x = r.x + 10
         y = r.y + 8
-        self.ui.button(surf, pygame.Rect(x, y, 70, 24), "▶ Run" if self.paused else "❚❚ Pause",
+        self.ui.button(surf, pygame.Rect(x, y, 70, 24), "▶ Run" if self.paused else "‖ Pause",
                        lambda: setattr(self, "paused", not self.paused), "Space", active=not self.paused, accent=theme.GOOD)
         x += 78
         for s in SPEEDS:
@@ -463,7 +463,7 @@ class RenderMixin(SceneState):
         gfx.draw.rect(surf, theme.FRIEND if self.console_focus else theme.BORDER, self.console_rect, 1, border_radius=3)
         prompt = "› " + self.console
         if self.console_focus and (pygame.time.get_ticks() // 500) % 2 == 0:
-            prompt += "▏"
+            prompt += "|"
         if not self.console and not self.console_focus:
             theme.text(surf, "Command console: press Enter and type an order (e.g. 'al tor al mk7 250', 'fp all s 10', 'help')",
                        (self.console_rect.x + 10, self.console_rect.y + 5), theme.TEXT_FAINT, 12)

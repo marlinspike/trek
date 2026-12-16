@@ -122,6 +122,17 @@ def _fire_now(s: Situation, e: EnemyView, spread_ok: bool = True) -> list[Step]:
     return out
 
 
+def _weakness(e: EnemyView) -> str:
+    """Why she is ready for the finish, in a sentence."""
+    if e.weapons_out:
+        return "Her weapons are out."
+    if e.hull is not None and e.hull < 0.3:
+        return f"Her hull is down to {_pct(e.hull)}."
+    lame = "her engines are out" if e.engines_out else "most of her weapons are out"
+    opened = f"her hull is down to {_pct(e.hull)}" if e.hull is not None and e.hull < 0.5 else "a shield is down"
+    return f"She's opened up: {opened}, and {lame}."
+
+
 def _target(s: Situation, e: EnemyView, system: str = "") -> Step | None:
     if s.target == e.id and not system:
         return None
@@ -570,8 +581,9 @@ def _sword(s: Situation) -> Iterator[Move]:
                    f"the other {s.tubes_loaded - 1} a moment later while her banks recharge.",
                    [Step(f"bait {t.handle}", "one torpedo, then the rest")], 0.75, {**T, "science": 0.6}, "torpedoes")
     if (m is not None and m.her_phaser_range and s.phaser_range >= m.her_phaser_range and not m.hive
-            and (m.weapons_out or (m.hull is not None and m.hull < 0.3))):
-        # [E] into phaser range only once she can't answer there: her weapons gone, or her hull nearly so
+            and m.weakened):
+        # [E] into phaser range only once she is weakened: her weapons gone, her hull nearly so, or a shield down
+        # and her engines or most of her weapons out (crew/objectives.weakened)
         our_banks = s.banks
         their = m.cls.banks if m.cls else 0
         if our_banks >= their:
@@ -580,17 +592,17 @@ def _sword(s: Situation) -> Iterator[Move]:
                 steps.append(Step("fire all phasers spread 10", "phasers"))
             low = s.torps_left < max(1, s.tubes) * 2
             yield Move("close", "Close and finish her with phasers",
-                       ("Her weapons are out. " if m.weapons_out else f"Her hull is down to {_pct(m.hull)}. ")
+                       (_weakness(m) + " ")
                        + f"Our {our_banks} banks reach {_rng(s.phaser_range)} to her {their} at {_rng(m.her_phaser_range)}"
                        + (f", and we have only {s.torps_left} torpedoes left" if low else "")
                        + ". Up close the phasers hit hardest and she has no answer.",
                        steps, 0.5 + (0.2 if low else 0.0), {**T, "helm": 0.5, "engineering": 0.5 if low else 0.1}, "helm")
     for e in live:
-        if (e.hull is not None and e.hull < 0.35 and e.surrender_willingness >= 0.1 and not e.hive
+        if (((e.hull is not None and e.hull < 0.35 and e.surrender_willingness >= 0.1) or e.weakened) and not e.hive
                 and "capture" not in s.objectives and s.transporters > 0):
-            yield Move("prize", f"Take {the(e.name)} as a prize",
-                       f"Her hull is down to {_pct(e.hull)}. Open one shield, thin her crew through the gap and board "
-                       "her: a ship taken is a ship that fights for us.",
+            yield Move("prize", f"Board {the(e.name)}",
+                       f"{_weakness(e)} Open one shield, thin her crew through the gap and board her: a ship taken is "
+                       "a ship that fights for us.",
                        [Step(f"capture {e.handle}", "board and keep her")], 0.6, {**T, "science": 0.4}, "objective")
             break
     if s.allies and m is not None:

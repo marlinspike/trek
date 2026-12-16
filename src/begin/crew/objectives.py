@@ -67,6 +67,8 @@ CAPTURE_TORPEDO_HULL = 0.65  # torpedoes only while more than this share of her 
 DISABLE_STOP_HULL = 0.25    # [E] disabling: below this share of her hull, more fire would destroy her; stop
 DISABLE_TORPEDO_HULL = 0.65  # and the same when disabling: below it (as low as we've seen it), aimed phasers only [E]:
                              # a Dreadnought's full salvo can take a third of a cruiser's hull at once
+WEAKENED_HULL = 0.5       # [E] her hull under this (as low as we've seen it) opens her up like a fallen shield
+FINISHED_HULL = 0.3       # [E] and under this she is weakened whatever still works: close and finish her
 GAP_STANDOFF = 0.55       # × phaser range: where the helm holds us, off her open shield
 THIN_GENTLY = 200         # capture: her crew at or under this, the volleys at her decks are two banks [E]
 THIN_LEAVE = 35           # capture: the crew we mean to leave alive for the boarders to take [E]
@@ -96,6 +98,23 @@ def disabled(c: ContactView | None, group: str, obs: Observation | None = None) 
         return pic is not None and pic.engines_out
     st = group_state(c, group)
     return st is not None and st[0] > 0 and st[1] >= math.ceil(st[0] * DISABLED_SHARE.get(group, 1.0) - 1e-9)
+
+
+def weakened(c: ContactView | None, obs: Observation) -> bool:
+    """[E] Ready for the finish (Reuben, 2026-12-16: stand off, weaken her at range, then close with phasers and
+    board): every weapon out; or her hull nearly gone; or she is opened up (a shield down, or her hull under half)
+    and can no longer fight or run as she did (her engines out, or most of her weapons)."""
+    if c is None or c.cls is None:
+        return False
+    if disabled(c, "weapons", obs):
+        return True
+    hull = hull_seen(c)
+    if hull is not None and hull < FINISHED_HULL:
+        return True
+    st = group_state(c, "weapons")
+    most = st is not None and st[0] > 0 and st[1] * 2 >= st[0]
+    opened = bool(open_shields(c, obs.rules.shield_gap)) or (hull is not None and hull < WEAKENED_HULL)
+    return opened and (most or disabled(c, "propulsion", obs))
 
 
 @dataclass

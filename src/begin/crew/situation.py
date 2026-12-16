@@ -19,6 +19,7 @@ from ..ai.computer import torpedo_envelope
 from ..content.schema import ShipClass, TorpedoDef
 from ..core.angles import bearing, norm360
 from ..sim.condition import picture
+from .objectives import weakened
 from ..sim.observation import ContactView, Observation
 from ..sim.ship import Ship
 from ..sim.systems.disposition import Reading
@@ -83,6 +84,7 @@ class EnemyView:
     adapted: float = 0.0          # how far she has learned our phasers (0..1)
     engines_out: bool = False     # her drives are out, as the map judges it: she can't close or run [E]
     weapons_out: bool = False     # every weapon of hers we know of is out: she can't answer up close [E]
+    weakened: bool = False        # crippled enough to close on and finish or board (crew/objectives.weakened) [E]
     weapons: tuple[int, int] | None = None   # her weapons still working, of all she has (when we've seen them)
     hot_blooded: float = 0.0      # her navy's temper (doctrine `rage`): a sting from range or a taunt brings her in [E]
     patient: bool = False         # her navy waits under the cloak for an opening before striking [E]
@@ -325,6 +327,7 @@ def _enemy(obs: Observation, s: Ship, c: ContactView, torp: TorpedoDef | None, h
         hunter=c.id in hunters, runner=c.id == runner, hive=hive, dormant=obs.dormant(c.id) if hive else 0.0,
         opening=obs.opening(c.id) if hive else "", weak_point=obs.weak_point(c.id) if hive else None,
         adapted=adapted, engines_out=eng, weapons_out=wout, weapons=wseen,
+        weakened=c.visible and not hive and weakened(c, obs),
         hot_blooded=doc.rage if doc is not None and c.identified and not hive else 0.0,
         headlong=demeanour == "headlong",
         patient=doc is not None and doc.patience > 0 and not hive,
