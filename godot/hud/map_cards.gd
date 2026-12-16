@@ -35,6 +35,7 @@ var check_rate := ""              # the battle's slow rate while it shows
 var answer_check: Callable        # (how: String) -> void: "next", "keep" or "stock"
 var check_box := Rect2()
 var strip_box := Rect2()
+var printout_box := Rect2()      # the printout in the map's corner (Views.printout_rect, this layer's coordinates)
 var _ran := {}                    # steps run from the panel: line -> when, for a moment's tick
 var mission_marks := []           # [screen point, word, colour] of the mission's ships, for the map to ring
 var _news: Variant = null         # the mission's (or lesson's) news as last seen (stage.news_key)
@@ -55,6 +56,7 @@ func _init() -> void:
 
 
 const CARD_W := 360.0            # comms_view.CARD_W
+const LOW_CARD_ROOM := 520.0      # render.py: a card at the map's foot goes beside the printout given this, else above
 const SHOW_CYCLES := 45.0         # a quiet channel stays on the card this long
 const COMMS_FRESH := 8.0          # cycles after the last word on a channel that the comms card has the map (stage.py)
 const FACTION_ACCENT := {"klingon": Color8(214, 74, 60), "romulan": Color8(70, 196, 150), "orion": Color8(200, 110, 230),
@@ -306,9 +308,10 @@ func _proposal(s: Dictionary) -> Variant:
 	var r := Rect2(Vector2.ZERO, size)
 	if counsel_box.size.x > 0.0 and size.x - counsel_box.end.x > 300.0:     # the open part of the map, beside it
 		r = Rect2(counsel_box.end.x + 8.0, 0.0, size.x - counsel_box.end.x - 8.0, size.y)
+	r = low_area(r)                                                         # never over the printout
 	var w := minf(r.size.x - 16.0, maxf(420.0, minf(floorf(r.size.x * 0.86), text_w + 76.0)))
 	var h := 74.0 if not choices.is_empty() else 56.0
-	var box := Rect2(roundf(r.get_center().x - w / 2.0), size.y - 18.0 - h, w, h)
+	var box := Rect2(roundf(r.get_center().x - w / 2.0), r.end.y - 18.0 - h, w, h)
 	_shadow(box)
 	_round(box, Color(Look.BG_PANEL_HI, 232.0 / 255.0), 6)
 	_round(box, edge, 6, false)
@@ -499,7 +502,7 @@ func _subtitle() -> Variant:
 ## Where spoken lines go: the open part of the map, beside the counsel, clear of the tactic's strip (beside it, or
 ## below it when there is no room), and above the tactics while taking stock or an officer's check-in (render.py).
 func subtitle_area() -> Rect2:
-	var area := Rect2(Vector2.ZERO, size)
+	var area := low_area(Rect2(Vector2.ZERO, size))      # off the printout, as the proposal is
 	if proposal_box.size.y > 0.0:
 		var lift := proposal_box.size.y + 14.0
 		area = Rect2(area.position, Vector2(area.size.x, area.size.y - lift))
@@ -516,6 +519,17 @@ func subtitle_area() -> Rect2:
 		area = area.intersection(Rect2(area.position.x, area.position.y, area.size.x,
 			maxf(0.0, floor_y - 8.0 - area.position.y)))
 	return area
+
+
+## `r`, a part of the map whose foot holds a card (a proposal, a spoken line), kept off the printout: beside it when
+## there is room for a card there, otherwise above it. Cards never cover the printout (render.py low_area).
+func low_area(r: Rect2) -> Rect2:
+	if printout_box.size.x <= 0.0 or not printout_box.intersects(r):
+		return r
+	var beside := Rect2(printout_box.end.x + 8.0, r.position.y, r.end.x - printout_box.end.x - 8.0, r.size.y)
+	if beside.size.x >= LOW_CARD_ROOM:
+		return beside
+	return Rect2(r.position, Vector2(r.size.x, maxf(0.0, printout_box.position.y - 8.0 - r.position.y)))
 
 
 static func _tone_colour(t: String) -> Color:

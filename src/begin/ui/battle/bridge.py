@@ -23,7 +23,6 @@ from ...console.pointing import points, resolve_pointing
 from ...crew.proposals import Proposal
 from .. import order_marks, theme
 from ..subtitles import STATION_COLOR, station_mark
-from ...session.prefs import FOCUS, MODES, PROPOSALS, READBACKS, SUBTITLES
 from ..wheel import RING, CommandWheel, Slice, fill
 from .state import SceneState
 from .. import gfx
@@ -281,6 +280,7 @@ class BridgeMixin(SceneState):
         cb = self.counsel_box if self.counsel_open else None
         if cb is not None and r.right - cb.right > 300:        # the open part of the map, beside the counsel
             r = pygame.Rect(cb.right + 8, r.y, r.right - cb.right - 8, r.height)
+        r = self.low_area(r)                                     # never over the printout
         text_w = theme.text_width(p.text, 15) + theme.text_width(p.name.upper(), 11, weight="semibold")
         if p.choices:
             text_w = max(text_w, sum(theme.text_width(c.label, 13) + 52 for c in p.choices) + 60)
@@ -340,26 +340,13 @@ class BridgeMixin(SceneState):
         p = self.prefs
         if isinstance(val, tuple):
             key, v = val
-            if key == "bridge" and v in MODES:
-                p.apply_mode(str(v))
+            if p.setting(str(key), v):
                 if p.subtitles == "off":
                     self.subs.clear()
-            elif key in ("wheel", "map_orders", "preview") and v in ("on", "off"):
-                setattr(p, key, v == "on")
-                if key == "wheel" and v == "off":
+                if not p.wheel:
                     self.wheel = None
-            elif key == "focus" and v in FOCUS:
-                p.focus = str(v)
-            elif key == "proposals" and v in PROPOSALS:
-                p.proposals = str(v)
-                if v == "off":
+                if p.proposals == "off":
                     self.proposal = None
-            elif key == "subtitles" and v in SUBTITLES:
-                p.subtitles = str(v)
-                if v == "off":
-                    self.subs.clear()
-            elif key == "readbacks" and v in READBACKS:
-                p.readbacks = str(v)
         self.bridge_store.clear()
         self.bridge_store.update(p.to_dict())
         self._log(p.describe() + " 'hud bridge full|quiet|classic' sets them all.", theme.TEXT_DIM)

@@ -195,6 +195,9 @@ func _hear(message: Variant) -> void:
 	if hello_params.is_empty():
 		# The first word must be the game's hello, with our password: anything else is not our game.
 		var params: Dictionary = m.get("params", {})
+		if m.get("method") == "server.bye":     # the game couldn't start (no battle to pick up...): say why
+			_close(str(params.get("why", "the game said goodbye")))
+			return
 		if m.get("method") != "server.hello" or params.get("token") != _token:
 			_close("whatever called back didn't know the password")
 			return

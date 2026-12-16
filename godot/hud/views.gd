@@ -4,12 +4,16 @@ extends PanelKit
 ## the latest text display (a printout) in the map's lower-left corner, and the tip of whatever the mouse is
 ## over, as the Pygame screen draws them (render._damage_view, _scan_view, _draw_printout, UI.draw_tooltip).
 
+const PRINTOUT_PX := 12           # render.py PRINTOUT_PX
+const PRINTOUT_ROW := 15.0        # render.py PRINTOUT_ROW
+
 var side: SideColumn
 var cards: PanelKit               # the cards over the map: their buttons have tips too
 var map_rect := Rect2()
 var now := 0.0
 ## "corner": only the printout, drawn under the officers' cards as Pygame draws it; "over": the rest, over them.
 var part := "over"
+var stepped_aside := false         # taking stock or a check-in: the printout keeps out of their way
 
 
 func _init() -> void:
@@ -175,20 +179,35 @@ func _scan() -> void:
 		text("%s: %d%%" % [bad[i][1], d], Vector2(x + (i % 3) * 220, y + (i / 3) * 18), Look.health(1.0 - d / 100.0, d >= 100), 12, "mono")
 
 
-## The latest text display, in the map's lower-left corner.
-func _printout() -> void:
+## The printout's rows that fit the map (render.py _printout_lines; each is cut to the width as it is drawn).
+func _printout_lines() -> Array:
 	var lines: Array = side.printout
-	if lines.is_empty():
-		return
-	var px := 12
-	var lh := 15.0
-	lines = lines.slice(0, maxi(1, mini(30, int((map_rect.size.y - 54) / lh))))
+	return lines.slice(0, maxi(1, mini(30, int((map_rect.size.y - 54) / PRINTOUT_ROW))))
+
+
+## Where the printout sits, the map's lower-left corner, in screen points; empty while there is none. Taking stock
+## and an officer's check-in have the foot of the map to themselves: the printout steps aside until they close.
+func printout_rect() -> Rect2:
+	if side == null or side.printout.is_empty() or stepped_aside:
+		return Rect2()
+	var lines := _printout_lines()
 	var widest := 0.0
 	for t: Variant in lines:
-		widest = maxf(widest, width_of(str(t), px, "mono"))
+		widest = maxf(widest, width_of(str(t), PRINTOUT_PX, "mono"))
 	var w := minf(map_rect.size.x - 24, widest + 24)
-	var h := lh * lines.size() + 30
-	var r := Rect2(floorf(map_rect.position.x + 12), floorf(map_rect.end.y - h - 12), floorf(w), floorf(h))
+	var h := PRINTOUT_ROW * lines.size() + 30
+	return Rect2(floorf(map_rect.position.x + 12), floorf(map_rect.end.y - h - 12), floorf(w), floorf(h))
+
+
+## The latest text display, in the map's lower-left corner.
+func _printout() -> void:
+	var r := printout_rect()
+	if r.size.x <= 0.0:
+		return
+	var px := PRINTOUT_PX
+	var lh := PRINTOUT_ROW
+	var w := r.size.x
+	var lines := _printout_lines()
 	draw_rect(r, Color(Look.BG_PANEL, 228.0 / 255.0))
 	_round(r, Look.BORDER_HI, 4, false)
 	var y := r.position.y + 8

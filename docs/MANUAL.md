@@ -2499,7 +2499,7 @@ See also: [Fire control and point defense](#topic-firecontrol), [Tactics](#topic
 
 *Text readouts of your ship, weapons, shields and fleet, printed in the console.*
 
-Status commands print a table in the console, in the style of Begin's text displays. The table stays on screen and updates live until you press **Esc** or type another command. Scroll the log with the mouse wheel.
+Status commands print a table in the console, in the style of Begin's text displays. The table stays on screen and updates live until you press **Esc** or type another command. Scroll the log with the mouse wheel. On the map it sits in the lower-left corner, and nothing covers it: an officer's proposal or spoken line moves beside it, or above it when it is wide, and the scale bar stands on top of it. While you take stock or an officer reports on your tactic, it steps aside and comes back when they close.
 
 | Command | Shows |
 |---|---|

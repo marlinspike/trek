@@ -15,6 +15,9 @@ const HULL_LIFE := 0.45
 const BLAST_LIFE := 0.9
 const BREAKUP_LIFE := 2.4
 const FIZZLE := Color8(150, 150, 150)   # a round shot down before it could go off properly
+const JOLT_FROM := 8.0          # hull damage in one blow that jolts the map, our ship only (tactical.JOLT_FROM)
+const JOLT_MAX := 6.0           # pixels
+const JOLT_DECAY := 9.0
 
 var view: View
 var director: Director
@@ -34,6 +37,10 @@ var _spark: Texture2D = Art.soft(32, 0.05)
 var _blank: Texture2D
 var _rng := RandomNumberGenerator.new()
 var _landing := {}             # [shooter, ship hit] -> seconds until this tick's shot lands, for the vents
+var player := -1               # our ship: a heavy blow on her jolts the map
+var jolt_on := true            # Settings: the map jolts when our ship takes a heavy blow (tactical.jolt)
+var shake := 0.0               # pixels the map is jolting by right now
+var _jolts: Array = []         # [seconds until the blow lands, pixels]
 
 
 func _ready() -> void:
@@ -66,6 +73,23 @@ func count() -> int:
 	return _live.size()
 
 
+## Blows land as their shots get there; the map's jolt dies away (tactical.update).
+func settle_jolt(delta: float) -> void:
+	shake *= exp(-JOLT_DECAY * delta)
+	for j: Array in _jolts:
+		j[0] = float(j[0]) - delta
+		if float(j[0]) <= 0.0:
+			shake = maxf(shake, float(j[1]))
+	_jolts = _jolts.filter(func(j: Array) -> bool: return float(j[0]) > 0.0)
+
+
+## How far the map is thrown this frame, in pixels (tactical.draw: the picture jumps, then settles).
+func jolt() -> Vector2:
+	if not jolt_on or shake <= 0.3:
+		return Vector2.ZERO
+	return Vector2(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0)) * shake
+
+
 ## Take one tick's events (a `Ticked` news item's list).
 func take(events: Array) -> void:
 	var shielded := {}      # ship id -> this tick's shield hit, to tell a torpedo bursting on a shield
@@ -84,6 +108,15 @@ func take(events: Array) -> void:
 	for e: Dictionary in events:            # shots first: the blows they land are reported before the shot itself
 		if e.get("kind") == "PhaserFired":
 			_beam(e, through)
+	for e: Dictionary in events:            # a heavy blow on our ship jolts the map as it lands (tactical.ingest)
+		if int(e.get("ship_id", -2)) != player:
+			continue
+		var by: Variant = e.get("attacker")
+		var wait := float(_landing.get([int(by), player], 0.0)) if by != null else 0.0
+		if e.get("kind") == "ShieldHit" and bool(e.get("collapsed", false)):
+			_jolts.append([wait, 2.5])
+		elif e.get("kind") == "HullHit" and float(e.get("amount", 0.0)) >= JOLT_FROM:
+			_jolts.append([wait, minf(JOLT_MAX, 2.0 + float(e["amount"]) / 8.0)])
 	for e: Dictionary in events:
 		match str(e.get("kind", "")):
 			"ShieldHit":
@@ -105,6 +138,7 @@ func take(events: Array) -> void:
 
 func _process(delta: float) -> void:
 	now += delta
+	settle_jolt(delta)
 	var hurry := 1.0 + 4.0 * (1.0 - director.calm)     # paused or typing: whatever is playing ends within half a second
 	var full_big := 0
 	for i in range(_live.size() - 1, -1, -1):

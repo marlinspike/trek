@@ -70,6 +70,25 @@ class BridgePrefs:
         for k, v in PRESETS[mode].items():
             setattr(self, k, v)
 
+    def setting(self, key: str, value: object) -> bool:
+        """`hud bridge full|quiet|classic`, `hud wheel on|off`, `hud focus slow|pause|off`, `hud proposals ...`,
+        `hud subtitles ...`, `hud readbacks ...`: True if it changed one (both screens carry the order out here)."""
+        if key == "bridge" and value in MODES:
+            self.apply_mode(str(value))
+        elif key in ("wheel", "map_orders", "preview") and value in ("on", "off"):
+            setattr(self, key, value == "on")
+        elif key == "focus" and value in FOCUS:
+            self.focus = str(value)
+        elif key == "proposals" and value in PROPOSALS:
+            self.proposals = str(value)
+        elif key == "subtitles" and value in SUBTITLES:
+            self.subtitles = str(value)
+        elif key == "readbacks" and value in READBACKS:
+            self.readbacks = str(value)
+        else:
+            return False
+        return True
+
     @property
     def classic(self) -> bool:
         return self.mode == "classic" and self.readbacks == "off"
