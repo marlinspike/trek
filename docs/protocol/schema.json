@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "BEGIN : TREK game server protocol",
- "version": 7,
+ "version": 8,
  "picture": {
   "$ref": "#/$defs/Picture"
  },
@@ -608,6 +608,22 @@
      "additionalProperties": {
       "type": "string"
      }
+    },
+    "controls": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+     }
     }
    },
    "required": [
@@ -620,7 +636,8 @@
     "plasma_life",
     "dt",
     "tips",
-    "styles"
+    "styles",
+    "controls"
    ],
    "additionalProperties": false
   },
@@ -2585,6 +2602,40 @@
     "to",
     "to_range",
     "hunter_ids"
+   ],
+   "additionalProperties": false
+  },
+  "MissionWords": {
+   "type": "object",
+   "properties": {
+    "stand": {
+     "type": "string"
+    },
+    "hint": {
+     "type": "string"
+    },
+    "tone": {
+     "type": "string"
+    },
+    "frac": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "stand",
+    "hint",
+    "tone",
+    "frac"
    ],
    "additionalProperties": false
   },
@@ -4843,6 +4894,26 @@
       }
      ]
     },
+    "mission_words": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/MissionWords"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "counsel_goal": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "in_command": {
      "anyOf": [
       {
@@ -4977,6 +5048,8 @@
     "prefs",
     "classic",
     "mission",
+    "mission_words",
+    "counsel_goal",
     "in_command",
     "officers",
     "activity",

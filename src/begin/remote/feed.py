@@ -25,6 +25,7 @@ from ..console.target_words import Row
 from ..console.orders import TacticalOrder
 from ..core import map_words
 from ..core.map_words import Note
+from ..console.mission_words import MissionWords, mission_lines
 from ..console.reports import morale_words
 from ..crew.helm import incoming
 from ..crew.hails import Channel, mood_label
@@ -293,6 +294,8 @@ class SessionFeed:
     prefs: BridgePrefs
     classic: bool                         # the bridge kept as the original game had it (prefs.classic)
     mission: MissionView | None
+    mission_words: MissionWords | None   # the mission card's words (console/mission_words.py)
+    counsel_goal: str | None              # what the captain told the officers to plan for ('counsel <goal>')
     in_command: str | None                # the officer who has the conn
     officers: dict[str, OfficerFeed]
     activity: tuple[Activity, ...]
@@ -516,13 +519,16 @@ def _session(session: Session, obs: Observation, watching: Iterable[str]) -> Ses
     boss = session.in_command()
     comms = session.comms
     allies = session.allies()
+    mission = session.mission()
     return SessionFeed(
         title=session.title, in_battle=session.in_battle(), tick_length=session.tick_length, paused=session.paused,
         speed=session.speed, chart_auto=session.chart_auto, condition=session.condition,
         proposal=ProposalFeed(p, p.life) if p is not None else None,
         recording=session.recording, style=session.style, style_broken=session.style_broken, prefs=session.prefs,
         classic=session.prefs.classic,
-        mission=session.mission(), in_command=boss.id if boss is not None else None,
+        mission=mission, mission_words=mission_lines(mission) if mission is not None else None,
+        counsel_goal=session.counsel_goal.text if session.counsel_goal is not None else None,
+        in_command=boss.id if boss is not None else None,
         officers={station: OfficerFeed(o.id, o.name, o.title, tuple(o.aliases), session.trust(o.id))
                   for station, o in session.officers().items()},
         activity=tuple(session.officer_activity(obs)), inbound=tuple(session.inbound()),

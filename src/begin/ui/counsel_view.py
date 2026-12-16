@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Callable
 
 import pygame
 
+from ..console import mission_words
 from . import gfx, theme
 from .widgets import UI
 
@@ -32,7 +33,7 @@ STATION_ACCENT: dict[str, theme.Color] = {
 }
 PANEL_W = 470
 MISSION_W = 360
-KIND_WORD = {"rescue": "RESCUE", "escort": "ESCORT", "intercept": "INTERCEPT"}
+KIND_WORD = mission_words.KIND_WORD
 
 
 def counsel_rect(map_rect: pygame.Rect) -> pygame.Rect:
@@ -177,41 +178,15 @@ def _bar(surf: pygame.Surface, r: pygame.Rect, frac: float, col: theme.Color) ->
         gfx.draw.rect(surf, col, pygame.Rect(r.x, r.y, max(4, int(r.width * min(1.0, frac))), r.height), border_radius=3)
 
 
+_TONE: dict[str, theme.Color] = {"good": theme.GOOD, "caution": theme.CAUTION, "alert": theme.ALERT,
+                                 "dim": theme.TEXT_DIM}
+
+
 def mission_lines(m: MissionView) -> tuple[str, str, theme.Color, float | None]:
-    """The card's two lines (how it stands, what to do or what happened), its colour, and a progress fraction."""
-    if m.state == "done":
-        return ("Mission accomplished.", _done_line(m), theme.GOOD, 1.0 if m.kind != "rescue" else
-                (m.saved / m.people if m.people else 1.0))
-    if m.state == "failed":
-        return ("Mission failed.", _done_line(m), theme.ALERT, m.saved / m.people if m.kind == "rescue" and m.people
-                else None)
-    if m.kind == "rescue":
-        left = f"  ·  {m.time_left:.0f} cycles left" if m.time_left is not None else ""
-        stand = f"{m.saved} of {m.people} safe, {m.aboard} aboard{left}"
-        if m.beaming:
-            hint, col = "Transporters working.", theme.GOOD
-        elif m.blocked == "shield":
-            hint, col = "In range: lower the shield facing her to beam.", theme.CAUTION
-        elif m.ward_id is None:
-            hint, col = "", theme.TEXT_DIM
-        else:
-            hint, col = f"Close to 3,000 of her ({m.ward_range:,.0f} now), then lower the shield facing her.", theme.TEXT_DIM
-        if m.time_left is not None and m.time_left < 30:
-            col = theme.ALERT
-        return stand, hint, col, m.saved / m.people if m.people else None
-    if m.kind == "escort":
-        stand = f"{m.to_range:,.0f} from safety  ·  hull {m.ward_hull * 100:.0f}%"
-        hunt = f"{len(m.hunter_ids)} ship{'s' if len(m.hunter_ids) != 1 else ''} hunting her" if m.hunter_ids else \
-            "No one is hunting her now."
-        return stand, hunt, theme.CAUTION if m.ward_hull < 0.5 else theme.TEXT_DIM, None
-    esc = f"clear in about {m.runner_escape:.0f} cycles" if m.runner_escape is not None else "position unknown"
-    return f"She is running: {esc}.", "Destroy, disable or take her before she reaches the edge.", theme.CAUTION, None
-
-
-def _done_line(m: MissionView) -> str:
-    if m.kind == "rescue" and m.people:
-        return f"{m.saved} of {m.people} people safe."
-    return ""
+    """The card's two lines (how it stands, what to do or what happened), its colour, and a progress fraction,
+    worded by console/mission_words.py for every screen."""
+    w = mission_words.mission_lines(m)
+    return w.stand, w.hint, _TONE.get(w.tone, theme.TEXT_DIM), w.frac
 
 
 def draw_mission(surf: pygame.Surface, top_right: tuple[int, int], m: MissionView, now: float) -> pygame.Rect:
