@@ -1447,6 +1447,7 @@ class TacticalView:
         else:
             col = f.torpedo_color if f is not None else theme.PROBE
             if o.stop is not None or o.listening > 0:
+                col = theme.FRIEND if o.friendly else col      # ours in our own colour: never read as a threat
                 self._sensor_probe(surf, o, sx, sy, col)
             else:
                 gfx.draw.circle(surf, col, (sx, sy), 4, 1)

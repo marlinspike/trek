@@ -824,7 +824,8 @@ def _keep(s: Situation) -> Iterator[Move]:
 def _knowledge(s: Situation) -> Iterator[Move]:
     S = {"science": 1.0}
     m = s.main_threat
-    unscanned = [e for e in s.fighting if e.visible and not e.scanned and e.range < 40000 and e.cls is not None]
+    unscanned = [e for e in s.fighting if e.visible and not e.scanned and e.range < 40000 and e.cls is not None
+                 and not e.in_gas]   # [E] a fleeting fix in the gas can't hold a scan
     if unscanned:
         e = m if m is not None and m in unscanned else unscanned[0]
         yield Move("scan", f"Scan {the(e.name)}",

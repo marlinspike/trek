@@ -71,6 +71,8 @@ STATION_NAMES = {"helm": "Helm", "tactical": "Tactical", "engineering": "Enginee
 
 def station_of(cmd: Command) -> str | None:
     """The bridge station a command belongs to; None for the captain's own decisions (destruct, beam, orders)."""
+    if isinstance(cmd, LaunchProbe) and cmd.sensor:
+        return "science"            # [E] sensor probes to search the gas: Seven's work, not a weapon
     for station, kinds in STATION_COMMANDS.items():
         if isinstance(cmd, kinds):
             return station
