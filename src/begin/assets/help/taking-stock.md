@@ -23,15 +23,15 @@ Space takes stock only while the fight is running. When the battle is paused (ev
 
 The tactic you choose stays on screen, in a strip at the top left of the map. It names the tactic and the officer whose plan it is, says how it is going (for a tactic against one ship, her hull and how many of her shields are down; otherwise what our side has dealt and taken since), and shows two bars: how far the tactic has got, and how long until its officer reports.
 
-After **30 seconds** of battle the officer checks in (after 15 in a duel, which is over sooner). Time drops to a quarter of its speed and a card opens low on the map with the verdict:
+After **30 seconds** of battle the officer checks in (after 15 in a duel, which is over sooner). Time drops to a quarter of its speed and a card opens low on the map with the verdict. Your own speed setting is left alone: the battle returns to it when the card closes, and choosing a speed while the card is open ends the slowdown at once. The verdicts are:
 
 - **It is working:** the ship it was mainly after has lost a real piece of her hull or a shield, or, for a tactic that goes for nobody in particular, we are dealing far more than we take.
 - **Partly working:** we are reaching some of the ships it went for, but not the main one.
 - **Slow going, Captain: we haven't reached her yet:** nothing has touched her hull, and her shields have hardly worn. The card says how far off she still is.
 - **Slow going:** we are reaching her (her shields are wearing down, or her hull is a little lower), but not hurting her much yet.
 - **It isn't working:** our hull has dropped sharply, or we are taking more than we deal.
-- **Done:** every ship it went for has surrendered or is pulling out. The officer says so as soon as it happens, without waiting out the half minute.
+- **Done:** every ship it went for has been destroyed, has surrendered or is pulling out. The officer says so as soon as it happens, without waiting out the half minute. A done tactic ends there; it is not reported again.
 
-Under the verdict are each target's hull and shields before and after, and what our side dealt and took. The officer also suggests what to do next, taken from the bridge's current counsel. Press **1** for that suggestion, **2** (or **Esc**) to keep at it, or **Space** to take stock and look at the whole fight again. If you do nothing, the card closes after a few seconds, time returns to its speed and the tactic carries on; its officer reports again after the next stretch, about that stretch alone.
+Under the verdict are each target's hull and shields before and after, which of her engines and weapons are out, and how far off she is. If she has got inside her phaser reach, the card says so. A target that has been destroyed, has surrendered or is pulling out is named as such. The card also gives what our side dealt and took. The officer also suggests what to do next, taken from the bridge's current counsel. Press **1** for that suggestion, **2** (or **Esc**) to keep at it, or **Space** to take stock and look at the whole fight again. If you do nothing, the card closes after a few seconds, time returns to its speed and the tactic carries on; its officer reports again after the next stretch, about that stretch alone.
 
 While the report or the tactics are up, spoken lines keep above them, so nothing your officers say is hidden.

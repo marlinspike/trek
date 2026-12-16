@@ -103,6 +103,7 @@ class BattleSession(ConsoleMixin, OrdersMixin, CommsMixin, CommandMixin, VoicesM
         self._tally: list[tuple[float, float, float]] = []   # [E] (time, dealt, taken) by our side, for taking stock
         self.tactic_run: Tactic | None = None    # [E] the tactic the captain chose while taking stock, till it ends
         self._check_given: float = -1.0          # the check-in time already reported
+        self._tally_seen: dict[int, tuple[float, float, float, float]] = {}   # id -> damage dealt/taken then, now
         self._check_look: float = -1.0           # when we last looked whether the tactic's ships are out
         self.counsel_goal: Goal | None = None  # [E] what the captain asked the officers to plan for
         self.proposal: Proposal | None = None
@@ -466,14 +467,21 @@ class BattleSession(ConsoleMixin, OrdersMixin, CommsMixin, CommandMixin, VoicesM
         t = self.tactic_run
         s = self.situation() if t is not None else None
         if t is not None and s is not None:
-            self.tactic_run = stock_read.again(t, s, *self._totals())
+            # [E] a tactic whose ships are all out of the fight is done: it isn't kept on to be reported again
+            self.tactic_run = None if stock_read.finished(t, s) else stock_read.again(t, s, *self._totals())
 
     def _sample_tally(self) -> None:
         t = self.world.time
         if self._tally and t - self._tally[-1][0] < 1.0:
             return
-        ours = self.world.ships_of(self.side, False)
-        self._tally.append((t, sum(x.stats.damage_dealt for x in ours), sum(x.stats.damage_taken for x in ours)))
+        seen = self._tally_seen
+        for x in self.world.ships_of(self.side, False):
+            d, k = x.stats.damage_dealt, x.stats.damage_taken
+            first = seen.get(x.id)
+            # [E] counted from when she joined our side (a prize brings her old fight with her), and kept after
+            # she is lost, so the totals never run backwards
+            seen[x.id] = (first[0], first[1], d, k) if first is not None else (d, k, d, k)
+        self._tally.append((t, sum(v[2] - v[0] for v in seen.values()), sum(v[3] - v[1] for v in seen.values())))
         while len(self._tally) > 2 and self._tally[1][0] < t - STOCK_WINDOW - 2.0:
             self._tally.pop(0)
 

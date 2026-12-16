@@ -129,6 +129,7 @@ class SceneState:
     counsel_open: bool
     stock_open: bool
     check: CheckIn | None
+    check_slow: tuple[float, float] | None
     stock_was_paused: bool
     counsel_ran: dict[str, float]
     counsel_box: pygame.Rect | None

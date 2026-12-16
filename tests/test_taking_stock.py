@@ -125,6 +125,9 @@ def test_the_check_in_says_how_the_tactic_went_by_what_it_did_to_her(content) ->
     done = check_in(t, gone, 100.0, 100.0, [plan, other])
     assert done.tone == "good" and done.headline.startswith("Done") and done.next == other
     assert view(t, gone, 0.0, 0.0).fraction == 1.0 and finished(t, gone) and not finished(t, hurt)
+    assert done.lines[0] == f"{foe.name}: surrendered."
+    lost = check_in(t, replace(later, enemies=()), 100.0, 100.0, [plan])
+    assert lost.lines[0] == f"{foe.name}: destroyed." and lost.headline.startswith("Done")
     # two ships: one hurt, the one it was mainly after untouched
     mate = replace(next(e for e in s0.enemies if e.id != foe.id), hull=1.0, shields=None)
     both = Plan("tactical", "worf", "Worf", "Both", "Both", "Because.",
@@ -211,10 +214,10 @@ def test_a_chosen_tactic_reports_at_its_time_at_quarter_speed_and_carries_on(sce
     assert tv is not None and tv.left > 0
     sc.draw(surf)                                         # its strip is on the map
     run_until(lambda: sc.check is not None, CHECK_IN + 5)
-    assert sc.check is not None and sc.speed == bs.CHECK_SPEED and sc.check.headline.endswith(("Captain.", "fight."))
+    assert sc.check is not None and sc.effective_speed() == bs.CHECK_SPEED and "Captain" in sc.check.headline
     sc.draw(surf)
     press(pygame.K_2)                                     # keep at it: full speed, and a fresh stretch
-    assert sc.check is None and sc.speed == 1.0
+    assert sc.check is None and sc.speed == 1.0 and sc.effective_speed() == 1.0
     t = sc.crew.tactic_view()
     assert t is not None and t.span == CHECK_IN
     run_until(lambda: sc.check is not None, CHECK_IN + 5)
@@ -222,3 +225,45 @@ def test_a_chosen_tactic_reports_at_its_time_at_quarter_speed_and_carries_on(sce
     clock[0] += bs.CHECK_LINGER + 0.1                     # unanswered, the report closes on its own
     sc.update(1 / 30)
     assert sc.check is None and sc.speed == 1.0
+
+
+def test_the_check_in_leaves_the_captains_speed_alone_and_a_finished_tactic_ends(scene) -> None:  # type: ignore[no-untyped-def]
+    from dataclasses import replace
+
+    import begin.ui.battle_scene as bs
+    from begin.crew.stock import CheckIn
+
+    sc, _ = scene
+    sc.speed = 2.0
+    sc.check = CheckIn("Worf", "Strike", "It is working, Captain.", "good", (), None)
+    sc.check_slow = (sc.speed, bs.CHECK_SPEED)
+    assert sc.effective_speed() == bs.CHECK_SPEED and sc.speed == 2.0      # slowed, but the setting is untouched
+    sc.speed = 4.0                                                          # the captain picks a speed: it holds
+    assert sc.effective_speed() == 4.0
+    sc.answer_check("keep")
+    assert sc.speed == 4.0 and sc.check_slow is None
+    s = sc.session
+    s.paused = False
+    while s.world.time < 8.0:
+        s.update(0.25, 1.0)
+    sit = s.situation()
+    assert sit is not None
+    foe = sit.enemies[0]
+    s.tactic_run = begin(_plan(foe.handle), (Mark(None, foe.id, "attack"),), sit, 0.0, 0.0)
+    s.tactic_run = replace(s.tactic_run, targets=(-1,))                    # a ship no longer in the fight
+    s.tactic_keep()
+    assert s.tactic_run is None                                            # done: not reported over and over
+
+
+def test_our_damage_totals_never_run_backwards_when_a_ship_is_lost(content) -> None:  # type: ignore[no-untyped-def]
+    s = _session(content, seconds=20.0)
+    before = s._totals()
+    mate = next(x for x in s.world.ships_of(s.side) if x.id != s.player_id)
+    mate.stats.damage_dealt += 500.0
+    s.update(1.0, 1.0)
+    s.world.ships.pop(mate.id)                                             # she is gone from the fight
+    t = s.world.time
+    while s.world.time < t + 2.0:
+        s.update(0.25, 1.0)
+    after = s._totals()
+    assert after[0] >= before[0] + 500.0 and after[1] >= before[1]

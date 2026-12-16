@@ -234,6 +234,7 @@ class Tactic:
     their_hull0: tuple[float | None, ...]
     their_down0: tuple[int, ...] = ()   # shields down on each, then
     their_shield0: tuple[float | None, ...] = ()   # and their shields' mean strength
+    names: tuple[str, ...] = ()                    # and their names, to say what became of them
 
 
 @dataclass(frozen=True)
@@ -284,7 +285,8 @@ def begin(plan: Plan, marks: tuple[Mark, ...], s: Situation, dealt: float, taken
 def again(t: Tactic, s: Situation, dealt: float, taken: float, seconds: float | None = None) -> Tactic:
     """The same tactic kept on: measured afresh from now, so its next report is about the next stretch."""
     seconds = stretch(s) if seconds is None else seconds
-    return _measured(Tactic(t.plan, s.time, s.time + seconds, dealt, taken, s.hull, t.targets, ()), s)
+    return _measured(replace(Tactic(t.plan, s.time, s.time + seconds, dealt, taken, s.hull, t.targets, ()),
+                             names=t.names), s)
 
 
 def _measured(t: Tactic, s: Situation) -> Tactic:
@@ -293,11 +295,13 @@ def _measured(t: Tactic, s: Situation) -> Tactic:
     es = [seen.get(x) for x in t.targets]
     return replace(t, their_hull0=tuple(e.hull if e else None for e in es),
                    their_down0=tuple(_down(e) if e else 0 for e in es),
-                   their_shield0=tuple(_shield(e) if e else None for e in es))
+                   their_shield0=tuple(_shield(e) if e else None for e in es),
+                   names=tuple(e.name if e else (t.names[i] if i < len(t.names) else "")
+                               for i, e in enumerate(es)))
 
 
 def _down(e: EnemyView) -> int:
-    return sum(1 for x in (e.shields or ()) if x < 0)
+    return sum(1 for x in (e.shields or ()) if x <= 0)
 
 
 def _enemy(s: Situation, sid: int) -> EnemyView | None:
@@ -320,7 +324,7 @@ def view(t: Tactic, s: Situation, dealt: float, taken: float) -> TacticView:
         assert e is not None
         if e.hull is not None:
             done = None if h0 is None or h0 <= 0 else max(0.0, min(1.0, (h0 - e.hull) / h0))
-            down = sum(1 for x in (e.shields or ()) if x < 0)
+            down = _down(e)
             words = f"{e.name} hull {e.hull * 100:.0f}%" + (f" · shields {down}/{len(e.shields)} down" if e.shields else "")
             return TacticView(t.plan.title, t.plan.name, words, done, left, span)
     d, k = dealt - t.dealt0, taken - t.taken0
@@ -346,11 +350,22 @@ def _went(t: Tactic, i: int, e: EnemyView) -> tuple[str, bool, bool]:
         parts.append(f"hull {h0 * 100:.0f}% → {e.hull * 100:.0f}%")
     if sh0 is not None and sh is not None:
         parts.append(f"shields {sh0 * 100:.0f}% → {sh * 100:.0f}%")
-    reached = hit >= LANDED or down > 0 or worn >= WORN
+    if e.engines_out:
+        parts.append("engines out")
+    if e.weapons_out:
+        parts.append("weapons out")
+    elif e.weapons is not None and e.weapons[0] < e.weapons[1]:
+        parts.append(f"weapons {e.weapons[0]} of {e.weapons[1]}")
+    crippled = e.engines_out or e.weapons_out or (e.weapons is not None and e.weapons[0] < e.weapons[1])
+    reached = hit >= LANDED or down > 0 or worn >= WORN or crippled
     words = f"{e.name}: " + (", ".join(parts) if parts else "no reading")
-    if not reached:
+    if e.her_phaser_range and e.range <= e.her_phaser_range and not e.weapons_out:
+        words += f"; she is inside, {e.range:,.0f} off, in her phaser reach"
+    elif not reached:
         words += f"; still {e.range:,.0f} off"
-    return words + ".", reached, hit >= 0.15 or down > 0
+    else:
+        words += f"; {e.range:,.0f} off"
+    return words + ".", reached, hit >= 0.15 or down > 0 or e.engines_out or e.weapons_out
 
 
 def check_in(t: Tactic, s: Situation, dealt: float, taken: float, plans: list[Plan]) -> CheckIn:
@@ -363,6 +378,10 @@ def check_in(t: Tactic, s: Situation, dealt: float, taken: float, plans: list[Pl
         e = _enemy(s, sid)
         if _out(e):
             gone += 1
+            name = e.name if e is not None else (t.names[i] if i < len(t.names) else "")
+            fate = "destroyed" if e is None else "surrendered" if e.surrendered else "pulling out"
+            if name:
+                lines.append(f"{name}: {fate}.")
             if i == 0:
                 main_reached = main_hurt = True
             continue

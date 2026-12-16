@@ -26,7 +26,7 @@ Fire torpedoes from range, then finish with phasers when the target's shields ar
 
 ## Aim at what matters
 
-A ship with no weapons cannot hurt you, and a ship with no engines cannot run. Use `target <ship> weapons` or `target <ship> propulsion` to aim at a subsystem. See [[targeting]].
+A ship with no weapons cannot hurt you, and a ship with no engines cannot run or close. Take them before she reaches phaser range: her engines first if she is as fast as you, then her weapons, with torpedoes from standoff range. Close to finish her with phasers only once she can't answer. Your officers fight this way when they have the helm and tactical, and their first tactic when you [[taking-stock|take stock]] is usually *Take her engines from range*. Use `target <ship> weapons` or `target <ship> propulsion` to aim at a subsystem. See [[targeting]].
 
 ## Use your allies
 

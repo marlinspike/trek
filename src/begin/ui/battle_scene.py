@@ -133,7 +133,7 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         self._stock_cam: tuple[float, float, float, int | None] | None = None   # the view to go back to
         self.check: CheckIn | None = None   # [E] an officer's report on the chosen tactic, while time runs slow
         self.check_until: float = 0.0       # when (screen clock) it closes on its own and the tactic carries on
-        self._check_speed: float | None = None   # the speed to go back to
+        self.check_slow: tuple[float, float] | None = None   # [E] (the captain's speed then, the slow rate)
         self._wheel_t: float = 0.0
         self.stage: Stage = Stage()                   # one card on the map at a time
         self._mission_box: pygame.Rect | None = None  # the mission card or strip, as last drawn
@@ -327,8 +327,7 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
                 return
             self.check = c
             self.check_until = time.monotonic() + CHECK_LINGER
-            self._check_speed = self.speed
-            self.speed = CHECK_SPEED
+            self.check_slow = (self.speed, CHECK_SPEED)   # the captain's own speed is left as it was
         elif time.monotonic() >= self.check_until and not self.paused:
             self.answer_check("keep")
 
@@ -338,9 +337,7 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         if c is None:
             return False
         self.check = None
-        if self._check_speed is not None:
-            self.speed = self._check_speed
-            self._check_speed = None
+        self.check_slow = None
         if how == "next" and c.next is not None:
             self._adopt(c.next)
         elif how == "stock":

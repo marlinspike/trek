@@ -35,6 +35,7 @@ PERSPECTIVE = {
 }
 MAX_STEPS = 4
 OWN = 0.8                 # a move whose lean for a station is at least this is that perspective's own
+CRIPPLE_MARGIN = 1.2   # [E] × her phaser reach: beyond it a ship can still be crippled before she can answer
 SWEET = 0.65              # torpedoes hit best from the nearer part of the envelope
 
 
@@ -433,10 +434,44 @@ def _coach(s: Situation) -> Iterator[Move]:
                    {st: 0.8}, "coach:" + t.title)
 
 
+def _cripple(s: Situation) -> Move | None:
+    """[E] The ship coming in, still outside her phaser reach: take her engines (she can never close) or her
+    weapons (she arrives with nothing to fight with) with torpedoes from range, and hold the range meanwhile."""
+    armed = [e for e in s.fighting if e.visible and e.cls is not None and not e.hive and not e.cls.is_base
+             and not e.weapons_out and not e.surrendered and not e.withdrawing and e.her_phaser_range > 0]
+    if not armed or s.hold_fire or not s.tubes or s.torps_left <= 0 or s.torpedo is None:
+        return None
+    e = min(armed, key=lambda x: x.range)
+    hpr = e.her_phaser_range
+    if e.range <= hpr * CRIPPLE_MARGIN or e.our_env is None:
+        return None
+    fast = e.max_warp >= s.max_warp * 0.95
+    if fast and not e.engines_out:
+        system, words = "engines", (f"she makes warp {e.max_warp:g} to our {s.max_warp:g}, so we can't simply keep "
+                                    "away from her. Take her drives and she can never close")
+    else:
+        system, words = "weapons", ("then take her weapons, and when she does reach us she has nothing to fight with"
+                                    if e.engines_out else "take her weapons, and she arrives with nothing to fight with")
+    want = _round_range(min(max(hpr * 2.0, e.our_env[0] * 1.5), e.our_env[1] * SWEET))
+    steps = [x for x in (_target(s, e, "propulsion" if system == "engines" else "weapons"),) if x]
+    if s.tubes_loaded >= 2 and _in_env(s, e):
+        steps.append(Step("fire all torpedoes", "torpedoes at her " + system))
+    steps.append(Step(f"elude {e.handle} at {want:.0f}", f"hold her at {_rng(want)}"))
+    coming = f"is {_rng(e.range)} off" + (" and closing" if e.closing > 0 else "")
+    return Move("cripple", f"Take {the(e.name)}'s {system} from range",
+                f"{the(e.name, cap=True)} {coming}; her phasers reach only {_rng(hpr)}. Our torpedoes reach her "
+                f"from {_rng(e.our_env[0])} to {_rng(e.our_env[1])}: {words}. I'll keep her at {_rng(want)} "
+                "while we do it.", steps, 0.97, {"tactical": 1.0, "helm": 0.6, "science": 0.4}, "target",
+                voice={"helm": f"Hold {the(e.name)} at {_rng(want)} and cripple her"})
+
+
 def _sword(s: Situation) -> Iterator[Move]:
     T = {"tactical": 1.0}
     m = s.main_threat
     live = [e for e in s.fighting if e.visible]
+    crip = _cripple(s)
+    if crip is not None:
+        yield crip
     if m is not None and not (m.hive and m.opening):
         steps = [x for x in (_target(s, m),) if x] + _fire_now(s, m)
         if not _fire_now(s, m) and not s.hold_fire:
@@ -489,7 +524,9 @@ def _sword(s: Situation) -> Iterator[Move]:
                    f"{t.faction.title() or 'Her'} gunners fire every bank at the first torpedo they see. Send one, and "
                    f"the other {s.tubes_loaded - 1} a moment later while her banks recharge.",
                    [Step(f"bait {t.handle}", "one torpedo, then the rest")], 0.75, {**T, "science": 0.6}, "torpedoes")
-    if m is not None and m.her_phaser_range and s.phaser_range >= m.her_phaser_range and not m.hive:
+    if (m is not None and m.her_phaser_range and s.phaser_range >= m.her_phaser_range and not m.hive
+            and (m.weapons_out or (m.hull is not None and m.hull < 0.3))):
+        # [E] into phaser range only once she can't answer there: her weapons gone, or her hull nearly so
         our_banks = s.banks
         their = m.cls.banks if m.cls else 0
         if our_banks >= their:
@@ -498,7 +535,8 @@ def _sword(s: Situation) -> Iterator[Move]:
                 steps.append(Step("fire all phasers spread 10", "phasers"))
             low = s.torps_left < max(1, s.tubes) * 2
             yield Move("close", "Close and finish her with phasers",
-                       f"Our {our_banks} banks reach {_rng(s.phaser_range)} to her {their} at {_rng(m.her_phaser_range)}"
+                       ("Her weapons are out. " if m.weapons_out else f"Her hull is down to {_pct(m.hull)}. ")
+                       + f"Our {our_banks} banks reach {_rng(s.phaser_range)} to her {their} at {_rng(m.her_phaser_range)}"
                        + (f", and we have only {s.torps_left} torpedoes left" if low else "")
                        + ". Up close the phasers hit hardest and she has no answer.",
                        steps, 0.5 + (0.2 if low else 0.0), {**T, "helm": 0.5, "engineering": 0.5 if low else 0.1}, "helm")

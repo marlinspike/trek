@@ -63,10 +63,14 @@ class BridgeMixin(SceneState):
         """The speed the battle runs at this frame: the captain's, eased down while they give an order."""
         k = self.focus_k
         beat = self.moments.factor()            # [E] a decisive moment slows it for a breath (session/moments.py)
+        speed = self.speed
+        slow = self.check_slow                  # [E] an officer's check-in, until the captain picks a speed
+        if slow is not None and speed == slow[0]:
+            speed = min(speed, slow[1])
         if k <= 0:
-            return self.speed * beat
-        floor = 0.0 if self.prefs.focus == "pause" else min(self.speed, FOCUS_SPEED)
-        return (self.speed + (floor - self.speed) * k) * beat
+            return speed * beat
+        floor = 0.0 if self.prefs.focus == "pause" else min(speed, FOCUS_SPEED)
+        return (speed + (floor - speed) * k) * beat
 
     def _draw_focus(self: BattleScene, surf: pygame.Surface) -> None:
         k = self.focus_k
