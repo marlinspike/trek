@@ -95,6 +95,9 @@ void main() {
 """
 
 
+TARGET_HZ = 60                  # frames a second the game is drawn at; a faster display shows each one twice
+
+
 def _sdl() -> Any | None:
     """The SDL library pygame loaded, for the one thing pygame doesn't expose: the drawable size in pixels."""
     here = os.path.dirname(pygame.__file__)
@@ -110,6 +113,9 @@ def _sdl() -> Any | None:
             lib.SDL_GetWindowFromID.argtypes = [ctypes.c_uint32]
             lib.SDL_GL_GetDrawableSize.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int),
                                                    ctypes.POINTER(ctypes.c_int)]
+            lib.SDL_GL_SetSwapInterval.argtypes = [ctypes.c_int]
+            lib.SDL_GL_SetSwapInterval.restype = ctypes.c_int
+            lib.SDL_GL_GetSwapInterval.restype = ctypes.c_int
             return lib
         except (OSError, AttributeError):
             continue
@@ -245,6 +251,7 @@ class GLPresenter:
     """A high-density OpenGL window showing frames through a `Compositor`."""
 
     name = "gpu"
+    vsync = False
     why = ""
 
     def __init__(self, size: tuple[int, int], icon: pygame.Surface | None, bloom: bool = True,
@@ -269,6 +276,7 @@ class GLPresenter:
             self.target: moderngl.Framebuffer = self.ctx.screen     # where frames go (a test may swap in its own)
             self.compositor = Compositor(self.ctx)
             self._lib = _sdl()
+            self.vsync = self._pace()
             points = self.window.size
             # GL starts with its viewport on the whole drawable: the density, if SDL can't be asked directly
             self._ratio = self.ctx.viewport[2] / max(1, points[0])
@@ -337,6 +345,23 @@ class GLPresenter:
             else:
                 out.append(zoom.to_logical(ev, self.zoom))
         return out
+
+    def _pace(self) -> bool:
+        """Show each frame on the display's refresh (every refresh at 60 Hz, every other at 120 Hz), so a ship moves
+        the same distance on every refresh the eye sees. False if SDL can't be asked or the driver won't."""
+        if self._lib is None:
+            return False
+        try:
+            rates = [r for r in pygame.display.get_desktop_refresh_rates() if r > 0]
+        except (pygame.error, AttributeError):
+            rates = []
+        every = max(1, round(rates[0] / TARGET_HZ)) if rates else 1
+        try:
+            if self._lib.SDL_GL_SetSwapInterval(every) != 0:
+                return False
+            return int(self._lib.SDL_GL_GetSwapInterval()) == every
+        except (OSError, AttributeError):
+            return False
 
     def present(self) -> None:
         light, stage = gfx.take_light()

@@ -28,6 +28,7 @@ from ..sim.ship import bank_bears, bank_ready
 from . import theme
 from .fleet_art import HAND_BUILT
 from .hulls import draw_hull, transform
+from .tactical import LOST_PALE
 from .showpiece import SPRITE_CENTRE_Y, SPRITE_PX, ship_image
 from .target_view import draw_systems
 from . import gfx
@@ -848,7 +849,7 @@ class ContactsPanel(Panel):
             if c.exhaust:
                 col = theme.EXHAUST
             elif not c.visible:
-                col = theme.dim(col, 0.55)
+                col = theme.mix(col, LOST_PALE, 0.55)     # as the map draws her: pale, readable on navy
             what = c.cls.abbrev if c.cls else "?"
             state = ("hazy" if c.haze > 0 else "tracking") if c.visible else "exhaust" if c.exhaust else "lost"
             if c.solution > 0:

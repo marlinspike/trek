@@ -78,7 +78,7 @@ class Canvas(pygame.Surface):
         return int(round(p[0] * self._s)), int(round(p[1] * self._s))
 
     def phys_rect(self, r: Any) -> pygame.Rect:
-        r = pygame.Rect(r)
+        r = pygame.FRect(r)                   # a rect placed between logical pixels lands on the nearest device one
         s = self._s
         x0, y0 = math.floor(r.x * s + 1e-6), math.floor(r.y * s + 1e-6)
         return pygame.Rect(x0, y0, _ceil(r.right * s) - x0, _ceil(r.bottom * s) - y0)

@@ -36,7 +36,13 @@ if TYPE_CHECKING:
 
 CARD_W = 360
 SHOW_CYCLES = 45.0          # a quiet channel stays on the card this long
-WAVE_SECONDS = 2.4          # how long the hailing rings run after the captain speaks
+WAVE_SECONDS = 2.4          # how long a call's wave shows after a channel opens
+WAVE_TRAVEL = 1.5           # seconds the wave takes from the caller to the listener
+WAVE_ARCS = 3               # arcs in the wave: ")))", the old radio sign for a call
+WAVE_SPREAD = 0.7           # half the angle of each arc (radians)
+WAVE_GAP = 8.0              # pixels between the arcs
+WAVE_CLEAR = 26.0           # the wave starts and ends this far from each ship, clear of her art
+WAIT_PULSE = 2.0            # seconds between the rings round a ship we are hailing and waiting on
 
 MOOD_COLOR: dict[str, theme.Color] = {
     "enraged": (238, 92, 70),
@@ -152,36 +158,60 @@ def draw_map(surf: pygame.Surface, cam: Camera, obs: Observation, player_id: int
         gfx.draw.circle(halo, (*mood_color(mood), 110), (15, 15), 13, 1)
         surf.blit(halo, (mx - 15, my - 15))
         mood_mark(surf, mood, mx, my, 6.0, now)
-    # the channel being opened: rings run from our ship to theirs, and pulse around them while they answer
+    # a call going out: one brief wave of arcs from whoever spoke to whoever is listening, and while we wait for
+    # an answer a slow ring round their ship
     me = obs.own(player_id) if player_id is not None else None
     focus = comms.channels.get(comms.focus) if comms.focus is not None else None
     if me is not None and focus is not None:
         t = obs.contact(focus.ship_id)
         pos = (t.x, t.y) if t is not None and t.visible else None
         age = now - comms.opened_at
-        if pos is not None and (focus.status == "hailing" or age < WAVE_SECONDS):
-            ax, ay = cam.to_screen(me.x, me.y)
-            bx, by = cam.to_screen(*pos)
-            overlay = gfx.Surface(clip.size, pygame.SRCALPHA)
-            ox, oy = clip.x, clip.y
-            col = theme.HAIL
-            d = math.hypot(bx - ax, by - ay)
-            if d > 1:
-                for i in range(4):
-                    f = ((now * 0.7 + i / 4) % 1.0)
-                    px, py = ax + (bx - ax) * f, ay + (by - ay) * f
-                    alpha = int(170 * math.sin(math.pi * f))
-                    gfx.draw.circle(overlay, (*col, alpha), (int(px - ox), int(py - oy)), int(5 + 6 * f), 2)
-                n = int(d // 14)
-                for k in range(0, n, 2):
-                    p0 = (ax + (bx - ax) * k / n - ox, ay + (by - ay) * k / n - oy)
-                    p1 = (ax + (bx - ax) * (k + 1) / n - ox, ay + (by - ay) * (k + 1) / n - oy)
-                    gfx.draw.line(overlay, (*col, 60), p0, p1, 1)
-            for i in range(3):
-                f = (now * 0.8 + i / 3) % 1.0
-                gfx.draw.circle(overlay, (*col, int(150 * (1 - f))), (int(bx - ox), int(by - oy)), int(14 + 34 * f), 2)
-            surf.blit(overlay, clip.topleft)
+        waiting = focus.status == "hailing"
+        if pos is not None and (waiting or age < WAVE_SECONDS):
+            ours = waiting or (bool(focus.lines) and focus.lines[-1][0] == "us")
+            a, b = cam.to_screen(me.x, me.y), cam.to_screen(*pos)
+            hail_marks(surf, a if ours else b, b if ours else a, b, age, now, waiting)
     surf.set_clip(old)
+
+
+def wave_arcs(a: tuple[float, float], b: tuple[float, float], age: float) -> list[tuple[float, float, float, float]]:
+    """The wave of a call from screen point `a` to `b`, `age` seconds after it went out: (x, y, radius, alpha 0-1)
+    for each arc still in flight. The arcs bow toward `b`; none sits within WAVE_CLEAR of either ship."""
+    d = math.hypot(b[0] - a[0], b[1] - a[1])
+    run = d - 2 * WAVE_CLEAR
+    if run <= WAVE_GAP * WAVE_ARCS:
+        return []
+    out: list[tuple[float, float, float, float]] = []
+    lead = WAVE_CLEAR + run * min(1.0, age / WAVE_TRAVEL)
+    for k in range(WAVE_ARCS):
+        at = lead - k * WAVE_GAP
+        f = (at - WAVE_CLEAR) / run
+        if f < 0.0 or age > WAVE_TRAVEL + 0.4:
+            continue
+        fade = math.sin(math.pi * min(1.0, f)) ** 0.5 * (1.0 - 0.25 * k)
+        if age > WAVE_TRAVEL:
+            fade *= max(0.0, 1.0 - (age - WAVE_TRAVEL) / 0.4)
+        out.append((a[0] + (b[0] - a[0]) * at / d, a[1] + (b[1] - a[1]) * at / d, 9.0 + 4.0 * (WAVE_ARCS - 1 - k), fade))   # the front arc widest, as a wave spreads
+    return out
+
+
+def hail_marks(surf: pygame.Surface, a: tuple[float, float], b: tuple[float, float], them: tuple[float, float],
+               age: float, now: float, waiting: bool) -> None:
+    """A call from screen point `a` to `b`: the wave of arcs, then a ring where it lands; while we wait on an
+    answer, a slow ring round her ship (at `them`). Nothing drawn across the map in between."""
+    col = theme.HAIL
+    ang = math.atan2(b[1] - a[1], b[0] - a[0])
+    for x, y, r, fade in wave_arcs(a, b, age):
+        pts = [(x - r * math.cos(ang) + r * math.cos(ang + WAVE_SPREAD * (j / 4 - 1)),
+                y - r * math.sin(ang) + r * math.sin(ang + WAVE_SPREAD * (j / 4 - 1))) for j in range(9)]
+        gfx.draw.lines(surf, theme.mix(theme.BG, col, 0.3 + 0.7 * fade), False, pts, 2)
+    landed = age - WAVE_TRAVEL
+    if 0.0 <= landed < 0.8:
+        f = landed / 0.8
+        gfx.draw.aacircle(surf, theme.mix(col, theme.BG, f), (b[0], b[1]), WAVE_CLEAR * (0.7 + 0.5 * f), 1)
+    if waiting:
+        f = (now % WAIT_PULSE) / WAIT_PULSE
+        gfx.draw.aacircle(surf, theme.mix(col, theme.BG, 0.35 + 0.65 * f), them, WAVE_CLEAR * (0.8 + 0.6 * f), 1)
 
 
 # ------------------------------------------------------------------ the card

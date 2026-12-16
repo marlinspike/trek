@@ -480,13 +480,16 @@ func _draw_moods(moods: Array, all: Dictionary, player: int) -> void:
 	if focus != int(_hail[0]):
 		_hail = [focus, now]                 # a channel's rings start when it first appears in the picture
 	var hailing := false
+	var ours := true                     # who made the call: the wave runs from the one who spoke
 	if comms is Dictionary:
 		for ch: Dictionary in comms.get("channels", []):
 			if int(ch.get("channel", {}).get("ship_id", -2)) == focus:
 				hailing = str(ch["channel"].get("status", "")) == "hailing"
+				var said: Array = ch["channel"].get("lines", [])
+				ours = hailing or (not said.is_empty() and str(said[-1][0]) == "us")
 	var them: Variant = all[focus]["at"] if all.has(focus) and bool(all[focus]["seen"]) else null
 	var me: Variant = all[player]["at"] if all.has(player) else null
-	Moods.draw(self, moods, now, me if focus >= 0 else null, them, float(_hail[1]), hailing)
+	Moods.draw(self, moods, now, me if focus >= 0 else null, them, float(_hail[1]), hailing, ours)
 
 
 ## A ship about to go up: how far the blast will reach (tactical._countdowns).

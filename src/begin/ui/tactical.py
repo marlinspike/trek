@@ -874,7 +874,7 @@ class TacticalView:
             self._range_tag = (sx + rr * 0.707 + 4, sy - rr * 0.707 - 6)   # named after the ships: see `_range_label`
         sr = me.sensor_range() * cam.zoom
         if 12 < sr < 6000 and self._gas_at(p) < HIDDEN_AT:     # [E] deep in a nebula the ring would mean nothing
-            gfx.draw.circle(surf, theme.dim(theme.FRIEND, 0.22), (int(sx), int(sy)), int(sr), 1)
+            gfx.draw.circle(surf, theme.dim(theme.FRIEND, 0.22), (sx, sy), int(sr), 1)
         if self.show_arcs:
             for b in me.banks:
                 c = b.mount.arc_center + p[2]
@@ -907,7 +907,7 @@ class TacticalView:
                 if not up:
                     continue
                 col = theme.mix(theme.ALERT, theme.SHIELD, st / 100.0)
-                col = theme.dim(col, 0.55)
+                col = theme.dim(col, 0.9)          # as bright as her own-ship picture: she must stand out on the gas
             elif hit is not None and len(hit) > 4:
                 col = theme.mix(theme.ALERT, theme.SHIELD, max(0.0, min(100.0, hit[4])) / 100.0)  # as weak as she is
             else:
@@ -916,8 +916,8 @@ class TacticalView:
                 col = theme.mix((255, 255, 255), col, fl / SHIELD_FLASH)
             a0 = math.radians(90 - (course + facing + 26))
             a1 = math.radians(90 - (course + facing - 26))
-            rect = pygame.Rect(0, 0, rad * 2, rad * 2)
-            rect.center = (int(sx), int(sy))
+            rect = pygame.FRect(0, 0, rad * 2, rad * 2)
+            rect.center = (sx, sy)                 # to the device pixel, with the ship
             gfx.draw.arc(surf, col, rect, a0, a1, 2 if fl is None else 3)
 
     @staticmethod
@@ -931,8 +931,8 @@ class TacticalView:
         for k in range(3):
             r = rad + 2 + (k * 3 + 6 * t) * (1.0 + 0.4 * k)
             half = 14 + 12 * t + 4 * k
-            rect = pygame.Rect(0, 0, int(r * 2), int(r * 2))
-            rect.center = (int(sx), int(sy))
+            rect = pygame.FRect(0, 0, r * 2, r * 2)
+            rect.center = (sx, sy)
             a0, a1 = math.radians(90 - (facing + half)), math.radians(90 - (facing - half))
             alpha = int(150 * fade / (1 + k))
             if alpha > 4:
@@ -1002,7 +1002,7 @@ class TacticalView:
         if placed is None:
             return None
         img, rect, cx, cy = placed
-        surf.blit(img, rect)
+        surf.blit(img, (cx - rect.w / 2, cy - rect.h / 2))     # to the device pixel: a slow ship glides, not steps
         if cls.hull.class_id in SHOWPIECE:
             ship_lights(surf, cx, cy, round(course) % 360, round(k / SPRITE_PX, 2), pygame.time.get_ticks() / 1000.0)
         return img, rect
@@ -1402,8 +1402,8 @@ class TacticalView:
                     tags.append(box)                       # two salvos side by side: one count, never one over another
         else:
             col = f.torpedo_color if f is not None else theme.PROBE
-            gfx.draw.circle(surf, col, (int(sx), int(sy)), 4, 1)
-            gfx.draw.circle(surf, col, (int(sx), int(sy)), 1)
+            gfx.draw.circle(surf, col, (sx, sy), 4, 1)
+            gfx.draw.circle(surf, col, (sx, sy), 1)
             if o.code:
                 theme.text(surf, o.code, (sx + 7, sy - 6), theme.dim(col, 0.9), 10, "mono")
 

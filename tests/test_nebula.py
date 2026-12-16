@@ -346,23 +346,7 @@ def test_the_clouds_can_be_painted_before_the_first_frame() -> None:
     assert layer._for is t and len(layer._art) == 1 and layer.builds == 0      # painted, nothing scaled yet
 
 
-def test_close_in_the_gas_dims_and_puffs_of_it_drift_at_two_depths() -> None:
-    import pygame
+def test_close_in_the_gas_dims() -> None:
+    from begin.ui.nebula import CLOSE_LIGHT, close_light
 
-    from begin.ui.camera import Camera
-    from begin.ui.nebula import CLOSE_LIGHT, MOTE_ZOOM, NebulaLayer, close_light
-
-    pygame.init()
     assert close_light(0.005) == 1.0 and close_light(1.0) == pytest.approx(CLOSE_LIGHT)
-    t = Terrain.of([ROUND])
-    layer = NebulaLayer()
-    surf = pygame.Surface((800, 450))
-    far = Camera(pygame.Rect(0, 0, 800, 450), cx=40000.0, cy=0.0, zoom=MOTE_ZOOM[0] * 0.9)
-    layer._motes(surf, far, t)
-    assert not any(pygame.transform.average_color(surf)[:3])                         # from afar: no puffs
-    near = Camera(pygame.Rect(0, 0, 800, 450), cx=40000.0, cy=0.0, zoom=MOTE_ZOOM[1])
-    layer._motes(surf, near, t)
-    assert any(pygame.transform.average_color(surf)[:3])                         # close in the gas: puffs
-    empty = pygame.Surface((800, 450))
-    layer._motes(empty, Camera(pygame.Rect(0, 0, 800, 450), cx=-60000.0, cy=0.0, zoom=MOTE_ZOOM[1]), t)
-    assert not any(pygame.transform.average_color(empty)[:3])                        # in open space: none

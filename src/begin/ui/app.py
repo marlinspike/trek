@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 import pygame
@@ -20,6 +21,30 @@ from .speech_out import play_wav, stop_wav
 from ..speech import Speaker
 
 TARGET_FPS = 60
+
+
+class FramePacer:
+    """How much time each frame moves the game on. With the display pacing the window (vsync), frames come on its
+    refresh and are timed by the clock itself, to the microsecond: a sleep of our own as well would beat against
+    the refresh, and every so often a frame would sit on screen twice while the ships kept going, which reads as
+    a jerk. If frames come far faster than the display could show them, vsync isn't really on: back to sleeping."""
+
+    TOO_FAST = 0.5 / TARGET_FPS      # a frame this quick did not wait for any display
+    TELL = 60                        # this many in a row, and the display is not pacing us
+
+    def __init__(self, by_display: bool) -> None:
+        self.by_display = by_display
+        self._last: float | None = None
+        self._quick = 0
+
+    def next(self, now: float) -> float:
+        dt = 1.0 / TARGET_FPS if self._last is None else now - self._last
+        self._last = now
+        if self.by_display:
+            self._quick = self._quick + 1 if dt < self.TOO_FAST else 0
+            if self._quick >= self.TELL:
+                self.by_display = False
+        return max(0.0, min(0.1, dt))
 
 
 ICON = Path(__file__).resolve().parent.parent / "assets" / "icon.png"
@@ -184,8 +209,10 @@ class App:
         self.presenter.present()
 
     def run(self) -> None:
+        pacer = FramePacer(getattr(self.presenter, "vsync", False))
         while self.running:
-            dt = min(0.1, self.clock.tick(TARGET_FPS) / 1000.0)
+            self.clock.tick(0 if pacer.by_display else TARGET_FPS)
+            dt = pacer.next(time.perf_counter())
             self.fps = self.clock.get_fps()
             self.frame(dt)
         if isinstance(self.scene, BattleScene):
