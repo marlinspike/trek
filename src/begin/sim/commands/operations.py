@@ -24,6 +24,8 @@ class Scan(Command):
         t = _require_target(world, ship, self.target)
         if ship.sensors is None or ship.sensors.destroyed:
             raise Rejected("Sensors are inoperative.")
+        if ship.silent:
+            raise Rejected("Active scans are off: we're running silent.")   # [E] a scan would give us away
         if not world.is_visible(ship.side, t.id):
             raise Rejected("Target is not in sensor contact.")
         reach = ship.sensor_range() * world.rules.scan_range_fraction

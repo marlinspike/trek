@@ -291,3 +291,13 @@ def test_outgunned_near_a_nebula_the_helm_proposes_cover(content) -> None:  # ty
     assert s.outgunned and 0 < s.cover < 25000
     keys = {m.key for m in moves(s)}
     assert "nebula" in keys
+
+
+def test_running_silent_rejects_active_scans(content) -> None:  # type: ignore[no-untyped-def]
+    from begin.sim.commands import Rejected, Scan
+
+    w, fed, kl = _world(content)
+    w.run(1.0)
+    fed.silent = True
+    with pytest.raises(Rejected):
+        Scan(ship_id=fed.id, target=kl.id).validate(w, fed)

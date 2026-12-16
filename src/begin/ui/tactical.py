@@ -62,6 +62,7 @@ LIT_CACHE = 96             # lit copies of ship art kept, keyed by the art and t
 _LIT: dict[tuple[pygame.Surface, tuple[int, ...]], pygame.Surface] = {}
 LOST_NOTE = (186, 176, 200)                  # [E] "lost 12s" under a lost contact
 NEBULA_NOTE = (200, 186, 226)                # [E] the line under our ship in a nebula: pale lavender, clear on the gas
+PHASER_RING_ALPHA = 120   # [E] our phaser reach, dashed: a little stronger than the faint rings
 RING_ALPHA = 70           # [E] faint rings (our sensor range, a probe's hearing) are translucent cyan, never darkened
 FOUND_EASE = 0.5                              # [E] seconds a ship found again glides from her guess to her fix
 MAP_DIM = (164, 177, 199)                     # [E] quiet words under our ships, still clear on the gas
@@ -915,7 +916,7 @@ class TacticalView:
         sx, sy = cam.to_screen(p[0], p[1])
         rr = me.cls.banks_range * cam.zoom
         if 12 < rr < 4000:
-            self._dashed_circle(surf, theme.dim(theme.FRIEND, 0.45), (sx, sy), rr)
+            self._dashed_circle(overlay, (*theme.FRIEND, PHASER_RING_ALPHA), (sx, sy), rr)   # translucent: shows over gas
             self._range_tag = (sx + rr * 0.707 + 4, sy - rr * 0.707 - 6)   # named after the ships: see `_range_label`
         sr = me.sensor_range() * cam.zoom
         if 12 < sr < 6000 and self._gas_at(p) < HIDDEN_AT:     # [E] deep in a nebula the ring would mean nothing

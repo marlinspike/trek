@@ -226,7 +226,8 @@ def candidates(obs: Observation, ship: Ship, officers: dict[str, OfficerProfile]
                     f"fire all torpedoes at {name}")
     # science: an enemy close by that we haven't scanned
     for c in sorted(hostile, key=lambda c: c.distance_to(ship.x, ship.y)):
-        if c.scan is None and c.distance_to(ship.x, ship.y) < SCAN_REACH and c.identified and c.haze <= 0.0:
+        if c.scan is None and c.distance_to(ship.x, ship.y) < SCAN_REACH and c.identified and c.haze <= 0.0 \
+                and not ship.silent:
             say("science", f"We know nothing of the {_name(obs, c.id)}'s condition. Scan her?", f"scan {_name(obs, c.id)}")
             break
     out.sort(key=lambda p: not p.urgent)

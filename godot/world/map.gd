@@ -18,6 +18,7 @@ const SHIELD_FACINGS := [0.0, 60.0, 300.0, 120.0, 240.0, 180.0]
 const WRECK_MIN_K := 0.6           # pixels per hull unit from which her wrecked systems are marked on her art
 const WRECK_DAMAGE := 50.0         # a system at least this hurt (as we know it) is marked
 const PROBE_SIGHT := 4000.0        # a sensor probe sees into nebula gas this far (sim/terrain.py)
+const PHASER_RING_ALPHA := 0.47    # our phaser reach, dashed (tactical.PHASER_RING_ALPHA 120/255)
 const RING_ALPHA := 0.27           # faint rings are translucent cyan, never darkened (tactical.RING_ALPHA 70/255)
 const PROBE_LISTEN := 120.0        # seconds a stopped sensor probe listens (sim/terrain.py)
 const WRECK_CHAR := Color8(34, 26, 24)
@@ -527,7 +528,7 @@ func _draw_ranges(me: Variant) -> Variant:
 	var rr := float(cls.get("banks_range", 0.0)) * view.zoom
 	var tag: Variant = null
 	if rr > 12.0 and rr < 4000.0:
-		_dashed_circle(c, rr, Look.dim(Look.FRIEND, 0.45))
+		_dashed_circle(c, rr, Look.wash(Look.FRIEND, PHASER_RING_ALPHA))   # translucent: shows over the gas
 		tag = c + Vector2(rr * 0.707 + 4.0, -rr * 0.707 - 6.0)
 	var sr := float(own.get("sensor_range", 0.0)) * view.zoom
 	if sr > 12.0 and sr < 6000.0:
