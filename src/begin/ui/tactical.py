@@ -440,6 +440,9 @@ class TacticalView:
                 cam.cx, cam.cy = p[0] + jolt[0], p[1] + jolt[1] - cam.lift / cam.zoom
 
         self.stars.backdrop(surf, r, cam.cx, cam.cy, theme.BG)
+        if me is not None:
+            clock = obs.time + (alpha * obs.rules.dt if prev is not None else 0.0)
+            self.stars.motion.update(me.warp, me.course, clock)
         self._starfield(surf)
         self._grid(surf)
         self._trails(overlay, obs, pose)
@@ -643,8 +646,8 @@ class TacticalView:
             st.hit.draw(surf, k / st.k0)
 
     def _starfield(self, surf: pygame.Surface) -> None:
-        """Faint stars far beyond the battle, drifting a little against the grid as the view pans."""
-        self.stars.draw(surf, self.cam.rect, self.cam.cx, self.cam.cy)
+        """Faint stars far beyond the battle, as seen from our ship: turned to our course, moving with our speed."""
+        self.stars.sky(surf, self.cam.rect)
 
     def _trails(self, overlay: pygame.Surface, obs: Observation, pose: Callable[[int], Pose | None]) -> None:
         """Engine wakes: where each ship has just been, longer the faster it goes."""

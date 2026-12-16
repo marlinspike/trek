@@ -82,6 +82,7 @@ var _slow: Array = []              # every frame over SLOW_MS: [screen seconds, 
 const SLOW_MS := 100.0
 var _last_frame_usec := 0
 var _drift := 0.0
+var sky := SkyMotion.new()                # the stars as seen from our ship
 var _ended := ""
 var _visible: Dictionary = {}
 var _skipped := false
@@ -187,6 +188,16 @@ func _build_world() -> void:
 	effects.weapon = map.weapon
 	effects.is_ours = func(id: int) -> bool: return link.picture.get("own", {}).has(str(id))
 	add_child(effects)
+
+
+## The sky as seen from our own ship (SkyMotion): it turns as we turn and moves with our speed, never the camera.
+func _sky(bm: ShaderMaterial, p: Dictionary, paused: bool, delta: float) -> void:
+	var own: Dictionary = p.get("own", {}).get(str(int(p.get("player", -1))), {})
+	if own.is_empty():
+		return
+	var cycles := 0.0 if paused else delta * float(p.get("session", {}).get("speed", 1.0))
+	sky.update(float(own.get("warp", 0.0)), float(own.get("course", 0.0)), cycles)
+	sky.apply(bm)
 
 
 func _build_ui() -> void:
@@ -812,6 +823,7 @@ func _process(delta: float) -> void:
 	var bm := backdrop.material as ShaderMaterial
 	bm.set_shader_parameter("cam", view.centre)
 	bm.set_shader_parameter("drift", _drift)
+	_sky(bm, p, paused, delta)
 	proposal.typing = _focused and typing
 	sounds.focus = 1.0 if _focused else 0.0
 	var warp := 0.0
