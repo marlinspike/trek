@@ -46,7 +46,7 @@ from ..sim.commands import (
 from ..crew.helm import incoming, plan_helm, threatened
 from ..sim.allies import DEFAULT_APPROACH_RANGE, DEFAULT_ESCORT_RANGE, DEFEND_RANGE, AllyStanding
 from ..sim.observation import ContactView, Observation
-from ..sim.ship import Ship
+from ..sim.ship import SHIELD_FACINGS, Ship
 from ..sim.ship import bank_ready
 from ..sim.systems.phasers import bank_bears_point
 from .computer import torpedo_envelope
@@ -101,7 +101,12 @@ AI_SHIELD_HOLD = 3.0             # [E] cycles a fresh shield, once turned toward
 AI_SPRINT_RANGE = 20000.0        # [E] inside this, a ship held off at torpedo range runs her down flat out
 AI_SPRINT_JINK = 8.0             # [E] degrees each side of the bearing while sprinting: enough to spoil a lead
 AI_HEADLONG_PICK = 25.0          # [E] × target score for the ship a captain whose blood is up wants
-AI_HEADLONG_CLOSE = 0.7          # × our phaser range: inside it a headlong captain presses in as any would
+AI_OPENING_SHIELD = 40.0         # [E] % our shield toward a patient cloaked captain must fall below to tempt her out
+AI_OPENING_HULL = 0.6            # [E] ... or our hull, as her scans or her hits show it
+AI_STRIKE_CLOSE = 1.6            # [E] × her phaser range: this close in she strikes, opening or not
+AI_HEADLONG_CLOSE = 0.7
+AI_PRIZE_RANGE = (0.25, 4.0)     # [E] limits on how much a greedy raider favours a ship for being smaller than hers
+AI_GREED_BREAK = 0.5             # [E] hull fraction below which a greedy raider breaks off: no prize is worth dying for          # × our phaser range: inside it a headlong captain presses in as any would
 AI_KITE_MARGIN = 1.3             # × an enemy's phaser range: a torpedo boat keeps at least this far out
 AI_SHIELD_BACK_OFF = 35.0        # % effective on the shield facing the enemy: below it, turn a fresh one toward it
 # [E] an ally told (through the flagship's own orders) to disable a ship, not destroy her: Federation captains always
@@ -154,6 +159,7 @@ class AICaptain:
     order_seen: int = -1
     order_done: bool = False   # the current movement order has been carried out (tow delivered, party beamed)
     smart: bool = True         # [E] fight to the ship's strengths; False keeps Begin's weapon-dominance rule alone
+    cloaked_at: int | None = None   # [E] tick she last cloaked (her patience runs from it)
     sprints: bool = True       # [E] a hot-blooded navy runs down a ship that holds her off (not the player's officers)
     docking: bool = False      # [E] on the way to (or docked at) a friendly base for repairs
     pressing: bool = False     # [E] the fight stalled and we are the stronger side: close and finish it
@@ -259,6 +265,11 @@ class AICaptain:
         if m.terms == "withdraw" and not self.withdrawing and not ship.cls.is_base:
             self.withdrawing = self.retreating = True                  # [E] they agreed to leave over a hail
             self._log(obs, "agreed to withdraw: leaving the field, weapons cold")
+        hull = max(0.0, ship.structure) / max(1.0, ship.structure_max)
+        if (not self.retreating and p.doctrine.greed > 0 and hull < AI_GREED_BREAK and not ship.cls.is_base
+                and ship.can_move()):
+            self.retreating = self.withdrawing = True     # [E] a raider won't die for a prize: she leaves the field
+            self._log(obs, f"hull {hull:.2f}: no prize is worth this; breaking off")
         if not self.retreating and dmg > threshold and not m.headlong:   # [E] blood up: heedless of the damage
             self.retreating = True
             self._log(obs, f"morale broken: damage {dmg:.2f} > {threshold:.2f}; retreating")
@@ -477,6 +488,13 @@ class AICaptain:
             # [E] finish what the scans show is hurt; leave a screened base for last
             if c.scan is not None:
                 score *= 1.0 + AI_HURT_BONUS * (1.0 - c.scan.structure_frac)
+            greed = self.personality.doctrine.greed
+            if greed > 0 and c.cls is not None and not c.cls.is_base:
+                # [E] a raider's eye: the smaller and more hurt the ship, the better the prize
+                lo, hi = AI_PRIZE_RANGE
+                prize = max(lo, min(hi, ship.cls.mass / max(1.0, c.cls.mass)))
+                hurt = 1.0 - (c.scan.structure_frac if c.scan is not None else 1.0)
+                score *= prize ** greed * (1.0 + greed * hurt)
             if c.cls is not None and c.cls.is_base and any(
                     o.id != c.id and o.visible and o.cls is not None and not o.cls.is_base
                     and o.distance_to(c.x, c.y) < AI_SCREEN_RANGE for o in obs.hostile_contacts()):
@@ -806,16 +824,59 @@ class AICaptain:
         want = (d > ship.cls.banks_range * 2.0 and not loaded) or self.retreating or self.style_phase == "feint"
         if want and not ship.cloaked and self.rng.unit() < self.personality.doctrine.cloak_ambush:
             self._log(obs, "cloaking")
+            self.cloaked_at = obs.tick
             return [self._cmd(SetCloak, ship, on=True)]
         if ship.cloaked and loaded and not self.retreating and self.style_phase != "feint":
             spec = obs.content.torpedoes.get(ship.tubes[0].load_ordnance or ship.cls.torpedo)
             if spec is not None:
                 _, hi = torpedo_envelope(ship, c.x, c.y, c.vx, c.vy, spec.velocity, spec.arm_time,
                                          spec.max_time_fuse, obs.rules.units_per_warp)
-                if d < hi * 0.7:
-                    self._log(obs, "decloaking to strike")
+                why = self._strike_now(obs, ship, c, d, hi) if d < hi * 0.7 else None
+                if why is not None:
+                    self._log(obs, "decloaking to strike: " + why)
+                    self.cloaked_at = None
                     return [self._cmd(SetCloak, ship, on=False)]
         return []
+
+    def _strike_now(self, obs: Observation, ship: Ship, c: ContactView, d: float, hi: float) -> str | None:
+        """[E] Why a cloaked captain in torpedo reach shows herself now, or None to stay hidden and close in. Without
+        patience (Begin's rule) she strikes at once. A patient one (Romulans) waits for an opening, strikes anyway
+        once close in, and gives up waiting when her patience runs out."""
+        patience = self.personality.doctrine.patience
+        if patience <= 0:
+            return "in reach"
+        opening = self._opening(c, ship)
+        if opening:
+            return opening
+        if d < max(ship.cls.banks_range * AI_STRIKE_CLOSE, 1.0):
+            return "close in"
+        if self.cloaked_at is None:
+            self.cloaked_at = obs.tick
+        if obs.tick - self.cloaked_at >= patience * obs.rules.ticks_per_cycle:
+            return "done waiting"
+        return None
+
+    @staticmethod
+    def _opening(c: ContactView, ship: Ship) -> str | None:
+        """[E] What a patient captain sees as a chance: the target's shield toward her failing, its hull hurt, or the
+        target turning to leave. Read only from what her scans and her own hits show, and how it moves."""
+        shields: list[float] = list(c.scan.shields) if c.scan is not None else []
+        a = c.assessed
+        if a is not None and a.shields and (c.scan is None or a.tick >= c.scan.tick):
+            base = shields if len(shields) == len(a.shields) else [100.0] * len(a.shields)
+            shields = [b if x is None else x for b, x in zip(base, a.shields)]
+        if shields:
+            rel = norm360(bearing(ship.x - c.x, ship.y - c.y) - c.course)
+            face = min(range(min(len(shields), len(SHIELD_FACINGS))),
+                       key=lambda i: ang_dist(rel, SHIELD_FACINGS[i]))
+            if shields[face] < AI_OPENING_SHIELD:
+                return "her shield toward us is failing"
+        hull = a.hull if a is not None and a.hull is not None else (c.scan.structure_frac if c.scan else None)
+        if hull is not None and hull < AI_OPENING_HULL:
+            return "she is hurt"
+        if c.warp > 2.0 and ang_dist(c.course, bearing(c.x - ship.x, c.y - ship.y)) < 45.0:
+            return "she is running"
+        return None
 
     def _slip(self, obs: Observation, ship: Ship) -> list[Command] | None:
         """[E] Held in a hive ship's tractor beam, a competent captain with a cloak vanishes to slip it, and comes
@@ -1173,6 +1234,10 @@ class AICaptain:
             if self.withdrawing and d >= AI_WEAVE_THREAT_RANGE:
                 return True, self._helm(obs, ship, norm360(brg + 180.0), ship.max_attainable_warp)   # [E] clear out
             return True, self._weave(obs, ship, brg + 180.0, d)
+        if (ship.cloaked and self.personality.doctrine.patience > 0 and (st is None or st.movement is None)
+                and self.style_phase != "feint" and any(x.loaded is not None for x in ship.tubes)):
+            # [E] a patient captain closes unseen, to strike from close in when the chance comes
+            return True, self._helm(obs, ship, brg, self.combat_speed(ship, obs))
         if self._headlong(ship, c) and (st is None or st.movement is None):
             return True, self._charge_headlong(obs, ship, c, d, brg)
         if self.pressing and not st:

@@ -14,9 +14,11 @@ Every order you give through the console (and the wheel, a proposal or your voic
 
 Officers' words show low on the map, one voice at a time, with their station's mark: helm a chevron, tactical a diamond, engineering a hexagon, science a ring. The log keeps every word in two columns: **Bridge** (who said what) and **Computer** (everything else).
 
+Some words go only to the log, because the map already shows them. An officer flying the ship or working a job says each step as it starts ("Opening the range from the Cromoer to 4,400"), and that step is the line on the officers' card at the top left, so it isn't said again across the bottom of the map; only a step you may need to act on, dodging torpedoes, comes up as a subtitle. The same goes for the officer with the conn calling targets to the rest of the bridge ("Mr. Worf, concentrate on the Freen"): the brackets on the map show it, and the log has the words.
+
 ## One card at a time
 
-A big fight is when you most need a calm screen, so the map shows one card at a time, in this order: the counsel when you open it, an officer's proposal waiting for your yes or no, the comms card while someone on the channel is talking, an urgent warning, the mission card when the mission has news, and then the officers' everyday lines. Whatever isn't the one waits: a subtitle goes to the log (which keeps every word), and the mission and comms cards fold to a single line at the top right. Rest the pointer on the mission's line to see the whole card, or click the comms line to bring the channel back.
+A big fight is when you most need a calm screen, so the map shows one card at a time, in this order: the counsel when you open it, an officer's proposal waiting for your yes or no, the comms card while you are talking to a captain or one is shaken enough to be talked round, an urgent warning, the mission card when the mission has news, and then the officers' everyday lines. Whatever isn't the one waits: a subtitle goes to the log (which keeps every word), and the mission and comms cards fold to a single line at the top right. Rest the pointer on the mission's line to see the whole card, or click the comms line to bring the channel back. A captain who taunts you unprompted stays on that one line, with the words in a subtitle and the log: a taunt isn't worth a quarter of the map.
 
 ## Names in a crowded fight
 

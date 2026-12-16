@@ -46,7 +46,9 @@ Everything here works in the game today. None of it is on a button, and most of 
 
 ## Cloaks and plasma
 
-- **Aim ahead of a vanishing ship.** A cloaked ship keeps moving. Burst the tachyon detector a little ahead of her last fix, along her last heading.
+- **Aim ahead of a vanishing ship.** A cloaked ship keeps moving. Burst the tachyon detector a little ahead of her last fix, along her last heading, or fan all three with `tachyon spread`.
+- **Show a Romulan your stern.** A cloaked Romulan waits for an opening. A ship turning to leave is one, and she strikes early, from far out, where her plasma is weak.
+- **Goad a Klingon.** Taunt one, or keep hitting her from beyond her reach, and she comes headlong: no dodging. Meet her with full spreads.
 - **Turn before you pulse.** The deflector pulse only looks ahead, a 60° cone from your bow.
 - **A damaged drive gives anyone away.** A badly damaged warp drive vents plasma at warp, cloak or no cloak. `sweep` follows trails much further than usual, and `seeker` flies a torpedo down one.
 - **Sweep and strike.** `strike <ship> <system>` runs the whole chain: Seven sweeps, sends a seeker down the trail, and the instant it lands she has six seconds of firing solution and spends them on the system you named. Name her shields first. Once they are down, the next window's salvo goes straight to her hull.

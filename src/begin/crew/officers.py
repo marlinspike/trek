@@ -289,8 +289,8 @@ class OfficerBrain(AICaptain):
             out.extend(self._science(obs, ship))
         if self.station in ("engineering", "bridge"):
             out.extend(self._engineering(obs, ship))
-        if self.station == "bridge":
-            out.extend(self._collaborate(obs, ship))
+        if self.station in ("science", "bridge"):
+            out.extend(self._collaborate(obs, ship))     # [E] the science officer hunts cloaked ships too
         return out
 
     def _collaborate(self, obs: Observation, ship: Ship, target: int | None = None,
@@ -301,7 +301,7 @@ class OfficerBrain(AICaptain):
         `target` hunts that one ship (the captain asked for it by name), cloaked or merely lost; `anyone`
         lets an officer who isn't part of the collaboration run it (the captain gave them the order)."""
         from ..core.angles import ang_dist, bearing
-        from ..sim.projects import PROJECTS, project_loaded
+        from ..sim.projects import PROJECTS, project_loaded, spread_points, stalks
         from .collaborations import COLLABORATIONS
 
         if target is not None:
@@ -310,7 +310,7 @@ class OfficerBrain(AICaptain):
         else:
             cloaked = [c for c in obs.hostile_contacts() if c.cloaked_hint]
         if not cloaked:
-            return []
+            return [] if target is not None else self._ready_detectors(obs, ship, anyone)
         c = min(cloaked, key=lambda c: c.distance_to(ship.x, ship.y))
         d = c.distance_to(ship.x, ship.y)
         rules = obs.rules
@@ -335,11 +335,33 @@ class OfficerBrain(AICaptain):
             if project_loaded(ship, proj) is not None:
                 reach = spec.velocity * rules.units_per_warp * (spec.arm_time + spec.max_time_fuse)
                 if d <= reach * 0.9:
-                    # the contact's position is already dead-reckoned along its last heading where the computer can
-                    return [self._cmd(FireSpecialRound, ship, ordnance=proj.ordnance, x=c.x, y=c.y)]
+                    # the contact's position is already dead-reckoned along its last heading where the computer can;
+                    # [E] every round we hold goes, fanned around it to each side of her track (she may have turned)
+                    n = sum(1 for x in ship.tubes if x.loaded is not None and x.loaded.ordnance == proj.ordnance)
+                    return [self._cmd(FireSpecialRound, ship, ordnance=proj.ordnance, x=x, y=y)
+                            for x, y in spread_points(c.x, c.y, c.course, n, spec.reveal_radius,
+                                                      (ship.x, ship.y) if stalks(obs.content, c.cls) else None)
+                            if math.hypot(x - ship.x, y - ship.y) <= reach]
             elif proj.id not in ship.projects:
                 out.append(self._cmd(StartProject, ship, project=proj.id))
         return out
+
+    def _ready_detectors(self, obs: Observation, ship: Ship, anyone: bool) -> list[Command]:
+        """[E] Seven knows the Romulans: once a ship of a navy that stalks under the cloak is identified, the
+        detectors are built before she vanishes, not after (a build takes twenty seconds; a duel, often forty)."""
+        from ..sim.projects import PROJECTS, project_loaded, stalks
+        from .collaborations import COLLABORATIONS
+
+        if not any(c.visible and c.identified and c.cls is not None and c.cls.can_cloak and stalks(obs.content, c.cls)
+                   for c in obs.hostile_contacts()):
+            return []
+        for collab in COLLABORATIONS:
+            proj = PROJECTS.get(collab.project)
+            if proj is None or proj.id != "tachyon" or (self.officer_id not in collab.officers and not anyone):
+                continue
+            if project_loaded(ship, proj) is None and proj.id not in ship.projects:
+                return [self._cmd(StartProject, ship, project=proj.id)]
+        return []
 
     def _science(self, obs: Observation, ship: Ship) -> list[Command]:
         """Keep a fresh scan of the target, then work through the other contacts, nearest first."""

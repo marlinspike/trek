@@ -221,13 +221,23 @@ def showing(comms: Comms, obs: Observation) -> Channel | None:
     return None
 
 
+OPENINGS = ("shaken", "wavering", "broken", "surrendered")   # moods the captain could talk round, or has
+
+
 def talking(comms: Comms, obs: Observation, fresh_cycles: float) -> bool:
-    """Someone on the shown channel is hailing, spoke in the last `fresh_cycles`, or the captain brought it up."""
+    """The channel card opens in full when the captain brought it up, while our hail waits for an answer, and
+    for a while after a fresh line that is the captain's business: the captain was talking to her, or she is
+    shaken enough to be talked round. An unprompted taunt stays on the chip and in the log: it is not worth a
+    quarter of the map."""
     ch = showing(comms, obs)
     if ch is None:
         return False
+    if comms.pinned or ch.status == "hailing":
+        return True
     quiet = (obs.tick - ch.tick) / obs.rules.ticks_per_cycle
-    return ch.status == "hailing" or quiet < fresh_cycles or comms.pinned
+    if quiet >= fresh_cycles:
+        return False
+    return ch.mood in OPENINGS or any(who == "us" for who, _ in ch.lines[-3:])
 
 
 def draw_chip(surf: pygame.Surface, top_right: tuple[int, int], obs: Observation, comms: Comms, ui: UI,

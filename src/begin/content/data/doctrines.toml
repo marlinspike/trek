@@ -18,6 +18,11 @@
 # rage (0..1, default 0): the navy's flaw of temper. A captain stung from beyond their own phaser reach, or
 #   taunted over a hail, grows angry this much faster; angry enough, they go headlong at the ship they blame:
 #   flat out, straight in, no dodging, no turning a fresh shield, no breaking away (sim/systems/disposition.py).
+# patience (cycles, default 0): a cloaked captain closes unseen and waits for an opening (our shield toward them
+#   failing, our hull hurt, or us turning to leave) before decloaking to strike, striking anyway once close in or
+#   once the wait runs out. 0 keeps Begin's habit of decloaking as soon as the target is in torpedo reach.
+# greed (0..1, default 0): raiders go for the easiest prize, a smaller or hurt ship, before the strongest, and a
+#   raider whose own hull is badly hurt breaks off rather than die for it.
 
 [doctrine.starfleet]
 weapon_bias = {phaser = 1.0, torpedo = 1.05, probe = 0.9}
@@ -54,6 +59,7 @@ cloak_ambush = 0.8
 self_destruct = 1.4
 prefers_disabling = false
 styles = {feint = 0.55}
+patience = 30
 
 [doctrine.orion]
 weapon_bias = {phaser = 1.2, torpedo = 1.0, probe = 0.7}
@@ -66,6 +72,7 @@ cloak_ambush = 0.0
 self_destruct = 0.6
 prefers_disabling = true
 styles = {raid = 0.6}
+greed = 1.0
 
 # The Borg [E]: no retreat, no surrender, no self-destruct but the chain reaction that takes them when their
 # core goes. Point defense is near perfect. Targets are chosen by threat (ai/collective.py), not by Begin's score.

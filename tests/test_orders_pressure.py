@@ -338,8 +338,9 @@ def test_a_federation_ally_disables_with_us_and_then_spares_them(content) -> Non
     from begin.ai.captain import AICaptain
 
     # a seed where both raiders live through the shield work (the Enterprise is a Dreadnought): seeds 1 to 12
-    # gave 3 such before the captains thought on fresh sensors and 2 after; seed 2 is one in both
-    sc = _hunt(content, seed=2)
+    # gave 3 such before the captains thought on fresh sensors and 2 after; since greedy Orions break off when
+    # hurt, seeds 3 and 7 are the two
+    sc = _hunt(content, seed=3)
     me, w = sc.player, sc.session.world
     enemies = [s for s in w.ships.values() if s.side != me.side]
     sc.run_console(f"target #{enemies[0].id}")

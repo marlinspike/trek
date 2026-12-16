@@ -237,9 +237,25 @@ class Doctrine:
     # business, kept out of the remote catalogue (remote/schema.py skips such fields) so the protocol is unchanged
     _rage: float = 0.0
 
+    # [E] how many cycles a cloaked captain waits close in for an opening before striking anyway (0: Begin's rule,
+    # decloak once in torpedo reach). Underscored for the same reason as _rage
+    _patience: float = 0.0
+
+    # [E] how much a raider prefers an easy prize (a small or hurt ship) to the strongest one, and how soon a hurt one
+    # breaks off rather than die for it. Underscored for the same reason as _rage
+    _greed: float = 0.0
+
+    @property
+    def greed(self) -> float:
+        return self._greed
+
     @property
     def rage(self) -> float:
         return self._rage
+
+    @property
+    def patience(self) -> float:
+        return self._patience
 
 
 @dataclass(frozen=True, slots=True)

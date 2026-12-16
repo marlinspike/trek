@@ -104,6 +104,8 @@ class RenderMixin(SceneState):
                                                 self.crew.officer_name, obs.tick, obs.rules.ticks_per_cycle,
                                                 self.subs.speaking)
                 cards.append(panel)
+                if panel is not None and self._conn_on_card():
+                    self.ui.add(panel, lambda: self.run_console("I have the bridge"), "Take the bridge back")
         self.counsel_box = counsel_box
         cards.append(counsel_box)
         self._draw_printout(surf)
@@ -283,7 +285,7 @@ class RenderMixin(SceneState):
             gfx.draw.rect(surf, theme.CAUTION, b, 1, border_radius=4)
             theme.text(surf, msg, b.center, theme.CAUTION, 14, weight="semibold", anchor="center")
             cards.append(b)
-        conn = self._draw_conn_banner(surf, banner_top + (36 if self.paused and not self.obs.outcome.over else 0),
+        conn = None if self._conn_on_card() else self._draw_conn_banner(surf, banner_top + (36 if self.paused and not self.obs.outcome.over else 0),
                                       [c for c in cards if c is not None])
         if conn is not None:
             cards.append(conn)
@@ -344,6 +346,14 @@ class RenderMixin(SceneState):
             if not (self.counsel_open and chip.colliderect(counsel_view.counsel_rect(r))):
                 out.append(comms_view.draw_chip(surf, (r.right - 14, y + 4), self.obs, self.comms, self.ui, now))
         return out
+
+    def _conn_on_card(self: BattleScene) -> bool:
+        """The officer with the conn shows on the officers' card at the top left, which then says so and takes
+        the click that hands the bridge back: no banner across the map as well. The card is off while the
+        counsel is open or the captain takes stock, and then the banner carries it."""
+        if self.crew.in_command() is None or self.stock_open or (self.counsel_open and not self.obs.outcome.over):
+            return False
+        return any(a.role == "conn" for a in self.crew.officer_activity(self.obs))
 
     def _draw_conn_banner(self: BattleScene, surf: pygame.Surface, top: int,
                           avoid: list[pygame.Rect] | None = None) -> pygame.Rect | None:

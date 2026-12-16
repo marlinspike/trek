@@ -279,7 +279,7 @@ Some things take two or three of them. Ask any of them in your own words ("Spock
 | Borg-tuned torpedo guidance | Seven of Nine, Worf and Spock | `design guided` |
 | Adaptive shield harmonics | Seven of Nine, La Forge and Spock | `design adaptive` |
 | Deflector tachyon pulse | Spock and Seven of Nine | `design deflector` |
-| Tachyon detector torpedo | Spock and Seven of Nine | `design tachyon` |
+| Tachyon detector torpedoes | Spock and Seven of Nine | `design tachyon` |
 
 Each takes some cycles of work, and longer if the ship has lost crew. The officers tell you when it starts and when it is ready.
 
@@ -712,6 +712,8 @@ They will come to you. Most Klingon captains charge: a run to point-blank range,
 They decide when you see them.
 
 - **Make the plasma fly far.** Plasma homes in but fades as it travels, so open the range and keep it open. Every unit it flies is damage it loses.
+- **They are patient.** A Romulan under the cloak closes unseen and waits for an opening: a shield toward her failing, your hull hurt, or your ship turning to leave. Only then, or once she is close in, or when her patience runs out, does she show herself and strike. So an opening can be offered. Turn away as if you're leaving and she strikes early, from far out, where her plasma has faded by the time it reaches you. Spock offers it as a tactic: **Draw the Talon out**.
+- **Fan the tachyon detectors.** Spock and Seven build three at a time. `tachyon spread` fires them all around where she should be by now, one on her track and one to each side ([Tachyon detector torpedo](#topic-tachyon)).
 - **Don't chase blindly.** The feint is a turn and a run, often under cloak, that ends with a full spread at the ship that followed. Pursue at an angle, keep a fresh shield toward where she will turn, and keep your tubes loaded for the moment she shows.
 - **When she vanishes:** your science officer gives the last fix and heading. Say `hunt <ship>`, or burst a tachyon detector a little ahead of where she was going. At close range, turn your bow toward her and use the deflector pulse.
 - **When she is hurt:** a damaged warp drive vents plasma at warp, cloak or no cloak. `sweep` finds the trail and a plasma-seeker follows it. Better still, `strike <ship> shields`: Seven fires the seeker and, the moment it hits, a salvo into her shields while she is lit up. See [Cloaking device](#topic-cloak).
@@ -721,6 +723,8 @@ They decide when you see them.
 
 They are fast, brittle and not here to die.
 
+- **They want an easy prize.** Pirates go for the smallest or most hurt ship in reach before the strongest one, so your escorts and your hurt allies draw them, not the Dreadnought. Put yourself between them and their prize, and they have to come through you.
+- **No prize is worth dying for.** A pirate whose hull is half gone breaks off and leaves the field. Hurt them quickly and they scatter; they don't fight to the last.
 - They raid: in, one volley, and out. Don't race after them and burn your drives. Hold a central position and let them come.
 - Against fast ships, use the fastest torpedo you have, a wider proximity and a fan.
 - **Aim at the engines** of a runner and the chase is over.
@@ -830,7 +834,9 @@ Everything here works in the game today. None of it is on a button, and most of 
 
 ### Cloaks and plasma
 
-- **Aim ahead of a vanishing ship.** A cloaked ship keeps moving. Burst the tachyon detector a little ahead of her last fix, along her last heading.
+- **Aim ahead of a vanishing ship.** A cloaked ship keeps moving. Burst the tachyon detector a little ahead of her last fix, along her last heading, or fan all three with `tachyon spread`.
+- **Show a Romulan your stern.** A cloaked Romulan waits for an opening. A ship turning to leave is one, and she strikes early, from far out, where her plasma is weak.
+- **Goad a Klingon.** Taunt one, or keep hitting her from beyond her reach, and she comes headlong: no dodging. Meet her with full spreads.
 - **Turn before you pulse.** The deflector pulse only looks ahead, a 60° cone from your bow.
 - **A damaged drive gives anyone away.** A badly damaged warp drive vents plasma at warp, cloak or no cloak. `sweep` follows trails much further than usual, and `seeker` flies a torpedo down one.
 - **Sweep and strike.** `strike <ship> <system>` runs the whole chain: Seven sweeps, sends a seeker down the trail, and the instant it lands she has six seconds of firing solution and spends them on the system you named. Name her shields first. Once they are down, the next window's salvo goes straight to her hull.
@@ -1350,9 +1356,11 @@ Every order you give through the console (and the wheel, a proposal or your voic
 
 Officers' words show low on the map, one voice at a time, with their station's mark: helm a chevron, tactical a diamond, engineering a hexagon, science a ring. The log keeps every word in two columns: **Bridge** (who said what) and **Computer** (everything else).
 
+Some words go only to the log, because the map already shows them. An officer flying the ship or working a job says each step as it starts ("Opening the range from the Cromoer to 4,400"), and that step is the line on the officers' card at the top left, so it isn't said again across the bottom of the map; only a step you may need to act on, dodging torpedoes, comes up as a subtitle. The same goes for the officer with the conn calling targets to the rest of the bridge ("Mr. Worf, concentrate on the Freen"): the brackets on the map show it, and the log has the words.
+
 #### One card at a time
 
-A big fight is when you most need a calm screen, so the map shows one card at a time, in this order: the counsel when you open it, an officer's proposal waiting for your yes or no, the comms card while someone on the channel is talking, an urgent warning, the mission card when the mission has news, and then the officers' everyday lines. Whatever isn't the one waits: a subtitle goes to the log (which keeps every word), and the mission and comms cards fold to a single line at the top right. Rest the pointer on the mission's line to see the whole card, or click the comms line to bring the channel back.
+A big fight is when you most need a calm screen, so the map shows one card at a time, in this order: the counsel when you open it, an officer's proposal waiting for your yes or no, the comms card while you are talking to a captain or one is shaken enough to be talked round, an urgent warning, the mission card when the mission has news, and then the officers' everyday lines. Whatever isn't the one waits: a subtitle goes to the log (which keeps every word), and the mission and comms cards fold to a single line at the top right. Rest the pointer on the mission's line to see the whole card, or click the comms line to bring the channel back. A captain who taunts you unprompted stays on that one line, with the words in a subtitle and the log: a taunt isn't worth a quarter of the map.
 
 #### Names in a crowded fight
 
@@ -2828,13 +2836,13 @@ where is the talon?
 hunt off
 ```
 
-- `hunt <ship>` (or `find`, `locate`, or telling an officer to find her) sets your science officer looking. They set up the tachyon detector and the deflector, burst the detector where she should be by now, and keep at it until she shows. Then she is your target, so you can fire at once. Nothing else is fired, and a hunt doesn't lift a cease fire.
+- `hunt <ship>` (or `find`, `locate`, or telling an officer to find her) sets your science officer looking. They set up the tachyon detector and the deflector, fan the detectors around where she should be by now, and keep at it until she shows. Then she is your target, so you can fire at once. Nothing else is fired, and a hunt doesn't lift a cease fire.
 - With no ship named, they look for the target you lost, else the nearest ship that has cloaked.
 - `where is <ship>?` gives the last fix without starting anything. `hunt off` calls the search off.
 
 Torpedoes still work against a ship you can't see. Fired at her, they fly to her last known position, and the bridge tells you how each shot ended: a hit (and she shows for a moment), a burst with nothing in reach, a round shot down, or a fuse run out with no sign of her.
 
-Better still, ask Spock and Seven for a [Tachyon detector torpedo](#topic-tachyon) detector torpedo. Its burst lights up cloaked ships long enough to target them. At short range, a [Deflector tachyon pulse](#topic-deflector) pulse ahead of the bow does the same job without using a tube.
+Better still, ask Spock and Seven for [Tachyon detector torpedo](#topic-tachyon) detector torpedoes. They make three at a time, and `tachyon spread` fans them around where she should be. A burst lights up cloaked ships long enough to target them. At short range, a [Deflector tachyon pulse](#topic-deflector) pulse ahead of the bow does the same job without using a tube.
 
 #### Plasma trails
 
@@ -2886,9 +2894,9 @@ See also: [Tachyon detector torpedo](#topic-tachyon), [Deflector tachyon pulse](
 
 ### Tachyon detector torpedo
 
-*Spock and Seven build a one-off torpedo whose burst lights up cloaked ships.*
+*Spock and Seven build a set of torpedoes whose bursts light up cloaked ships; fan them where she may be.*
 
-Your sensors can't see a cloaked ship at all. When you think one is out there, Spock and Seven of Nine can work together on a torpedo that carries a tachyon emitter instead of a warhead. Where it bursts, the particles scatter off any cloaked hull nearby and outline it for about 30 cycles, long enough to target it and fire.
+Your sensors can't see a cloaked ship at all. When you think one is out there, Spock and Seven of Nine can work together on torpedoes that carry a tachyon emitter instead of a warhead. Where it bursts, the particles scatter off any cloaked hull nearby and outline it for about 30 cycles, long enough to target it and fire.
 
 #### Asking for one
 
@@ -2900,21 +2908,25 @@ seven, can you build a tachyon detector?
 design tachyon
 ```
 
-They take about 20 cycles with a full crew (longer if the ship has lost crew). When it is ready, the round goes into one tube (an empty one if possible; a torpedo already in that tube goes back to the magazine), and they tell you which.
+They take about 20 cycles with a full crew (longer if the ship has lost crew) and make a set of three. When they are ready, the rounds go into three tubes (empty ones if possible; a torpedo already in a tube goes back to the magazine), and they tell you which.
 
 #### Firing it
 
 ```text
+tachyon spread talon
+tachyon spread
 tachyon 45 8000
 tachyon gorkon
 tachyon
 ```
 
+- `tachyon spread <ship>` fires every detector you hold at once, fanned around where she should be by now: one on her dead-reckoned position, then one to each side of her track, in case she turned. Seven knows a Romulan stalks: a patient captain comes for you under the cloak, so against one the second round goes down the corridor between where she vanished and you, and the third to one side. The bursts overlap, so the fan leaves no gap, and with three rounds it sweeps a band about 30,000 units wide. With no ship named it goes for your target if you've lost her, else the nearest ship that has probably cloaked. When detectors are loaded and a ship has vanished, Seven offers the spread as a tactic. With science handed to the officers, Seven builds the set as soon as a Romulan is identified, before she ever cloaks (a build takes twenty seconds, and a duel is often over in forty), and fans it herself when the ship vanishes.
+
 - `tachyon <bearing> <range>` bursts it at that point, which is what you want when you only have a guess.
 - `tachyon <ship>` bursts it at a ship's last known position, which works well for a ship that just vanished.
 - A bare `tachyon` aims at your current target's last position.
 
-The burst lights up every cloaked ship within 6,000 units, and the round can reach about 39,000 units. It does no damage. Once it is fired, the tube goes back to loading ordinary torpedoes, and you can ask for another detector.
+The burst lights up every cloaked ship within 6,000 units, and the round can reach about 39,000 units. It does no damage. Once a round is fired, its tube goes back to loading ordinary torpedoes, and you can ask for another set.
 
 #### Where to aim
 
@@ -3208,8 +3220,8 @@ conn captain
 ```
 
 - **Giving it:** tell an officer to take the bridge (or the conn, or command), or type `conn <officer>`.
-- **Taking it back:** say "I have the bridge" (to anyone, or to nobody in particular), type `conn captain`, or click the banner at the top of the map.
-- While an officer has it, a banner across the top of the map says who, and the **Command** tab shows them in command of every station, with a **Take bridge** button.
+- **Taking it back:** say "I have the bridge" (to anyone, or to nobody in particular), type `conn captain`, or click the officers' card at the top left of the map, which says who has the conn.
+- While an officer has it, the officers' card at the top left says so on its first line ("SPOCK HAS THE CONN", with *click to take it back*) and below it what they are doing; while the counsel is open or you are taking stock, when that card steps aside, a banner across the top of the map says it instead. The **Command** tab shows them in command of every station, with a **Take bridge** button.
 
 #### Who fights how
 
@@ -3643,9 +3655,9 @@ Every officer reads the same picture: our ship in full (shields facing by facing
 | Officer | Perspective | What they reach for |
 |---|---|---|
 | Worf (Sulu standing in) | **The sword** | Mass fire on the most dangerous ship, a full salvo into a Klingon's charge, goading a Klingon into a headlong charge and meeting it with torpedoes, baiting trigger-happy point defense, a prize when one is hurt, killing whatever hunts the ship we protect, running down a runner |
-| Spock (Chekov at the helm) | **Geometry and the mind** | The range where our envelope beats hers, the freshest shield toward the enemy, evasive manoeuvres, drawing a group apart, opening the range on plasma, hailing a captain who is close to giving way, putting the ship between a hunter and her prey |
+| Spock (Chekov at the helm) | **Geometry and the mind** | The range where our envelope beats hers, the freshest shield toward the enemy, evasive manoeuvres, drawing a group apart, drawing a cloaked Romulan out by turning as if we're leaving, opening the range on plasma, hailing a captain who is close to giving way, putting the ship between a hunter and her prey |
 | La Forge | **Keep her alive to win** | Power, shields and repairs, the drives, saving torpedoes, Starfleet's reinforcements, pulling a hurt ally back, the cloak, lowering a shield and beaming people across |
-| Seven of Nine (Spock when she is away) | **Know, then strike precisely** | Scanning the threat, disabling exactly the system that decides the fight, finding cloaked ships, the fanned salvo against disciplined point defense, every Borg duty |
+| Seven of Nine (Spock when she is away) | **Know, then strike precisely** | Scanning the threat, disabling exactly the system that decides the fight, finding cloaked ships (fanning the tachyon detectors), the fanned salvo against disciplined point defense, every Borg duty |
 
 Each plan is a title, the reason in a sentence or two with the live numbers, and two to four steps. Every step is a console line, and only lines the console would accept right now are offered.
 
@@ -4566,7 +4578,7 @@ Type `coach` or press **H** and pick **Coach**: this page then reads your actual
 | Borg-tuned torpedo guidance | Seven of Nine, Worf and Spock | `design guided` |
 | Adaptive shield harmonics | Seven of Nine, La Forge and Spock | `design adaptive` |
 | Deflector tachyon pulse | Spock and Seven of Nine | `design deflector` |
-| Tachyon detector torpedo | Spock and Seven of Nine | `design tachyon` |` | the projects officers build together |
+| Tachyon detector torpedoes | Spock and Seven of Nine | `design tachyon` |` | the projects officers build together |
 | `- **Border Incident.** The Enterprise meets four Klingon battle cruisers probing the Neutral Zone. Begin's classic duel, grown to face a Dreadnought.
 - **Romulan Ambush.** The Enterprise and a destroyer escort answer a distress call. Three Birds of Prey and a frigate wait under cloak. Watch for plasma.
 - **Pirate Hunt.** Run down an Orion raiding party before it scatters. Orions are fast, brittle and unpredictable.

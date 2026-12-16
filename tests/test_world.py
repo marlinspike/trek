@@ -408,7 +408,7 @@ def test_tachyon_round_is_designed_loaded_once_and_lights_up_cloaked_ships(conte
     assert done and done[0].tube is not None
     tube = hc.tubes[done[0].tube]
     assert tube.loaded is not None and tube.loaded.ordnance == "tachyon"
-    assert sum(1 for t in hc.tubes if t.loaded and t.loaded.ordnance == "tachyon") == 1
+    assert sum(1 for t in hc.tubes if t.loaded and t.loaded.ordnance == "tachyon") == min(3, len(hc.tubes))  # a set, to fan
     obs = w.observe(0).contact(bp.id)
     assert obs is None or not obs.visible
 

@@ -158,7 +158,7 @@ class CommsMixin(SessionState):
             self._log(f"{u.speaker}: {u.text}", col, channel="bridge")
             for c in u.commands:
                 self._log(f"    › {c}", "dim", channel="bridge")
-            if u.tone != "dim":
+            if u.tone != "dim" and not u.aside:     # the conn's running orders stay in the log, off the map
                 o = self.bridge.find(u.officer) if self.bridge is not None and u.officer else None
                 name = o.name if o is not None else u.speaker
                 self._voice(name, u.text, col, o.station if o is not None else None, o.id if o is not None else None,

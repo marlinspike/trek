@@ -17,8 +17,8 @@ conn captain
 ```
 
 - **Giving it:** tell an officer to take the bridge (or the conn, or command), or type `conn <officer>`.
-- **Taking it back:** say "I have the bridge" (to anyone, or to nobody in particular), type `conn captain`, or click the banner at the top of the map.
-- While an officer has it, a banner across the top of the map says who, and the **Command** tab shows them in command of every station, with a **Take bridge** button.
+- **Taking it back:** say "I have the bridge" (to anyone, or to nobody in particular), type `conn captain`, or click the officers' card at the top left of the map, which says who has the conn.
+- While an officer has it, the officers' card at the top left says so on its first line ("SPOCK HAS THE CONN", with *click to take it back*) and below it what they are doing; while the counsel is open or you are taking stock, when that card steps aside, a banner across the top of the map says it instead. The **Command** tab shows them in command of every station, with a **Take bridge** button.
 
 ## Who fights how
 
