@@ -458,8 +458,9 @@ func _draw_orders(all: Dictionary, player: int) -> void:
 		return s["at"] if bool(s["own"]) or bool(s["seen"]) else null
 	var names := {}
 	var officers: Dictionary = session.get("officers", {})
-	for oid: String in officers:
-		names[oid] = str(officers[oid].get("name", oid))
+	for station: String in officers:          # by station; the officers' activity names them by their own id
+		var o: Dictionary = officers[station]
+		names[str(o.get("id", station))] = str(o.get("name", station))
 	var incoming: Array = []
 	var ord: Dictionary = picture.get("ordnance", {})
 	for oid: Variant in ship.get("incoming", []):
