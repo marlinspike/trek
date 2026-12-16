@@ -81,3 +81,24 @@ def test_a_hazy_contacts_error_drifts_instead_of_jumping() -> None:
         assert math.hypot(*now) <= 1.0 + 1e-9
         assert math.hypot(now[0] - last[0], now[1] - last[1]) < 3.1 / span
         last = now
+
+
+def test_a_ship_found_again_glides_from_where_her_guess_was_drawn() -> None:
+    from types import SimpleNamespace
+
+    from begin.ui.camera import Camera
+    from begin.ui.tactical import FOUND_EASE, TacticalView
+
+    pygame.init()
+    view = TacticalView(Camera(pygame.Rect(0, 0, 800, 600)))
+    lost = SimpleNamespace(contacts=lambda: {5: SimpleNamespace(id=5, visible=False)})
+    found = SimpleNamespace(contacts=lambda: {5: SimpleNamespace(id=5, visible=True)})
+    fix = (600.0, 0.0, 90.0)
+    view._spot_found(lost, SimpleNamespace(ships={5: (0.0, 0.0, 90.0)}))  # type: ignore[arg-type]
+    view._shown_at[5] = (0.0, 0.0)                                       # her guess, as drawn
+    view._spot_found(found, SimpleNamespace(ships={5: fix}))             # type: ignore[arg-type]
+    assert view.ease(5, fix, fix)[0] == pytest.approx(0.0)               # not on her fix at once
+    view.clock += FOUND_EASE / 2
+    assert 100.0 < view.ease(5, fix, fix)[0] < 500.0                     # on her way
+    view.clock += FOUND_EASE
+    assert view.ease(5, fix, fix) == fix                                 # there

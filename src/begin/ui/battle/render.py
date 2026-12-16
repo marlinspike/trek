@@ -67,11 +67,12 @@ class RenderMixin(SceneState):
             b = seen.ships.get(sid) if seen is not None else None
             if b is None:
                 return None
-            x, y, _ = lerp_pose(was.ships.get(sid) if was else None, b, alpha)
+            x, y, _ = self.view.ease(sid, lerp_pose(was.ships.get(sid) if was else None, b, alpha), b)
             return x, y
 
         marks = comms_view.mood_marks(obs, self.cam, self.comms, self.map_rect, p.target if p else None, where)
-        self.view.keep_out = self.stage.cards + comms_view.mark_rects(marks)    # names keep off the cards and marks
+        self.view.keep_out = (self.stage.cards + comms_view.mark_rects(marks)    # names keep off cards, marks, waves
+                              + comms_view.wave_room(obs, self.cam, self.player_id, self.comms, time.monotonic(), where))
         self.view.draw(surf, obs, self.prev, self.now, alpha, self.player_id,
                        p.target if p else None, p.target_subsystem if p else None, self.selected_ally)
         self.ui.add(self.map_rect, lambda: None)

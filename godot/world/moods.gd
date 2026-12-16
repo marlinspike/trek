@@ -114,7 +114,7 @@ static func rects(marks_: Array) -> Array:
 
 ## The marks, and a call going out: wifi waves beside whoever is calling, facing who they call; ours keep sending
 ## while we wait on an answer (comms_view.draw_map, hail_marks). `ours`: we made the call.
-static func draw(ci: CanvasItem, marks_: Array, now: float, me: Variant, them: Variant, opened: float, hailing: bool, ours: bool = true) -> void:
+static func draw(ci: CanvasItem, marks_: Array, now: float, me: Variant, them: Variant, opened: float, hailing: bool, ours: bool = true) -> Array:
 	for m: Array in marks_:
 		var p: Vector2 = m[0]
 		var mood: String = m[1]
@@ -125,12 +125,18 @@ static func draw(ci: CanvasItem, marks_: Array, now: float, me: Variant, them: V
 		ci.draw_arc(p, 13.0, 0.0, TAU, 32, Look.wash(colour(mood), 110.0 / 255.0), 1.0, true)
 		mark(ci, mood, p, 6.0, now)
 	if me == null or them == null or not (hailing or now - opened < WAVE_SECONDS):
-		return
+		return []
 	var a: Vector2 = me if ours or hailing else them
 	var b: Vector2 = them if ours or hailing else me
 	var ang := (b - a).angle()
 	for arc: Array in wave_arcs(now - opened):
 		ci.draw_arc(a, float(arc[0]), ang - WAVE_SPREAD, ang + WAVE_SPREAD, 9, Look.HAIL.lerp(Color.WHITE, 0.2 * float(arc[1])).lerp(Look.BG, 1.0 - float(arc[1])), 2.0, true)
+	# the room the waves take, so ships' names keep off them (comms_view.wave_room)
+	var room := Rect2(a, Vector2.ZERO)
+	for r: float in [WAVE_CLEAR, WAVE_CLEAR + (WAVE_ARCS - 1) * WAVE_GAP]:
+		for j in 9:
+			room = room.expand(a + Vector2.from_angle(ang + WAVE_SPREAD * (j / 4.0 - 1.0)) * r)
+	return [room.grow(4.0)]
 
 
 ## The caller's waves `age` seconds into the call: [radius, light 0-1] of each arc, inner first; they light up

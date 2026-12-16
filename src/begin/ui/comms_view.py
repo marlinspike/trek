@@ -167,19 +167,48 @@ def draw_map(surf: pygame.Surface, cam: Camera, obs: Observation, player_id: int
         mood_mark(surf, mood, mx, my, 6.0, now)
     # a call going out: wifi waves beside whoever is calling, facing who they call; ours keep sending while we
     # wait on an answer
+    call = _call(obs, cam, player_id, comms, now, where)
+    if call is not None:
+        hail_marks(surf, *call)
+    surf.set_clip(old)
+
+
+def _call(obs: Observation, cam: Camera, player_id: int | None, comms: Comms, now: float,
+          where: Where | None) -> tuple[tuple[float, float], tuple[float, float], float] | None:
+    """The call being made, if one shows on the map: (caller on screen, the ship called, seconds since it began)."""
     me = obs.own(player_id) if player_id is not None else None
     focus = comms.channels.get(comms.focus) if comms.focus is not None else None
-    if me is not None and focus is not None:
-        t = obs.contact(focus.ship_id)
-        pos = (t.x, t.y) if t is not None and t.visible else None
-        age = now - comms.opened_at
-        waiting = focus.status == "hailing"
-        if pos is not None and (waiting or age < WAVE_SECONDS):
-            ours = waiting or (bool(focus.lines) and focus.lines[-1][0] == "us")
-            a = cam.to_screen(*_at(me.id, (me.x, me.y), where))
-            b = cam.to_screen(*_at(focus.ship_id, pos, where))
-            hail_marks(surf, a if ours else b, b if ours else a, age)
-    surf.set_clip(old)
+    if me is None or focus is None:
+        return None
+    t = obs.contact(focus.ship_id)
+    if t is None or not t.visible:
+        return None
+    age = now - comms.opened_at
+    waiting = focus.status == "hailing"
+    if not (waiting or age < WAVE_SECONDS):
+        return None
+    ours = waiting or (bool(focus.lines) and focus.lines[-1][0] == "us")
+    a = cam.to_screen(*_at(me.id, (me.x, me.y), where))
+    b = cam.to_screen(*_at(focus.ship_id, (t.x, t.y), where))
+    return (a, b, age) if ours else (b, a, age)
+
+
+def wave_room(obs: Observation, cam: Camera, player_id: int | None, comms: Comms, now: float,
+              where: Where | None = None) -> list[pygame.Rect]:
+    """The room a call's waves take, so ships' names keep off them."""
+    call = _call(obs, cam, player_id, comms, now, where)
+    if call is None:
+        return []
+    pts = _arc_points(call[0], call[1], WAVE_CLEAR + (WAVE_ARCS - 1) * WAVE_GAP)
+    pts += _arc_points(call[0], call[1], WAVE_CLEAR)
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return [pygame.Rect(int(min(xs)) - 4, int(min(ys)) - 4, int(max(xs) - min(xs)) + 9, int(max(ys) - min(ys)) + 9)]
+
+
+def _arc_points(caller: tuple[float, float], toward: tuple[float, float], r: float) -> list[tuple[float, float]]:
+    ang = math.atan2(toward[1] - caller[1], toward[0] - caller[0])
+    return [(caller[0] + r * math.cos(ang + WAVE_SPREAD * (j / 4 - 1)),
+             caller[1] + r * math.sin(ang + WAVE_SPREAD * (j / 4 - 1))) for j in range(9)]
 
 
 def wave_arcs(age: float) -> list[tuple[float, float]]:
@@ -197,10 +226,8 @@ def hail_marks(surf: pygame.Surface, caller: tuple[float, float], toward: tuple[
     """A call going out: wifi waves just beside the ship sending it, facing the ship she is calling. Nothing is
     drawn across the map, and nothing that moves like a round in flight."""
     col = theme.HAIL
-    ang = math.atan2(toward[1] - caller[1], toward[0] - caller[0])
     for r, light in wave_arcs(age):
-        pts = [(caller[0] + r * math.cos(ang + WAVE_SPREAD * (j / 4 - 1)),
-                caller[1] + r * math.sin(ang + WAVE_SPREAD * (j / 4 - 1))) for j in range(9)]
+        pts = _arc_points(caller, toward, r)
         gfx.draw.lines(surf, theme.mix(theme.BG, theme.mix(col, (255, 255, 255), 0.2 * light), light), False, pts, 2)
 
 

@@ -15,6 +15,9 @@ var _tick := -1
 var _arrived := 0.0               # seconds (screen clock) when the latest tick arrived
 var _interval := 0.1              # seconds between ticks, as measured; starts at a tick at normal speed
 var _moving := false
+var _visible: Dictionary = {}      # contact key -> in sight in the latest picture
+var _found: Dictionary = {}        # contact key -> [Vector2 offset from her fix to where she was drawn, when found]
+const FOUND_EASE := 0.5           # seconds a ship found again glides from her guess to her fix (tactical.FOUND_EASE)
 
 
 ## Take in a picture; `now` is the screen's clock in seconds.
@@ -22,6 +25,7 @@ func record(picture: Dictionary, now: float) -> void:
 	var tick: int = int(picture.get("tick", -1))
 	var session: Dictionary = picture.get("session", {})
 	_moving = not bool(session.get("paused", false))
+	_spot_found(picture, now)
 	if tick == _tick:
 		_latest = positions(picture)          # same tick, new facts (a ship appeared): don't restart the blend
 		return
@@ -34,11 +38,37 @@ func record(picture: Dictionary, now: float) -> void:
 	_arrived = now
 
 
+## A ship found again after she was lost is eased from where we drew her guess to her new fix, not slid across
+## the map in one tick (tactical._spot_found).
+func _spot_found(picture: Dictionary, now: float) -> void:
+	var contacts: Dictionary = picture.get("contacts", {})
+	var fresh: Dictionary = {}
+	for id: String in contacts:
+		var v: Dictionary = contacts[id].get("view", {})
+		var key := "contact:" + id
+		fresh[key] = bool(v.get("visible", false))
+		if fresh[key] and _visible.has(key) and not bool(_visible[key]):
+			var was: Variant = at(key, now)
+			if was != null:
+				var w: Vector3 = was
+				_found[key] = [Vector2(w.x - float(v["x"]), w.y - float(v["y"])), now]
+	_visible = fresh
+
+
 ## Where `key` should be drawn at `now`: Vector3(x, y, course in degrees), or null if it isn't in the picture.
 func at(key: String, now: float) -> Variant:
 	var latest: Variant = _latest.get(key)
 	if latest == null:
 		return null
+	if _found.has(key):
+		var k: float = (now - float(_found[key][1])) / FOUND_EASE
+		if k >= 1.0:
+			_found.erase(key)
+		else:
+			var fix: Vector3 = latest
+			var off: Vector2 = _found[key][0]
+			var left := 1.0 - k * k * (3.0 - 2.0 * k)
+			return Vector3(fix.x + off.x * left, fix.y + off.y * left, fix.z)
 	var before: Variant = _before.get(key)
 	if before == null or not _moving:
 		return latest

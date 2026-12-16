@@ -236,9 +236,9 @@ func _draw() -> void:
 		ShipBlast.draw_pieces(self, w["b"], _blast_at(w), _blast_scale(w))
 	_draw_countdowns()
 	var moods := Moods.marks(picture, view, motion, now, target)
-	_draw_moods(moods, all, player)
+	var waves := _draw_moods(moods, all, player)
 	_draw_mission(all)
-	var named := _draw_names(all, grouped, target, player, Moods.rects(moods) + keep_out)
+	var named := _draw_names(all, grouped, target, player, Moods.rects(moods) + waves + keep_out)
 	label_rects = named
 	_draw_orders(all, player)
 	if tag != null:
@@ -474,7 +474,7 @@ func _draw_orders(all: Dictionary, player: int) -> void:
 
 
 ## The enemy captains' moods, and the rings of a channel being opened (comms_view.draw_map).
-func _draw_moods(moods: Array, all: Dictionary, player: int) -> void:
+func _draw_moods(moods: Array, all: Dictionary, player: int) -> Array:
 	var comms: Variant = picture.get("session", {}).get("comms")
 	var focus := int(comms["focus"]) if comms is Dictionary and comms.get("focus") != null else -1
 	if focus != int(_hail[0]):
@@ -489,7 +489,7 @@ func _draw_moods(moods: Array, all: Dictionary, player: int) -> void:
 				ours = hailing or (not said.is_empty() and str(said[-1][0]) == "us")
 	var them: Variant = all[focus]["at"] if all.has(focus) and bool(all[focus]["seen"]) else null
 	var me: Variant = all[player]["at"] if all.has(player) else null
-	Moods.draw(self, moods, now, me if focus >= 0 else null, them, float(_hail[1]), hailing, ours)
+	return Moods.draw(self, moods, now, me if focus >= 0 else null, them, float(_hail[1]), hailing, ours)
 
 
 ## A ship about to go up: how far the blast will reach (tactical._countdowns).

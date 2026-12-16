@@ -62,6 +62,7 @@ LIT_CACHE = 96             # lit copies of ship art kept, keyed by the art and t
 _LIT: dict[tuple[pygame.Surface, tuple[int, ...]], pygame.Surface] = {}
 LOST_NOTE = (186, 176, 200)                  # [E] "lost 12s" under a lost contact
 NEBULA_NOTE = (200, 186, 226)                # [E] the line under our ship in a nebula: pale lavender, clear on the gas
+FOUND_EASE = 0.5                              # [E] seconds a ship found again glides from her guess to her fix
 MAP_DIM = (164, 177, 199)                     # [E] quiet words under our ships, still clear on the gas
 LOST_PALE = (226, 216, 238)                  # [E] a lost contact's colour is paled toward this: clear on the gas
 SHOWPIECE = HAND_BUILT                       # the hand-built art (showpiece.py); the rest is fleet_art.py
@@ -189,6 +190,9 @@ class TacticalView:
     _burning: list[tuple[float, float, float]] = field(default_factory=list)   # (x, y, hull fraction) seen damaged this frame
     trails: dict[int, list[tuple[float, float, float]]] = field(default_factory=dict)   # ship -> [(x, y, time)]
     _cloaked: dict[int, bool] = field(default_factory=dict)     # how each ship looked last frame, to see it vanish
+    _in_sight: set[int] = field(default_factory=set)           # contacts in sight last frame
+    _shown_at: dict[int, tuple[float, float]] = field(default_factory=dict)   # where each ship was last drawn
+    _found: dict[int, tuple[float, float, float]] = field(default_factory=dict)   # found again: (dx, dy, when)
     stars: Starfield = field(default_factory=Starfield)
     scale_rect: pygame.Rect = field(default_factory=lambda: pygame.Rect(0, 0, 0, 0))   # [E] where the scale bar is
     nebulae: NebulaLayer = field(default_factory=NebulaLayer)   # [E] the battle's clouds of gas (ui/nebula.py)
@@ -435,11 +439,15 @@ class TacticalView:
         clip = surf.get_clip()
         surf.set_clip(r)
 
+        self._spot_found(obs, now)
+
         def pose(sid: int) -> Pose | None:
             b = now.ships.get(sid)
             if b is None:
                 return None
-            return lerp_pose(prev.ships.get(sid) if prev else None, b, alpha)
+            p = self.ease(sid, lerp_pose(prev.ships.get(sid) if prev else None, b, alpha), b)
+            self._shown_at[sid] = (p[0], p[1])
+            return p
 
         me = obs.own(player_id) if player_id is not None else None
         if me is not None and cam.follow == me.id:
@@ -485,6 +493,28 @@ class TacticalView:
         self._scale_bar(surf)
         gfx.draw.rect(surf, theme.border(), r, 1)
         surf.set_clip(clip)
+
+    def _spot_found(self, obs: Observation, now: Snapshot) -> None:
+        """A ship found again after she was lost: from where we last drew her guess to her new fix she is eased over
+        FOUND_EASE seconds, not slid across the map in one tick (Mac check 2026-12-16: 400-600 point leaps)."""
+        seen = {c.id for c in obs.contacts().values() if c.visible}
+        for sid in seen - self._in_sight:
+            last, b = self._shown_at.get(sid), now.ships.get(sid)
+            if last is not None and b is not None:
+                self._found[sid] = (last[0] - b[0], last[1] - b[1], self.clock)
+        self._in_sight = seen
+
+    def ease(self, sid: int, p: Pose, fix: Pose) -> Pose:
+        """Her pose as drawn: while she is being eased in after being found, from her old place to her fix."""
+        e = self._found.get(sid)
+        if e is None:
+            return p
+        k = (self.clock - e[2]) / FOUND_EASE
+        if k >= 1.0:
+            del self._found[sid]
+            return p
+        left = 1.0 - k * k * (3.0 - 2.0 * k)
+        return fix[0] + e[0] * left, fix[1] + e[1] * left, fix[2]
 
     def _begin_frame(self, surf: pygame.Surface, r: pygame.Rect) -> pygame.Surface:
         """This frame's lights, and the overlay cleared of what was drawn on it last frame."""
