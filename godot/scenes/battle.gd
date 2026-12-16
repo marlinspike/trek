@@ -188,6 +188,7 @@ func _build_ui() -> void:
 	proposal.link = link
 	proposal.answer = _answer
 	proposal.say = func(words: String) -> void: link.request("orders.say", {"text": words})
+	proposal.keep_clear = _keep_clear
 	ui.add_child(proposal)
 	mic_pill = MicPill.new()
 	ui.add_child(mic_pill)
@@ -305,6 +306,14 @@ func _on_news(items: Array) -> void:
 		match str(item.get("kind", "")):
 			"Line":
 				log_panel.add_line(item)
+			"Voice":
+				proposal.hear(str(item.get("speaker", "")), str(item.get("text", "")),
+					Look.tone(str(item.get("tone", "crew"))), item.get("station"), item.get("officer"),
+					bool(item.get("urgent", false)))
+			"Notice":                          # the computer's voice: a subtitle, unless the bridge is classic
+				var tone := str(item.get("tone", "caution"))
+				if not bool(link.picture.get("session", {}).get("classic", false)):
+					proposal.hear("", str(item.get("text", "")), Look.tone(tone), null, null, tone in ["caution", "alert"])
 			"Cue":
 				sounds.play(str(item.get("name", "")), now, 0.0, float(item.get("level", 1.0)))
 			"Printout":
@@ -470,6 +479,21 @@ func _ship(id: int) -> Variant:
 	if own.has(str(id)):
 		return motion.at("own:" + str(id), now)
 	return motion.at("contact:" + str(id), now)
+
+
+## Screen points no card may cover, in the cards' own coordinates: our ship and her target (render._keep_clear).
+func _keep_clear() -> Array:
+	var out: Array = []
+	var player: Variant = link.picture.get("player")
+	if player == null:
+		return out
+	var me: Dictionary = link.picture.get("own", {}).get(str(int(player)), {})
+	for id: Variant in [player, me.get("target")]:
+		if id != null:
+			var at: Variant = _ship_at(int(id))
+			if at is Vector2:
+				out.append((at as Vector2) - view.rect.position)
+	return out
 
 
 func _ship_at(id: int) -> Variant:

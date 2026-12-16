@@ -19,6 +19,10 @@ var say: Callable                 # (words: String) -> void: a console line, as 
 var top := 36.0                   # where the officers' panel may start (below the status line)
 var boxes: Array[Rect2] = []      # the cards drawn this frame, in this layer's coordinates (names keep off them)
 var proposal_box := Rect2()       # the proposal's card this frame (empty when none, or folded to the chip)
+var keep_clear: Callable         # () -> Array of Vector2: our ship and her target, which a subtitle keeps off
+var shown := ""                   # the one transient card on the map this frame (stage.py): proposal, urgent, subtitle
+var _subs_now: Variant = null     # the subtitle showing: {speaker, text, colour, station, officer, urgent, shown, life}
+var _subs_waiting: Array = []
 var _born := 0.0
 var _text := ""
 var _clock := 0.0
@@ -31,8 +35,15 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 
 
+const BRIGHT := 1.5               # subtitles: seconds a new line is bright before it settles
+const FADE_IN := 0.15
+const FADE_OUT := 0.4
+const MAX_WAITING := 3            # routine lines beyond this many waiting are dropped (the log has them)
+
+
 func _process(delta: float) -> void:
 	_clock += delta
+	_subs_update(delta)
 	super(delta)
 
 
@@ -59,6 +70,14 @@ func _draw() -> void:
 	if card is Rect2:
 		boxes.append(card)
 		proposal_box = card
+	# one card on the map at a time (battle/stage.py): the proposal, else an urgent line, else an officer's line
+	var waiting := s.get("proposal") is Dictionary and not typing
+	var urgent := _subs_now is Dictionary and bool(_subs_now["urgent"])
+	shown = "proposal" if waiting else ("urgent" if urgent else ("subtitle" if _subs_now != null else ""))
+	if shown == "urgent" or shown == "subtitle":
+		var sub: Variant = _subtitle()
+		if sub is Rect2:
+			boxes.append(sub)
 
 
 func _over() -> bool:
@@ -82,7 +101,7 @@ func _activity(s: Dictionary, at: Vector2) -> Variant:
 	for a: Dictionary in acts:
 		var role := str(a.get("role", ""))
 		rows.append(["%s  ·  %s" % [_officer_name(str(a.get("officer_id", ""))).to_upper(), ROLE_WORDS.get(role, role)],
-			Look.CREW, 12, "ui-semibold", null])
+			Look.TEXT if speaking() == str(a.get("officer_id", "")) else Look.CREW, 12, "ui-semibold", null])
 		var fresh := tick - int(a.get("since", 0)) < 2 * 10
 		var col := Look.CAUTION if str(a.get("kind", "")) == "evade" else (Look.TEXT if fresh else Look.TEXT_DIM)
 		rows.append([str(a.get("doing", "")), col, 13, "ui", null])
@@ -94,6 +113,11 @@ func _activity(s: Dictionary, at: Vector2) -> Variant:
 		h += int(r[2]) + 6
 	var box := Rect2(at, Vector2(PANEL_W, h))
 	_card(box, Look.BG_PANEL_HI, Look.dim(Look.CREW, 0.6), 4)
+	var talking := false                     # the officer speaking has their block lit: no portrait needed
+	for a: Dictionary in acts:
+		talking = talking or str(a.get("officer_id", "")) == speaking()
+	if talking:
+		draw_rect(box.grow(-1), Look.CREW, false, 2.0)
 	var y := at.y + 7
 	for i in rows.size():
 		var r: Array = rows[i]
@@ -291,3 +315,115 @@ static func station_mark(ci: CanvasItem, station: String, c: Vector2, r: float, 
 			ci.draw_polyline(pts, col, 2.0, true)
 		_:
 			ci.draw_arc(c, r, 0.0, TAU, 24, col, 2.0, true)
+
+
+# ------------------------------------------------------------------ subtitles
+
+## A line said aloud (a Voice news item, or the computer's Notice), as far as the Bridge setting wants it.
+func hear(speaker: String, words: String, colour: Color, station: Variant, officer: Variant, urgent: bool) -> void:
+	var prefs: Dictionary = picture.get("session", {}).get("prefs", {})
+	var mode := str(prefs.get("subtitles", "all"))
+	if mode == "off" or (mode == "urgent" and not urgent):
+		return
+	if _subs_now is Dictionary and _subs_now["text"] == words and _subs_now["speaker"] == speaker:
+		return
+	var sub := {"speaker": speaker, "text": words, "colour": colour, "station": station, "officer": officer,
+		"urgent": urgent, "shown": 0.0, "life": read_time(words)}
+	if urgent:
+		_subs_waiting.insert(0, sub)
+		if _subs_now is Dictionary and not bool(_subs_now["urgent"]):
+			_subs_now["life"] = minf(float(_subs_now["life"]), float(_subs_now["shown"]) + 0.25)
+	else:
+		_subs_waiting.append(sub)
+	while _subs_waiting.size() > MAX_WAITING:
+		var routine := _subs_waiting.filter(func(w: Dictionary) -> bool: return not bool(w["urgent"]))
+		if routine.is_empty():
+			break
+		_subs_waiting.erase(routine[0])
+
+
+## Seconds to show a line: long enough to read at a glance, never lingering (subtitles.read_time).
+static func read_time(words: String) -> float:
+	return maxf(2.2, minf(6.0, 1.4 + 0.045 * words.length()))
+
+
+## The officer whose line is showing, if any.
+func speaking() -> String:
+	return str(_subs_now["officer"]) if _subs_now is Dictionary and _subs_now["officer"] != null else ""
+
+
+func _subs_update(dt: float) -> void:
+	if _subs_now is Dictionary:
+		_subs_now["shown"] = float(_subs_now["shown"]) + dt
+		if float(_subs_now["shown"]) >= float(_subs_now["life"]):
+			_subs_now = null
+	if _subs_now == null and not _subs_waiting.is_empty():
+		_subs_now = _subs_waiting.pop_front()
+
+
+## The line showing, low on the map (or at the top when our ship or her target sits where it would go).
+func _subtitle() -> Variant:
+	var sub: Dictionary = _subs_now
+	var t := float(sub["shown"])
+	var life := float(sub["life"])
+	var alpha := minf(minf(1.0, t / FADE_IN), clampf((life - t) / FADE_OUT, 0.0, 1.0))
+	if alpha <= 0.01:
+		return null
+	var bright := maxf(0.0, 1.0 - t / BRIGHT)
+	var px := 15
+	var name := str(sub["speaker"]).to_upper()
+	var name_w := width_of(name, 11, "ui-semibold") + 14.0 if name != "" else 0.0
+	var station: Variant = sub["station"]
+	var mark_w := 20.0 if station != null and str(station) != "" else 0.0
+	var max_w := minf(760.0, floorf(size.x * 0.72))
+	var lines := _two_lines(str(sub["text"]), px, max_w - name_w - mark_w - 32.0)
+	var w := 0.0
+	for line in lines:
+		w = maxf(w, width_of(line, px))
+	w += name_w + mark_w + 32.0
+	var h := 18.0 + 21.0 * lines.size()
+	var box := Rect2(roundf(size.x / 2.0 - w / 2.0), size.y - 18.0 - h, w, h)
+	if keep_clear.is_valid():
+		for pt: Vector2 in keep_clear.call():
+			if box.grow(12).has_point(pt):
+				box.position.y = 84.0
+				break
+	if alpha > 0.6:
+		_shadow(box)
+	_round(box, Color(Look.BG_PANEL, 214.0 / 255.0 * alpha), 6)
+	var c: Color = sub["colour"]
+	var edge := Look.dim(c, 0.45).lerp(c, bright)
+	_round(box, Look.BG.lerp(edge, alpha), 6, false)
+	var x := box.position.x + 14.0
+	var cy := box.position.y + 19.0
+	if mark_w > 0.0:
+		station_mark(self, str(station), Vector2(x + 6, cy), 6.0, Look.BG.lerp(STATION_COLOR.get(str(station), c), alpha))
+		x += mark_w
+	if name != "":
+		text(name, Vector2(x, cy - 7), Look.BG.lerp(c, alpha), 11, "ui-semibold")
+		x += name_w
+	var body := Look.TEXT_DIM.lerp(Look.TEXT, 0.55 + 0.45 * bright) if name != "" else Look.dim(c, 0.8).lerp(c, bright)
+	for i in lines.size():
+		text(lines[i], Vector2(x, box.position.y + 9 + i * 21), Look.BG.lerp(body, alpha), px)
+	return box
+
+
+## At most two lines; the second ends with an ellipsis if the words run on (subtitles.wrap).
+func _two_lines(words: String, px: int, room: float) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var cur := ""
+	for wd in words.split(" ", false):
+		var nxt := (cur + " " + wd).strip_edges()
+		if width_of(nxt, px) <= room or cur == "":
+			cur = nxt
+		else:
+			lines.append(cur)
+			cur = wd
+	if cur != "":
+		lines.append(cur)
+	if lines.size() > 2:
+		var last := " ".join(lines.slice(1))
+		while last != "" and width_of(last + "…", px) > room:
+			last = last.substr(0, last.length() - 1)
+		lines = PackedStringArray([lines[0], last.strip_edges() + "…"])
+	return lines if not lines.is_empty() else PackedStringArray([""])
