@@ -76,6 +76,8 @@ def test_an_order_that_names_nobody_goes_for_our_target(content) -> None:  # typ
     assert plan_marks(plan, replace(sit, target=foe.id)) == (Mark(None, foe.id, "attack"),)
     alone = replace(sit, target=None, enemies=(foe,))     # a duel: the one enemy there is
     assert plan_marks(plan, alone) == (Mark(None, foe.id, "attack"),)
+    chase = Plan("tactical", "worf", "Worf", "Strike", "Strike her", "Because.", (Step(f"pursue {foe.handle}", ""),))
+    assert plan_marks(chase, sit) == (Mark(None, foe.id, "attack"),)
 
 
 def test_a_ship_coming_on_fast_is_closing_not_standing_off(content) -> None:  # type: ignore[no-untyped-def]

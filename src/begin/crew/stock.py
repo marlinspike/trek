@@ -163,7 +163,7 @@ def detail(s: Situation, dealt: float, taken: float) -> str:
     return f"last {WINDOW:.0f} s: dealt {dealt:,.0f}, took {taken:,.0f} · {side}"
 
 
-_ATTACK_VERBS = ("target", "engage", "attack", "disable", "capture", "strike", "fire", "focus", "split", "sweep",
+_ATTACK_VERBS = ("target", "engage", "attack", "disable", "capture", "strike", "fire", "focus", "split", "sweep", "pursue", "hunt",
                  "board", "tractor", "scan", "close")
 _AWAY_VERBS = ("elude", "withdraw", "retreat", "run", "flee", "break off", "disengage")
 
