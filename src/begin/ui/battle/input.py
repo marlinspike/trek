@@ -149,6 +149,9 @@ class InputMixin(SceneState):
             return          # an officer's proposal: Y makes it so
         if k == pygame.K_n and self.belay_proposal():
             return
+        if self.check is not None and k in (pygame.K_1, pygame.K_2, pygame.K_SPACE) and \
+                self.answer_check({pygame.K_1: "next", pygame.K_2: "keep"}.get(k, "stock")):
+            return          # an officer's check-in: 1 their next tactic, 2 keep at it, Space take stock
         if self.stock_open and pygame.K_1 <= k <= pygame.K_3 and self.choose_tactic(k - pygame.K_1):
             return          # taking stock: 1 to 3 choose an officer's tactic
         if self.counsel_open and pygame.K_1 <= k <= pygame.K_4 and self.follow_plan(k - pygame.K_1):
@@ -171,7 +174,9 @@ class InputMixin(SceneState):
 
     def _escape(self: BattleScene) -> None:
         """Esc closes the printout, then the overlay; with nothing open it brings up the battle menu."""
-        if self.overlay is None and self.stock_open:
+        if self.overlay is None and self.check is not None:
+            self.answer_check("keep")
+        elif self.overlay is None and self.stock_open:
             self.take_stock(False)
         elif self.overlay is None and self.counsel_open:
             self.counsel_open = False

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..core.angles import ang_dist, bearing
 from ..sim.observation import Observation
@@ -23,6 +23,11 @@ from .situation import EnemyView, Situation
 
 WINDOW = 30.0          # seconds of fighting the momentum bar sums
 TACTICS = 3            # tactics offered at once
+CHECK_IN = 30.0        # seconds of battle a chosen tactic runs before its officer reports on it
+DUEL_CHECK_IN = 15.0   # one on one, fights are short: the officer reports sooner
+CLOSING = 150.0        # units a cycle: faster than this she is closing, not standing off
+WORN = 0.15            # her shields' mean strength worn down this much: we are reaching her
+LANDED = 0.05          # hull off her that counts as reaching her
 HEADING_CONE = 15.0    # degrees: a ship whose course points this close at one of ours is going for her
 HURT = 0.4             # hull fraction under which a ship is called hurt
 BADLY = 0.35           # our own hull under which getting clear comes first
@@ -107,6 +112,8 @@ def note_for(s: Situation, e: EnemyView, obs: Observation | None = None) -> tupl
         return "torpedoes loaded, we're in her range", True
     if e.closing < -1.0:
         return f"opening the range, now {e.range:,.0f}", False
+    if e.closing > CLOSING:
+        return f"closing, now {e.range:,.0f}", False
     return f"standing off at {e.range:,.0f}", False
 
 
@@ -156,7 +163,7 @@ def detail(s: Situation, dealt: float, taken: float) -> str:
     return f"last {WINDOW:.0f} s: dealt {dealt:,.0f}, took {taken:,.0f} · {side}"
 
 
-_ATTACK_VERBS = ("target", "engage", "attack", "disable", "capture", "strike", "fire", "focus", "split", "sweep",
+_ATTACK_VERBS = ("target", "engage", "attack", "disable", "capture", "strike", "fire", "focus", "split", "sweep", "pursue", "hunt",
                  "board", "tractor", "scan", "close")
 _AWAY_VERBS = ("elude", "withdraw", "retreat", "run", "flee", "break off", "disengage")
 
@@ -186,8 +193,16 @@ def plan_marks(plan: Plan, s: Situation) -> tuple[Mark, ...]:
         elif low.startswith(_AWAY_VERBS):
             out.append(Mark(None, whom[0] if whom else None, "away"))
         elif low.startswith(_ATTACK_VERBS) or "," in low:
-            out.extend(Mark(None, w, "attack") for w in whom)
+            out.extend(Mark(None, w, "attack") for w in whom or _aimed(s))
     return tuple(dict.fromkeys(out))      # each stroke once, in order
+
+
+def _aimed(s: Situation) -> list[int]:
+    """Whom an order that names nobody goes for: our target, or the one enemy in the fight."""
+    if s.target is not None:
+        return [s.target]
+    live = [e.id for e in s.enemies if not e.surrendered and not e.withdrawing]
+    return live if len(live) == 1 else []
 
 
 def take_stock(s: Situation, dealt: float, taken: float, plans: list[Plan],
@@ -204,4 +219,176 @@ def take_stock(s: Situation, dealt: float, taken: float, plans: list[Plan],
                  tuple(plan_marks(p, s) for p in tactics))
 
 
-__all__ = ["HEADING_CONE", "Mark", "Note", "plan_marks", "Stock", "TACTICS", "WINDOW", "detail", "headline", "note_for", "take_stock"]
+# ------------------------------------------------------------------ a tactic, played out
+
+@dataclass(frozen=True)
+class Tactic:
+    """A tactic the captain chose, with the fight as it stood then, so its officer can say how it went."""
+    plan: Plan
+    since: float              # battle time it was chosen
+    check_at: float           # battle time its officer reports
+    dealt0: float             # our side's damage dealt and taken, all battle, when it was chosen
+    taken0: float
+    hull0: float              # our hull then
+    targets: tuple[int, ...]  # the enemies it goes for
+    their_hull0: tuple[float | None, ...]
+    their_down0: tuple[int, ...] = ()   # shields down on each, then
+    their_shield0: tuple[float | None, ...] = ()   # and their shields' mean strength
+
+
+@dataclass(frozen=True)
+class TacticView:
+    """The tactic on the map's strip: its title, how it is going in a few words, and the time to its check-in."""
+    title: str
+    officer: str
+    words: str
+    fraction: float | None    # progress 0..1, when there is something to measure
+    left: float               # seconds to the check-in
+    span: float
+
+
+@dataclass(frozen=True)
+class CheckIn:
+    """The officer's report on a tactic: is it working, the numbers, and what they would do next."""
+    officer: str
+    title: str
+    headline: str
+    tone: str
+    lines: tuple[str, ...]
+    next: Plan | None
+
+
+def targets_of(marks: tuple[Mark, ...]) -> tuple[int, ...]:
+    return tuple(dict.fromkeys(m.to for m in marks if m.kind == "attack" and m.to is not None))
+
+
+def stretch(s: Situation) -> float:
+    """How long a tactic runs before its officer reports: half a minute, less in a duel, which is over sooner."""
+    live = [e for e in s.enemies if not _out(e)]
+    return DUEL_CHECK_IN if len(live) <= 1 else CHECK_IN
+
+
+def finished(t: Tactic, s: Situation) -> bool:
+    """Every ship the tactic went for is out of the fight: its officer need not wait to say so."""
+    return bool(t.targets) and all(_out(_enemy(s, x)) for x in t.targets)
+
+
+def begin(plan: Plan, marks: tuple[Mark, ...], s: Situation, dealt: float, taken: float,
+          seconds: float | None = None) -> Tactic:
+    """The tactic chosen now: `dealt` and `taken` are our side's totals for the whole battle so far."""
+    seconds = stretch(s) if seconds is None else seconds
+    goes = targets_of(marks)
+    return _measured(Tactic(plan, s.time, s.time + seconds, dealt, taken, s.hull, goes, ()), s)
+
+
+def again(t: Tactic, s: Situation, dealt: float, taken: float, seconds: float | None = None) -> Tactic:
+    """The same tactic kept on: measured afresh from now, so its next report is about the next stretch."""
+    seconds = stretch(s) if seconds is None else seconds
+    return _measured(Tactic(t.plan, s.time, s.time + seconds, dealt, taken, s.hull, t.targets, ()), s)
+
+
+def _measured(t: Tactic, s: Situation) -> Tactic:
+    """The tactic with each ship it goes for as she stands now."""
+    seen = {e.id: e for e in s.enemies}
+    es = [seen.get(x) for x in t.targets]
+    return replace(t, their_hull0=tuple(e.hull if e else None for e in es),
+                   their_down0=tuple(_down(e) if e else 0 for e in es),
+                   their_shield0=tuple(_shield(e) if e else None for e in es))
+
+
+def _down(e: EnemyView) -> int:
+    return sum(1 for x in (e.shields or ()) if x < 0)
+
+
+def _enemy(s: Situation, sid: int) -> EnemyView | None:
+    return next((e for e in s.enemies if e.id == sid), None)
+
+
+def _out(e: EnemyView | None) -> bool:
+    return e is None or e.surrendered or e.withdrawing
+
+
+def view(t: Tactic, s: Situation, dealt: float, taken: float) -> TacticView:
+    """How the tactic is going, in a few words, for the strip."""
+    left = max(0.0, t.check_at - s.time)
+    span = max(1.0, t.check_at - t.since)
+    if t.targets:
+        e = _enemy(s, t.targets[0])
+        h0 = t.their_hull0[0]
+        if _out(e):
+            return TacticView(t.plan.title, t.plan.name, "she is out of the fight", 1.0, left, span)
+        assert e is not None
+        if e.hull is not None:
+            done = None if h0 is None or h0 <= 0 else max(0.0, min(1.0, (h0 - e.hull) / h0))
+            down = sum(1 for x in (e.shields or ()) if x < 0)
+            words = f"{e.name} hull {e.hull * 100:.0f}%" + (f" · shields {down}/{len(e.shields)} down" if e.shields else "")
+            return TacticView(t.plan.title, t.plan.name, words, done, left, span)
+    d, k = dealt - t.dealt0, taken - t.taken0
+    return TacticView(t.plan.title, t.plan.name, f"dealt {d:,.0f} · took {k:,.0f} · our hull {s.hull * 100:.0f}%",
+                      None, left, span)
+
+
+def _shield(e: EnemyView) -> float | None:
+    """Her shields as one figure: the mean strength of her sectors, a downed one counting nothing."""
+    return None if not e.shields else sum(max(0.0, x) for x in e.shields) / (100.0 * len(e.shields))
+
+
+def _went(t: Tactic, i: int, e: EnemyView) -> tuple[str, bool, bool]:
+    """One ship the tactic went for: a line on her, whether we reached her, and whether we hurt her badly."""
+    h0 = t.their_hull0[i] if i < len(t.their_hull0) else None
+    sh0 = t.their_shield0[i] if i < len(t.their_shield0) else None
+    down = _down(e) - (t.their_down0[i] if i < len(t.their_down0) else 0)
+    hit = (h0 - e.hull) if h0 is not None and e.hull is not None else 0.0
+    sh = _shield(e)
+    worn = (sh0 - sh) if sh0 is not None and sh is not None else 0.0
+    parts = []
+    if h0 is not None and e.hull is not None:
+        parts.append(f"hull {h0 * 100:.0f}% → {e.hull * 100:.0f}%")
+    if sh0 is not None and sh is not None:
+        parts.append(f"shields {sh0 * 100:.0f}% → {sh * 100:.0f}%")
+    reached = hit >= LANDED or down > 0 or worn >= WORN
+    words = f"{e.name}: " + (", ".join(parts) if parts else "no reading")
+    if not reached:
+        words += f"; still {e.range:,.0f} off"
+    return words + ".", reached, hit >= 0.15 or down > 0
+
+
+def check_in(t: Tactic, s: Situation, dealt: float, taken: float, plans: list[Plan]) -> CheckIn:
+    """The officer's report when the tactic's time is up: judged first by what it did to the ships it went for."""
+    d, k = dealt - t.dealt0, taken - t.taken0
+    lines: list[str] = []
+    gone = reached = 0
+    main_reached = main_hurt = False
+    for i, sid in enumerate(t.targets):
+        e = _enemy(s, sid)
+        if _out(e):
+            gone += 1
+            if i == 0:
+                main_reached = main_hurt = True
+            continue
+        assert e is not None
+        words, got, hurt = _went(t, i, e)
+        lines.append(words)
+        reached += got
+        if i == 0:
+            main_reached, main_hurt = got, hurt
+    lines.append(f"In {s.time - t.since:.0f} s we dealt {d:,.0f} and took {k:,.0f}. Our hull {s.hull * 100:.0f}%.")
+    many = len(t.targets) > 1
+    if t.targets and gone == len(t.targets):
+        head, tone = ("Done, Captain: they are out of the fight." if many else
+                      "Done, Captain: she is out of the fight."), "good"
+    elif t.hull0 - s.hull > 0.15 or (k > 0 and k > d * 1.2):
+        head, tone = "It isn't working, Captain.", "alert"
+    elif t.targets and not reached and not gone:
+        head, tone = f"Slow going, Captain: we haven't reached {'them' if many else 'her'} yet.", "caution"
+    elif t.targets and not main_reached:
+        head, tone = "Partly working, Captain.", "caution"
+    elif main_hurt or (not t.targets and d > 0 and d >= k * 1.5):
+        head, tone = "It is working, Captain.", "good"
+    else:
+        head, tone = "Slow going, Captain.", "caution"
+    nxt = next((p for p in plans if p.title != t.plan.title), None)
+    return CheckIn(t.plan.name, t.plan.title, head, tone, tuple(lines), nxt)
+
+
+__all__ = ["CHECK_IN", "CheckIn", "HEADING_CONE", "Mark", "Note", "Tactic", "TacticView", "DUEL_CHECK_IN", "again", "begin", "check_in", "finished", "stretch", "plan_marks", "targets_of", "view", "Stock", "TACTICS", "WINDOW", "detail", "headline", "note_for", "take_stock"]

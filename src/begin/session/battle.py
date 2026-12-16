@@ -32,7 +32,8 @@ from ..crew.characters import OfficerProfile
 from ..crew.conversation import Bridge
 from ..crew.counsel import Goal, Plan, counsel as build_counsel, parse_goal
 from ..crew.situation import MissionView, Situation, build as build_situation, mission_view
-from ..crew.stock import WINDOW as STOCK_WINDOW, Stock, take_stock
+from ..crew.stock import WINDOW as STOCK_WINDOW, CheckIn, Stock, Tactic, TacticView, plan_marks, take_stock
+from ..crew import stock as stock_read
 from ..crew.review import standout
 from ..crew.hails import Comms, load_lines
 from ..crew.proposals import Proposal, Proposer
@@ -100,6 +101,9 @@ class BattleSession(ConsoleMixin, OrdersMixin, CommsMixin, CommandMixin, VoicesM
         self._counsel: list[Plan] = []        # [E] the officers' plans, rebuilt about once a cycle (crew/counsel.py)
         self._counsel_tick = -10**9
         self._tally: list[tuple[float, float, float]] = []   # [E] (time, dealt, taken) by our side, for taking stock
+        self.tactic_run: Tactic | None = None    # [E] the tactic the captain chose while taking stock, till it ends
+        self._check_given: float = -1.0          # the check-in time already reported
+        self._check_look: float = -1.0           # when we last looked whether the tactic's ships are out
         self.counsel_goal: Goal | None = None  # [E] what the captain asked the officers to plan for
         self.proposal: Proposal | None = None
         self._propose_t = 0.0
@@ -419,6 +423,50 @@ class BattleSession(ConsoleMixin, OrdersMixin, CommsMixin, CommandMixin, VoicesM
             return None
         dealt, taken = self.momentum()
         return take_stock(s, dealt, taken, self.counsel(), self.obs)
+
+    def _totals(self) -> tuple[float, float]:
+        if not self._tally:
+            return 0.0, 0.0
+        return self._tally[-1][1], self._tally[-1][2]
+
+    def adopt(self, plan: Plan) -> None:
+        """[E] Run an officer's tactic and keep it: its strip shows how it goes, and its officer reports on it."""
+        s = self.situation()
+        if s is not None:
+            self.tactic_run = stock_read.begin(plan, plan_marks(plan, s), s, *self._totals())
+        self.follow(plan)
+
+    def tactic_view(self) -> TacticView | None:
+        """The chosen tactic, for its strip on the map."""
+        t = self.tactic_run
+        s = self.situation() if t is not None else None
+        if t is None or s is None or self.world.outcome.over:
+            return None
+        return stock_read.view(t, s, *self._totals())
+
+    def tactic_check(self) -> CheckIn | None:
+        """Its officer's report, once, when the tactic's time is up."""
+        t = self.tactic_run
+        now = self.world.time
+        if t is None or self.world.outcome.over or self._check_given == t.check_at:
+            return None
+        early = bool(t.targets) and now - self._check_look >= 1.0     # done sooner? looked at once a second
+        if now < t.check_at and not early:
+            return None
+        if early:
+            self._check_look = now
+        s = self.situation()
+        if s is None or (now < t.check_at and not stock_read.finished(t, s)):
+            return None
+        self._check_given = t.check_at
+        return stock_read.check_in(t, s, *self._totals(), self.counsel(force=True))
+
+    def tactic_keep(self) -> None:
+        """Carry on with the tactic: its officer reports again after another stretch."""
+        t = self.tactic_run
+        s = self.situation() if t is not None else None
+        if t is not None and s is not None:
+            self.tactic_run = stock_read.again(t, s, *self._totals())
 
     def _sample_tally(self) -> None:
         t = self.world.time

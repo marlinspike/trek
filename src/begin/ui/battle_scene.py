@@ -57,13 +57,15 @@ FRAME_MARGIN = 3000.0       # world units round the farthest ship when the map f
 FRAME_FARTHEST = 32000.0    # world units: the start never zooms out further than this from the centre to the edge
 STOCK_REACH = 20000.0      # [E] world units from us: an enemy further out is left off the frame when taking stock
 STOCK_MAX_ZOOM = 0.12      # [E] taking stock never frames closer than this, so a duel still shows the room round it
+CHECK_SPEED = 0.25         # [E] time runs this slow while an officer reports on the chosen tactic
+CHECK_LINGER = 8.0         # [E] seconds the report stays before the tactic simply carries on
 STOCK_EASE = 5.0           # [E] how quickly the map eases out to the whole fight (per second)
 LIFT_EASE = 3.0            # [E] how quickly the map makes room above the readout and cards (per second)
 END_PAUSE = 2.5            # [E] seconds the last blast plays before Starfleet's assessment opens over it
 
 if TYPE_CHECKING:
     from ..crew.counsel import Plan
-    from ..crew.stock import Stock
+    from ..crew.stock import CheckIn, Stock
 
 
 class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, RenderMixin):
@@ -129,6 +131,9 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         self.stock_was_paused: bool = False # whether the fight was paused before, to leave it so on the way out
         self._stock: tuple[int, Stock | None] = (-1, None)
         self._stock_cam: tuple[float, float, float, int | None] | None = None   # the view to go back to
+        self.check: CheckIn | None = None   # [E] an officer's report on the chosen tactic, while time runs slow
+        self.check_until: float = 0.0       # when (screen clock) it closes on its own and the tactic carries on
+        self._check_speed: float | None = None   # the speed to go back to
         self._wheel_t: float = 0.0
         self.stage: Stage = Stage()                   # one card on the map at a time
         self._mission_box: pygame.Rect | None = None  # the mission card or strip, as last drawn
@@ -298,9 +303,51 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         if st is None or not 0 <= i < len(st.tactics):
             return False
         self.take_stock(False)
-        if self.stock_was_paused:
-            self.paused = False             # a tactic chosen is a fight resumed
-        self._follow(st.tactics[i], None)
+        self.paused = False                 # a tactic chosen is a fight resumed
+        self._adopt(st.tactics[i])
+        return True
+
+    def _adopt(self, plan: Plan) -> None:
+        now = time.monotonic()
+        for ln in plan.lines:
+            self.counsel_ran[ln] = now
+        self.crew.adopt(plan)
+
+    def _watch_tactic(self) -> None:
+        """[E] When the chosen tactic's time is up, time slows and its officer reports; the report closes on its
+        own after a few seconds and the tactic carries on."""
+        if self.check is not None and self.obs.outcome.over:
+            self.answer_check("keep")
+            return
+        if self.check is None:
+            if self.stock_open or self.paused:
+                return
+            c = self.crew.tactic_check()
+            if c is None:
+                return
+            self.check = c
+            self.check_until = time.monotonic() + CHECK_LINGER
+            self._check_speed = self.speed
+            self.speed = CHECK_SPEED
+        elif time.monotonic() >= self.check_until and not self.paused:
+            self.answer_check("keep")
+
+    def answer_check(self, how: str) -> bool:
+        """The captain's answer to a check-in: "next" (the officer's suggestion), "keep" or "stock"."""
+        c = self.check
+        if c is None:
+            return False
+        self.check = None
+        if self._check_speed is not None:
+            self.speed = self._check_speed
+            self._check_speed = None
+        if how == "next" and c.next is not None:
+            self._adopt(c.next)
+        elif how == "stock":
+            self.crew.tactic_keep()
+            self.take_stock(True)
+        else:
+            self.crew.tactic_keep()
         return True
 
     def follow_plan(self, i: int) -> bool:
@@ -472,6 +519,7 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         self._focus_update(dt)
         self._voice_poll()
         self.view.update(dt)
+        self._watch_tactic()
         self._close_in(dt)
         self._watch_moments(dt)
         if self.printout is None:

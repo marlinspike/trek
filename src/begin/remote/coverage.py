@@ -18,7 +18,9 @@ The places, by prefix:
   methods, in the next step of phase 1, are held to `REQUESTS` and `ORDERS`);
 - `service:name` outside the battle (settings, tours): a method of remote/outside.py;
 - `voice:name` the server's voice does it (remote/voice.py) and tells the screen with that notice;
-- `screen:why` the screen's own business: arithmetic on what it has, its own clock, its own sound.
+- `screen:why` the screen's own business: arithmetic on what it has, its own clock, its own sound;
+- `later:why` not served yet: a Pygame feature the other screen takes up in a later step, which says which
+  (remote/methods.py lists the session members behind it as UNSERVED, with the same reason).
 """
 
 from __future__ import annotations
@@ -65,6 +67,12 @@ READS: dict[str, str] = {
     "session.battle.BattleSession.title": "picture:SessionFeed.title",
     "session.battle.BattleSession.trust": "picture:OfficerFeed.trust",
     "session.battle.BattleSession.update": "screen:the server keeps the battle's clock",
+    "session.battle.BattleSession.stock": "later:taking stock (Space) comes with its phase 3 parity step",
+    "session.battle.BattleSession.momentum": "later:taking stock (Space) comes with its phase 3 parity step",
+    "session.battle.BattleSession.adopt": "later:a tactic chosen while taking stock (phase 3, with stock)",
+    "session.battle.BattleSession.tactic_view": "later:the chosen tactic's strip (phase 3, with stock)",
+    "session.battle.BattleSession.tactic_check": "later:the tactic's check-in (phase 3, with stock)",
+    "session.battle.BattleSession.tactic_keep": "later:carrying on after a check-in (phase 3, with stock)",
     "session.moments.Moments.*": "screen:the server slows its own clock for a decisive moment (session/moments.py)",
     "session.moments:fates": "screen:the server slows its own clock for a decisive moment (session/moments.py)",
     "session.prefs.BridgePrefs.classic": "picture:SessionFeed.classic",

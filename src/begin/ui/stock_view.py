@@ -10,7 +10,7 @@ or a click, choose one; Space (or Esc) goes back to the fight with nothing chang
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -20,7 +20,8 @@ from . import gfx, theme
 from .widgets import UI
 
 if TYPE_CHECKING:
-    from ..crew.stock import Mark, Stock
+    from ..crew.counsel import Plan
+    from ..crew.stock import CheckIn, Mark, Stock, TacticView
     from .camera import Camera
 
 Pose = Mapping[int, tuple[float, ...]]
@@ -30,24 +31,57 @@ TONE_COLOR: dict[str, theme.Color] = {"good": theme.GOOD, "caution": theme.CAUTI
 LEVEL_COLOR: dict[str, theme.Color] = {"high": theme.ALERT, "mid": theme.CAUTION, "low": theme.TEXT_DIM}
 RING = {"high": 30, "mid": 24}       # pixels: the ring round a ship that matters
 READ_W = 470
-CHIP_H = 72
+CHIP_H = 72                          # the least a tactic card stands; it grows to hold its officer's whole reason
+CHIP_LINES = 6                       # the most reason lines a card holds
+REASON_SIZE = 11
 FEW = 4                              # up to this many enemies, even the quiet ones get words
+STRIP_W = 470
+CHECK_W = 620
 VEIL = 70                            # how much the map dims while the captain takes stock
 
 
-def chip_rects(map_rect: pygame.Rect, n: int) -> list[pygame.Rect]:
-    """Where the tactics sit: an even row along the map's foot."""
+def _chip_w(map_rect: pygame.Rect, n: int) -> int:
+    return (map_rect.width - 28 - 8 * (n - 1)) // max(1, n)
+
+
+def _reason(text: str, w: int) -> list[str]:
+    lines = theme.wrap(text, REASON_SIZE, w - 48)
+    if len(lines) > CHIP_LINES:
+        lines = lines[:CHIP_LINES - 1] + [theme.fit(" ".join(lines[CHIP_LINES - 1:]), REASON_SIZE, w - 48)]
+    return lines
+
+
+def _title(plan: Plan, w: int) -> list[str]:
+    lines = theme.wrap(plan.title, 14, w - 56 - theme.text_width(plan.name, 11))
+    return lines if len(lines) <= 2 else [lines[0], theme.fit(" ".join(lines[1:]), 14, w - 56)]
+
+
+def _chip_h(plan: Plan, w: int) -> int:
+    return 24 + 20 * len(_title(plan, w)) + 16 * len(_reason(plan.reason, w))
+
+
+def chip_rects(map_rect: pygame.Rect, plans: Sequence[Plan]) -> list[pygame.Rect]:
+    """Where the tactics sit: an even row along the map's foot, all as tall as the longest reason needs."""
+    n = len(plans)
     if n <= 0:
         return []
     gap, pad = 8, 14
-    w = (map_rect.width - 2 * pad - gap * (n - 1)) // n
-    y = map_rect.bottom - CHIP_H - 10
-    return [pygame.Rect(map_rect.x + pad + i * (w + gap), y, w, CHIP_H) for i in range(n)]
+    w = _chip_w(map_rect, n)
+    h = max(CHIP_H, max(_chip_h(p, w) for p in plans))
+    y = map_rect.bottom - h - 10
+    return [pygame.Rect(map_rect.x + pad + i * (w + gap), y, w, h) for i in range(n)]
 
 
-def previewed(map_rect: pygame.Rect, n: int, mouse: tuple[int, int], chosen: int) -> int:
+def chips_top(map_rect: pygame.Rect, stock: Stock) -> int:
+    """The top of the tactic row, so other words on the map can keep above it."""
+    rects = chip_rects(map_rect, stock.tactics)
+    return rects[0].y if rects else map_rect.bottom - 54
+
+
+def previewed(map_rect: pygame.Rect, plans: Sequence[Plan], mouse: tuple[int, int], chosen: int) -> int:
     """The tactic shown on the map: the one under the pointer, else the one picked by keyboard."""
-    for i, r in enumerate(chip_rects(map_rect, n)):
+    n = len(plans)
+    for i, r in enumerate(chip_rects(map_rect, plans)):
         if r.collidepoint(mouse):
             return i
     return chosen if 0 <= chosen < n else 0
@@ -61,12 +95,12 @@ def draw(surf: pygame.Surface, cam: Camera, stock: Stock, poses: Pose, own_id: i
     veil = pygame.Surface(map_rect.size, pygame.SRCALPHA)
     veil.fill((4, 8, 16, VEIL))
     surf.blit(veil, map_rect.topleft)
-    shown = previewed(map_rect, len(stock.tactics), ui.mouse, chosen)
+    shown = previewed(map_rect, stock.tactics, ui.mouse, chosen)
     if 0 <= shown < len(stock.previews):
         _preview(surf, cam, stock.previews[shown], poses, own_id)
     busy = list(taken or [])
     busy.append(_read_rect(map_rect))
-    busy.extend(chip_rects(map_rect, len(stock.tactics)))
+    busy.extend(chip_rects(map_rect, stock.tactics))
     quiet = len(stock.notes) > FEW         # a crowded fight: only the ships that matter get words
     for note in sorted(stock.notes, key=lambda n: ("high", "mid", "low").index(n.level)):
         pose = poses.get(note.ship_id)
@@ -111,7 +145,7 @@ def _read(surf: pygame.Surface, stock: Stock, map_rect: pygame.Rect, rate: str) 
 
 def _chips(surf: pygame.Surface, stock: Stock, map_rect: pygame.Rect, ui: UI, pick: Callable[[int], object],
            shown: int) -> None:
-    rects = chip_rects(map_rect, len(stock.tactics))
+    rects = chip_rects(map_rect, stock.tactics)
     if not rects:
         r = pygame.Rect(map_rect.x + 14, map_rect.bottom - 44, 420, 32)
         _panel(surf, r, theme.BORDER)
@@ -123,14 +157,15 @@ def _chips(surf: pygame.Surface, stock: Stock, map_rect: pygame.Rect, ui: UI, pi
         if on:
             pygame.draw.rect(surf, theme.CAUTION, r, 1, border_radius=4)
         theme.text(surf, str(i + 1), (r.x + 12, r.y + 9), theme.CAUTION, 18)
-        who_w = theme.text_width(plan.name, 11) + 8
         theme.text(surf, plan.name, (r.right - 10, r.y + 12), theme.TEXT_FAINT, 11, anchor="topright")
-        theme.text(surf, theme.fit(plan.title, 14, r.width - 48 - who_w), (r.x + 36, r.y + 9),
-                   theme.TEXT if on else theme.TEXT_DIM, 14)
-        lines = theme.wrap(plan.reason, 11, r.width - 48)
-        for j, ln in enumerate(lines[:2]):
-            text = ln if j == 0 or len(lines) <= 2 else theme.fit(ln + " …", 11, r.width - 48)
-            theme.text(surf, text, (r.x + 36, r.y + 33 + j * 16), theme.TEXT_DIM, 11)
+        y = r.y + 9
+        for ln in _title(plan, r.width):
+            theme.text(surf, ln, (r.x + 36, y), theme.TEXT if on else theme.TEXT_DIM, 14)
+            y += 20
+        y += 4
+        for ln in _reason(plan.reason, r.width):
+            theme.text(surf, ln, (r.x + 36, y), theme.TEXT if on else theme.TEXT_DIM, REASON_SIZE)
+            y += 16
         ui.add(r, partial(pick, i), "; ".join(plan.lines))
 
 
@@ -205,4 +240,74 @@ def _panel(surf: pygame.Surface, r: pygame.Rect, accent: theme.Color, alpha: int
     pygame.draw.line(surf, accent, (r.x + 1, r.y + 1), (r.x + 70, r.y + 1), 2)
 
 
-__all__ = ["chip_rects", "draw", "previewed"]
+def draw_strip(surf: pygame.Surface, at: tuple[int, int], width: int, t: TacticView) -> pygame.Rect:
+    """The chosen tactic, at the top left of the map: its title, how it is going, and the time to its check-in."""
+    r = pygame.Rect(at[0], at[1], min(STRIP_W, width), 62)
+    _panel(surf, r, theme.CAUTION)
+    theme.label(surf, "TACTIC", (r.x + 14, r.y + 8), theme.TEXT_DIM, 11)
+    theme.text(surf, t.officer, (r.x + 72, r.y + 7), theme.TEXT_FAINT, 11)
+    right = 150
+    theme.text(surf, theme.fit(t.title, 15, r.width - 28 - right), (r.x + 14, r.y + 24), theme.TEXT, 15)
+    theme.text(surf, theme.fit(t.words, 11, r.width - 28 - right), (r.x + 14, r.y + 44), theme.GOOD if t.fraction else theme.TEXT_DIM, 11)
+    bx, bw = r.right - right, right - 14
+    theme.text(surf, f"check-in {t.left:.0f} s", (bx, r.y + 8), theme.TEXT_DIM, 11)
+    _bar(surf, bx, r.y + 26, bw, 1.0 - t.left / t.span, theme.TEXT_DIM)
+    if t.fraction is not None:
+        theme.text(surf, "progress", (bx, r.y + 36), theme.TEXT_FAINT, 10)
+        _bar(surf, bx, r.y + 50, bw, t.fraction, theme.GOOD)
+    return r
+
+
+def check_rect(map_rect: pygame.Rect, c: CheckIn) -> pygame.Rect:
+    """Where the officer's report stands: low in the middle of the map."""
+    w = min(CHECK_W, map_rect.width - 40)
+    lines = [ln for line in c.lines for ln in theme.wrap(line, 13, w - 32)]
+    r = pygame.Rect(0, 0, w, 76 + 20 * len(lines) + (24 if c.next is not None else 0) + 52)
+    r.midbottom = (map_rect.centerx, map_rect.bottom - 24)
+    return r
+
+
+def draw_check(surf: pygame.Surface, map_rect: pygame.Rect, c: CheckIn, ui: UI, on_next: Callable[[], object],
+               on_keep: Callable[[], object], on_stock: Callable[[], object], left: float, rate: str) -> pygame.Rect:
+    """The officer's report on the tactic, low in the middle of the map, while time runs slow."""
+    r = check_rect(map_rect, c)
+    w = r.width
+    lines = [ln for line in c.lines for ln in theme.wrap(line, 13, w - 32)]
+    col = TONE_COLOR.get(c.tone, theme.TEXT)
+    _panel(surf, r, col, 246)
+    theme.label(surf, f"{c.officer.upper()} · {theme.fit(c.title.upper(), 11, w - 220)}", (r.x + 16, r.y + 10),
+                theme.TEXT_DIM, 11)
+    theme.text(surf, rate, (r.right - 14, r.y + 9), theme.CAUTION, 11, anchor="topright")
+    theme.text(surf, c.headline, (r.x + 16, r.y + 30), col, 18)
+    y = r.y + 60
+    for ln in lines:
+        theme.text(surf, ln, (r.x + 16, y), theme.TEXT, 13)
+        y += 20
+    if c.next is not None:
+        theme.text(surf, f"{c.next.name} suggests next:", (r.x + 16, y + 4), theme.TEXT_DIM, 12)
+        y += 24
+    x = r.x + 16
+    buttons: list[tuple[str, Callable[[], object], theme.Color]] = []
+    if c.next is not None:
+        buttons.append((f"1  {c.next.title}", on_next, theme.GOOD))
+    buttons += [("2  Keep at it", on_keep, theme.TEXT), ("Space  Take stock", on_stock, theme.TEXT)]
+    for words, act, bcol in buttons:
+        bw = min(theme.text_width(words, 13) + 26, r.right - 16 - x)
+        if bw < 60:
+            break
+        b = pygame.Rect(x, y + 6, bw, 28)
+        pygame.draw.rect(surf, theme.BG_PANEL_HI, b, border_radius=3)
+        pygame.draw.rect(surf, bcol if bcol != theme.TEXT else theme.BORDER_HI, b, 1, border_radius=3)
+        theme.text(surf, theme.fit(words, 13, bw - 20), (b.x + 12, b.y + 6), bcol, 13)
+        ui.add(b, act)
+        x = b.right + 10
+    theme.text(surf, f"carries on as it is in {left:.0f} s", (r.x + 16, r.bottom - 16), theme.TEXT_FAINT, 10)
+    return r
+
+
+def _bar(surf: pygame.Surface, x: int, y: int, w: int, frac: float, col: theme.Color) -> None:
+    pygame.draw.rect(surf, theme.GRID_MAJOR, (x, y, w, 6), border_radius=2)
+    pygame.draw.rect(surf, col, (x, y, int(w * max(0.0, min(1.0, frac))), 6), border_radius=2)
+
+
+__all__ = ["check_rect", "chip_rects", "chips_top", "draw", "draw_check", "draw_strip", "previewed"]

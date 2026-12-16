@@ -10,7 +10,8 @@ see: console, keys
 
 | Key | Action |
 |---|---|
-| **Space** | While the fight runs: take stock (stop it and read it on the map, with three tactics on keys 1 to 3); press again to go back to the fight. While paused: run. See [[taking-stock|Taking stock]]. |
+| **Space** | While the fight runs: take stock (stop it and read it on the map, with three tactics on keys 1 to 3); press again to go back to the fight. During an officer's check-in: take stock. While paused: run. See [[taking-stock|Taking stock]]. |
+| **1** / **2** at a check-in | Take the officer's next tactic / keep at this one. See [[taking-stock|Taking stock]]. |
 | **[** and **]** | Slower or faster: 0.25×, 0.5×, 1×, 2×, 4×. One cycle is one second at 1×. |
 
 ## Helm

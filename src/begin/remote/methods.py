@@ -376,6 +376,10 @@ UNSERVED: dict[str, str] = {
     "nearest_base": "the picture", "inbound": "the picture",
     "help_context": "not served yet: the help pages come with the screens that show them (phase 3)",
     "stock": "not served yet: taking stock (Space) comes to the Godot screen with its parity step (phase 3)",
+    "adopt": "not served yet: a tactic chosen while taking stock (phase 3, with stock)",
+    "tactic_view": "not served yet: the tactic's strip (phase 3, with stock)",
+    "tactic_check": "not served yet: the tactic's check-in (phase 3, with stock)",
+    "tactic_keep": "not served yet: carrying on after a check-in (phase 3, with stock)",
     "debrief": "display.debrief", "starfleet": "display.starfleet",
     # a tour stop is joined and finished by the outside-the-battle service
     "join_tour": "the server, when a tour stop begins (tours.launch)", "finish_tour": "the server, when the screen leaves a tour stop (battle.leave)",
