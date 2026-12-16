@@ -295,3 +295,19 @@ def test_one_card_on_the_map_at_a_time() -> None:
     assert st.pick(t + 0.1, news=closer, subtitle=True) == "subtitle"     # a closing range isn't news
     assert st.pick(t + 0.2, news=closer, hover=True) == "mission"         # resting the pointer on the strip is
     assert st.pick(t + 0.3, counsel=True, proposal=True) == "counsel"
+
+
+def test_a_name_that_must_move_keeps_its_side_and_takes_no_others_place() -> None:
+    from begin.ui.labels import Ask, Placer
+
+    area = pygame.Rect(0, 0, 600, 300)
+    p = Placer()
+    us = Ask(1, 200, 150, 20, 60, 14, (0.0, 0.0), True)
+    her = Ask(2, 400, 150, 20, 60, 14, (3.0, 500.0))
+    first = p.place([us, her], area, [(1, 200, 150, 16), (2, 400, 150, 16)])
+    assert first[1].right_side and first[2].right_side
+    # a card comes down over our name's place: it moves, but stays on our right
+    card = pygame.Rect(first[1].rect.x - 2, first[1].rect.y - 2, first[1].rect.w + 4, first[1].rect.h + 4)
+    again = p.place([us, her], area, [(1, 200, 150, 16), (2, 400, 150, 16)], [card])
+    assert again[1].slot != first[1].slot and again[1].right_side
+    assert again[2].slot == first[2].slot                 # hers was clear: it stayed where it was

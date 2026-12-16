@@ -37,6 +37,7 @@ THREAT_LOOK = 6.0      # seconds a torpedo is followed
 MARGIN = 150.0         # units beyond a torpedo's proximity fuse that still counts as too close
 THREAT_RANGE = 9000.0  # torpedoes further than this are ignored
 KNIFE_FIGHT = 1.5      # × the enemy's phaser range: inside this, a faster enemy is fought, not outrun
+TURN_COST = 0.8        # [E] score lost for turning right round (less for less): near-equal orders don't swing the helm
 REL_COURSES = (0.0, 30.0, -30.0, 60.0, -60.0, 90.0, -90.0, 135.0, -135.0, 180.0)
 
 
@@ -245,6 +246,9 @@ def plan_helm(obs: Observation, ship: Ship, c: ContactView | None, want: float |
             # a small preference for the order already given keeps the helm steady when nothing better is on offer
             if abs(turn_delta(crs, ship.desired_course)) < 1 and abs(w - ship.desired_warp) < 0.2:
                 score += 0.3
+            # [E] and a cost for swinging the bow: two courses that scored within a hair of each other had the helm
+            # reversing its turn every few seconds in a close fight. A torpedo's danger far outweighs it
+            score -= TURN_COST * abs(turn_delta(crs, ship.desired_course)) / 180.0
             if best is None or score > best[0]:
                 best = (score, crs, w, hits)
     assert best is not None
