@@ -3,6 +3,8 @@ or from an enemy captain drawn as wifi waves beside the caller, never taken for 
 
 from __future__ import annotations
 
+import math
+
 import pygame
 import pytest
 
@@ -58,7 +60,24 @@ def test_on_retina_a_blit_lands_on_the_nearest_device_pixel() -> None:
         dst.blit(dot, (5.5, 5.0))                                     # half a point: one device pixel over
         assert pygame.Surface.get_at(dst, (11, 10))[:3] == (255, 255, 255)
         assert pygame.Surface.get_at(dst, (10, 10))[:3] == (0, 0, 0)
-        r = dst.phys_rect(pygame.FRect(2.5, 2.5, 3, 3))
+        r = dst.phys_rect(pygame.FRect(2.5, 2.5, 3, 3))  # type: ignore[attr-defined]
         assert (r.x, r.y) == (5, 5)
     finally:
         gfx.set_scale(1.0)
+
+
+def test_a_hazy_contacts_error_drifts_instead_of_jumping() -> None:
+    from types import SimpleNamespace
+
+    from begin.sim.systems.sensors import HAZE_DRIFT_CYCLES, _haze_offset
+
+    w = SimpleNamespace(seed=7, tick=0, rules=SimpleNamespace(ticks_per_cycle=10))
+    last = _haze_offset(w, 0, 3)  # type: ignore[arg-type]
+    span = 10 * HAZE_DRIFT_CYCLES
+    for t in range(1, span * 3):
+        w.tick = t
+        now = _haze_offset(w, 0, 3)  # type: ignore[arg-type]
+        # unit-scale error, within the unit disc; a tick moves it at most a few hundredths
+        assert math.hypot(*now) <= 1.0 + 1e-9
+        assert math.hypot(now[0] - last[0], now[1] - last[1]) < 3.1 / span
+        last = now

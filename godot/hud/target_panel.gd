@@ -58,7 +58,10 @@ func body(y: float) -> void:
 		text(_cut("Cloaked: placed by her plasma trail, give or take %s" % thousands(float(v.get("uncertainty", 0.0))), half, 12),
 			Vector2(12, y + 36), Look.EXHAUST, 12)
 	elif not bool(v.get("visible", false)):
-		text(_cut("Lost %d cycles ago: position estimated" % roundi(float(v.get("age", 0.0))), half, 12), Vector2(12, y + 36), Look.CAUTION, 12)
+		var lost := "Lost %ds ago: position a guess" % roundi(float(v.get("age", 0.0)))
+		if width_of(lost, 12, "ui") > half:
+			lost = "Lost %ds ago" % roundi(float(v.get("age", 0.0)))
+		text(_cut(lost, half, 12), Vector2(12, y + 36), Look.CAUTION, 12)
 	var aboard := int(c.get("our_boarders", 0)) if bool(v.get("visible", false)) else 0
 	if aboard > 0:
 		_boarding(Rect2(12, y + 36, half, 18), aboard, v)
@@ -87,7 +90,9 @@ func body(y: float) -> void:
 			if bool(b.get("ready", false)):
 				ready += 1
 	var in_range := d <= float(cls_of(str(ship.get("cls", ""))).get("banks_range", 0.0))
-	var arc := "Banks bearing %d/%d · charged %d · %s" % [bears, banks.size(), ready, "in range" if in_range else "out of range"]
+	var arc := "Banks %d/%d bear · %d charged · %s" % [bears, banks.size(), ready, "in range" if in_range else "too far"]
+	if width_of(arc, 12, "ui") > floorf(size.x / 2.0) + 20:     # a narrow panel: the short form, never cut (hud.py)
+		arc = "%d/%d bear · %d ready · %s" % [bears, banks.size(), ready, "in range" if in_range else "far"]
 	text(_cut(arc, floorf(size.x / 2.0) + 20, 12), Vector2(size.x - 12, y + 36), Look.GOOD if in_range else Look.TEXT_DIM, 12, "ui", "topright")
 	var bottom := size.y - 30
 	_systems(Rect2(10, y + 56, size.x - 20, bottom - 6 - (y + 56)), ship, c)

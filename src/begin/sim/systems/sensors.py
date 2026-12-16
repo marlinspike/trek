@@ -279,13 +279,29 @@ def _rated_range(platforms: list[tuple[float, float, float]]) -> float:
     return max((r for _, _, r in platforms), default=0.0)
 
 
-def _haze_offset(world: World, side: int, ship_id: int) -> tuple[float, float]:
-    """A unit-scale position error for a hazy contact, redrawn once a cycle (deterministic per battle)."""
-    cycle = world.tick // world.rules.ticks_per_cycle
-    rng = random.Random(((world.seed * 1_000_003 + side) * 7_919 + ship_id) * 104_729 + cycle)
+HAZE_DRIFT_CYCLES = 10     # [E] cycles a hazy contact's error takes to drift from one value to the next
+
+
+def _haze_draw(world: World, side: int, ship_id: int, n: int) -> tuple[float, float]:
+    """The n-th of a contact's errors, unit scale (deterministic per battle)."""
+    rng = random.Random(((world.seed * 1_000_003 + side) * 7_919 + ship_id) * 104_729 + n)
     a = rng.uniform(0.0, 2.0 * math.pi)
     m = math.sqrt(rng.random())
     return math.sin(a) * m, math.cos(a) * m
+
+
+def _haze_offset(world: World, side: int, ship_id: int) -> tuple[float, float]:
+    """A unit-scale position error for a hazy contact. It drifts smoothly from one random value to the next over
+    HAZE_DRIFT_CYCLES, so her reported position wanders as the fix is lost and found [E]: redrawn outright every
+    cycle, she jumped hundreds of units at once (Reuben 2026-12-16, "movements jerky", in the gas where almost
+    every ship is hazy)."""
+    span = world.rules.ticks_per_cycle * HAZE_DRIFT_CYCLES
+    n, into = divmod(world.tick, span)
+    f = into / span
+    f = f * f * (3.0 - 2.0 * f)                         # ease out of one value and into the next
+    ax, ay = _haze_draw(world, side, ship_id, n)
+    bx, by = _haze_draw(world, side, ship_id, n + 1)
+    return ax + (bx - ax) * f, ay + (by - ay) * f
 
 
 def apparent_position(world: World, side: int, ship_id: int) -> tuple[float, float] | None:

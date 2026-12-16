@@ -392,8 +392,10 @@ class TargetPanel(Panel):
         bears = sum(1 for b in ship.banks if bank_bears(ship, b, brg))
         ready = sum(1 for b in ship.banks if bank_bears(ship, b, brg) and bank_ready(ship, b))
         in_range = d <= ship.cls.banks_range
-        arc = theme.fit(f"Banks bearing {bears}/{len(ship.banks)} · charged {ready} · "
-                        f"{'in range' if in_range else 'out of range'}", 12, rect.width // 2 + 20)
+        arc = f"Banks {bears}/{len(ship.banks)} bear · {ready} charged · {'in range' if in_range else 'too far'}"
+        if theme.text_width(arc, 12) > rect.width // 2 + 20:          # a narrow panel: the short form, never cut
+            arc = f"{bears}/{len(ship.banks)} bear · {ready} ready · {'in range' if in_range else 'far'}"
+        arc = theme.fit(arc, 12, rect.width // 2 + 20)
         # [E] the line on the left keeps clear of the banks on the right, whatever their words take
         half = max(60, rect.width - 24 - theme.text_width(arc, 12) - 16)
         if c.solution > 0:
@@ -403,7 +405,10 @@ class TargetPanel(Panel):
             theme.text(surf, theme.fit("Cloaked: placed by her plasma trail, give or take "
                                        f"{c.uncertainty:,.0f}", 12, half), (rect.x + 12, y + 36), theme.EXHAUST, 12)
         elif not c.visible:
-            theme.text(surf, theme.fit(f"Lost {c.age:.0f} cycles ago: position estimated", 12, half),
+            lost = f"Lost {c.age:.0f}s ago: position a guess"
+            if theme.text_width(lost, 12) > half:
+                lost = f"Lost {c.age:.0f}s ago"
+            theme.text(surf, theme.fit(lost, 12, half),
                        (rect.x + 12, y + 36), theme.CAUTION, 12)
         aboard = obs.our_boarders(c.id) if c.visible else 0
         if aboard:

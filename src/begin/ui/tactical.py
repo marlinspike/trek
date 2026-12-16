@@ -62,6 +62,7 @@ LIT_CACHE = 96             # lit copies of ship art kept, keyed by the art and t
 _LIT: dict[tuple[pygame.Surface, tuple[int, ...]], pygame.Surface] = {}
 LOST_NOTE = (186, 176, 200)                  # [E] "lost 12s" under a lost contact
 NEBULA_NOTE = (200, 186, 226)                # [E] the line under our ship in a nebula: pale lavender, clear on the gas
+MAP_DIM = (164, 177, 199)                     # [E] quiet words under our ships, still clear on the gas
 LOST_PALE = (226, 216, 238)                  # [E] a lost contact's colour is paled toward this: clear on the gas
 SHOWPIECE = HAND_BUILT                       # the hand-built art (showpiece.py); the rest is fleet_art.py
 TORP_TRAIL = 1.4          # cycles of exhaust a torpedo leaves behind it
@@ -147,7 +148,7 @@ class Snapshot:
 
 def _own_tone(tone: str) -> theme.Color:
     """The map's colour for a tone of the lines under our ships' names."""
-    return {"dim": theme.TEXT_DIM, "cloak": theme.CLOAK, "exhaust": theme.EXHAUST, "faint": theme.TEXT_FAINT,
+    return {"dim": MAP_DIM, "cloak": theme.CLOAK, "exhaust": theme.EXHAUST, "faint": theme.TEXT_FAINT,
             "alert": theme.ALERT, "hive": theme.HIVE}.get(tone, theme.TEXT)
 
 
@@ -859,7 +860,7 @@ class TacticalView:
         x, y = self._range_tag
         box = pygame.Rect(int(x), int(y), theme.text_width("phaser", 10), 14)
         if box.collidelist(self._label_rects) < 0:
-            theme.text(surf, "phaser", (x, y), theme.dim(theme.FRIEND, 0.6), 10)
+            theme.text(surf, "phaser", (x, y), theme.dim(theme.FRIEND, 0.85), 10)     # readable on the gas
 
     def _gas_at(self, p: Pose) -> float:
         terrain = self._terrain

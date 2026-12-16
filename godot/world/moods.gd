@@ -16,7 +16,7 @@ const WAVE_SECONDS := 2.4          # how long a caller's waves show after a chan
 const WAVE_ARCS := 3               # arcs beside the caller, like a wifi sign
 const WAVE_SPREAD := 0.6           # half the angle of each arc (radians)
 const WAVE_GAP := 6.0              # pixels between the arcs
-const WAVE_CLEAR := 24.0           # the first arc sits this far from the caller, clear of her art
+const WAVE_CLEAR := 32.0           # the first arc sits this far from the caller, clear of her art and shield ring
 const WAVE_BEAT := 1.2             # seconds for the arcs to light up, inner to outer, once
 
 
@@ -130,7 +130,7 @@ static func draw(ci: CanvasItem, marks_: Array, now: float, me: Variant, them: V
 	var b: Vector2 = them if ours or hailing else me
 	var ang := (b - a).angle()
 	for arc: Array in wave_arcs(now - opened):
-		ci.draw_arc(a, float(arc[0]), ang - WAVE_SPREAD, ang + WAVE_SPREAD, 9, Look.HAIL.lerp(Look.BG, 1.0 - float(arc[1])), 2.0, true)
+		ci.draw_arc(a, float(arc[0]), ang - WAVE_SPREAD, ang + WAVE_SPREAD, 9, Look.HAIL.lerp(Color.WHITE, 0.2 * float(arc[1])).lerp(Look.BG, 1.0 - float(arc[1])), 2.0, true)
 
 
 ## The caller's waves `age` seconds into the call: [radius, light 0-1] of each arc, inner first; they light up
@@ -140,5 +140,5 @@ static func wave_arcs(age: float) -> Array:
 	var beat := fmod(age, WAVE_BEAT) / WAVE_BEAT
 	for k in WAVE_ARCS:
 		var since := fposmod(beat - float(k) / (WAVE_ARCS + 1), 1.0)
-		out.append([WAVE_CLEAR + k * WAVE_GAP, 0.25 + 0.75 * maxf(0.0, 1.0 - since * 2.2)])
+		out.append([WAVE_CLEAR + k * WAVE_GAP, 0.4 + 0.6 * maxf(0.0, 1.0 - since * 2.2)])
 	return out

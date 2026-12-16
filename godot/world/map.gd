@@ -553,7 +553,7 @@ func _draw_range_tag(at: Vector2, named: Array) -> void:
 	for r: Rect2 in named:
 		if r.intersects(box):
 			return
-	draw_string(font, at + Vector2(0, font.get_ascent(10)), "phaser", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.dim(Look.FRIEND, 0.6))
+	draw_string(font, at + Vector2(0, font.get_ascent(10)), "phaser", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.dim(Look.FRIEND, 0.85))
 
 
 ## A ring of short dashes, every other segment drawn (tactical._dashed_circle).
@@ -655,7 +655,7 @@ func _draw_own_lines(s: Dictionary, at: Vector2, selected: bool) -> void:
 ## The map's colour for a tone of the lines under our ships' names (tactical._own_tone).
 static func _own_tone(tone: String) -> Color:
 	match tone:
-		"dim": return Look.TEXT_DIM
+		"dim": return Color8(164, 177, 199)      # MAP_DIM: quiet, still clear on the gas
 		"cloak": return Stealth.CLOAK
 		"exhaust": return Look.EXHAUST
 		"faint": return Look.TEXT_FAINT

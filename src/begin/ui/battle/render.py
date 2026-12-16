@@ -14,6 +14,7 @@ import pygame
 from ...console import debrief_words
 from ...sim.ship import Kind
 from .. import comms_view, counsel_view, lesson_view, officer_view, order_marks, stock_view, theme
+from ..tactical import lerp_pose
 from ..hud import TABS_MIN_HEIGHT, Panel, TargetPanel, WeaponsPanel, diagram_legend, hull_diagram
 from ...session.news import ALERT_TONE
 from .common import (TONE_COLOR, CONTROLS, RED_ALERT_FLOOR, RED_ALERT_PERIOD, RED_ALERT_PULSE, RED_ALERT_SETTLE, SPEEDS,
@@ -60,7 +61,16 @@ class RenderMixin(SceneState):
         alpha = 1.0 if self.paused else max(0.0, min(1.0, self.acc / tick_len))
         obs = self.obs
         p = self.player
-        marks = comms_view.mood_marks(obs, self.cam, self.comms, self.map_rect, p.target if p else None)
+        was, seen = self.prev, self.now
+
+        def where(sid: int) -> tuple[float, float] | None:     # a ship as the map draws her this frame
+            b = seen.ships.get(sid) if seen is not None else None
+            if b is None:
+                return None
+            x, y, _ = lerp_pose(was.ships.get(sid) if was else None, b, alpha)
+            return x, y
+
+        marks = comms_view.mood_marks(obs, self.cam, self.comms, self.map_rect, p.target if p else None, where)
         self.view.keep_out = self.stage.cards + comms_view.mark_rects(marks)    # names keep off the cards and marks
         self.view.draw(surf, obs, self.prev, self.now, alpha, self.player_id,
                        p.target if p else None, p.target_subsystem if p else None, self.selected_ally)
@@ -71,7 +81,7 @@ class RenderMixin(SceneState):
             order_marks.draw_orders(surf, self.cam, obs, p)
         self._draw_preview(surf)
         comms_view.draw_map(surf, self.cam, self.obs, self.player_id, self.comms, time.monotonic(),
-                            self.map_rect, p.target if p else None)
+                            self.map_rect, p.target if p else None, where)
         mission = self.crew.mission()
         if mission is not None:
             counsel_view.draw_marks(surf, self.cam, mission, self.now.ships, self.map_rect, time.monotonic())
