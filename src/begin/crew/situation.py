@@ -18,6 +18,7 @@ from ..ai.captain import strength
 from ..ai.computer import torpedo_envelope
 from ..content.schema import ShipClass, TorpedoDef
 from ..core.angles import bearing, norm360
+from ..sim.condition import picture
 from ..sim.observation import ContactView, Observation
 from ..sim.ship import Ship
 from ..sim.systems.disposition import Reading
@@ -80,6 +81,9 @@ class EnemyView:
     opening: str = ""             # a Borg ship's shields can be passed: "stolen", "harmonic" or ""
     weak_point: str | None = None
     adapted: float = 0.0          # how far she has learned our phasers (0..1)
+    engines_out: bool = False     # her drives are out, as the map judges it: she can't close or run [E]
+    weapons_out: bool = False     # every weapon of hers we know of is out: she can't answer up close [E]
+    weapons: tuple[int, int] | None = None   # her weapons still working, of all she has (when we've seen them)
 
     @property
     def handle(self) -> str:
@@ -266,8 +270,12 @@ def _enemy(obs: Observation, s: Ship, c: ContactView, torp: TorpedoDef | None, h
     if c.assessed is not None:
         if c.assessed.hull is not None and (c.scan is None or c.assessed.tick >= c.scan.tick):
             hull = c.assessed.hull
-        if shields is None and any(x is not None for x in c.assessed.shields):
-            shields = tuple(-1.0 if x is None else x for x in c.assessed.shields)
+        hits = c.assessed.shields
+        if any(x is not None for x in hits) and (c.scan is None or c.assessed.tick >= c.scan.tick):
+            # [E] a sector our hits have read since the last scan is read from the hits; a sector not hit yet
+            # keeps the scan's reading, or is taken as whole when there was no scan
+            base = shields if shields is not None and len(shields) == len(hits) else (100.0,) * len(hits)
+            shields = tuple(b if x is None else x for b, x in zip(base, hits))
     to_us: float | None = None
     weakest: int | None = None
     if shields:
@@ -295,6 +303,7 @@ def _enemy(obs: Observation, s: Ship, c: ContactView, torp: TorpedoDef | None, h
     hive = obs.is_hive(c.id)
     demeanour = obs.demeanour(c.id)
     adapted = obs.adaptation(c.id, s.id).get("phaser", 0.0) if hive else 0.0
+    eng, wout, wseen = _systems(obs, c)
     return EnemyView(
         id=c.id, name=obs.name_of(c.id), cls=cls, faction=cls.faction if cls is not None else "", range=d,
         bearing=brg, rel=norm360(brg - s.course), closing=_closing(s, c, upw),
@@ -312,8 +321,18 @@ def _enemy(obs: Observation, s: Ship, c: ContactView, torp: TorpedoDef | None, h
         surrender_willingness=doc.surrender_willingness if doc is not None else 0.0,
         hunter=c.id in hunters, runner=c.id == runner, hive=hive, dormant=obs.dormant(c.id) if hive else 0.0,
         opening=obs.opening(c.id) if hive else "", weak_point=obs.weak_point(c.id) if hive else None,
-        adapted=adapted,
+        adapted=adapted, engines_out=eng, weapons_out=wout, weapons=wseen,
     )
+
+
+def _systems(obs: Observation, c: ContactView) -> tuple[bool, bool, tuple[int, int] | None]:
+    """What we can tell of her engines and weapons, from the same picture the map and target card show."""
+    pic = picture(obs, c) if c.visible else None
+    if pic is None:
+        return False, False, None
+    g = pic.group("weapons")
+    return (pic.engines_out, pic.weapons_out,
+            (g.whole, g.total) if g is not None and g.total and g.known == g.total else None)
 
 
 def _shields(s: Ship) -> tuple[ShieldView, ...]:

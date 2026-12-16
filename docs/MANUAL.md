@@ -1696,7 +1696,7 @@ Fire torpedoes from range, then finish with phasers when the target's shields ar
 
 #### Aim at what matters
 
-A ship with no weapons cannot hurt you, and a ship with no engines cannot run. Use `target <ship> weapons` or `target <ship> propulsion` to aim at a subsystem. See [Targeting](#topic-targeting).
+A ship with no weapons cannot hurt you, and a ship with no engines cannot run or close. Take them before she reaches phaser range: her engines first if she is as fast as you, then her weapons, with torpedoes from standoff range. Close to finish her with phasers only once she can't answer. Your officers fight this way when they have the helm and tactical, and their first tactic when you [take stock](#topic-taking-stock) is usually *Take her engines from range*. Use `target <ship> weapons` or `target <ship> propulsion` to aim at a subsystem. See [Targeting](#topic-targeting).
 
 #### Use your allies
 
@@ -3221,6 +3221,8 @@ An officer at the helm, whether they have the conn or just the helm station, fli
 
 - **Dodging torpedoes.** Enemy torpedoes fly straight at where your ship would be if it held its course. The moment a salvo is launched, the helm works out where each round will pass under a spread of possible turns and speeds, using your ship's real turn rate and acceleration, and takes the one that makes them miss. A big ship at high warp turns slowly, so it can't dodge everything, but in test battles it cut the share of enemy torpedoes that hit by a quarter to over a third.
 - **Flying for Seven.** When Seven is working on an objective (see [Disabling or taking out enemy ships](#topic-disable)), the helm sets up her shots: with a salvo loaded it brings the ship just inside torpedo range and outside the enemy's phasers, and keeps the strongest shield toward the enemy. A faster enemy that is already close can't be held off, so then the helm fights it head on rather than show it the stern.
+- **Fighting at our range.** With no objective, the helm holds every armed ship at torpedo range: at least twice her phaser reach, inside our torpedo envelope, so she is hurt before she can answer. It keeps off whichever armed ship is nearest, not only the one we are shooting at. Two things end the standoff. A ship whose weapons are out can be closed on and finished. A faster ship already on top of us can't be held off, so the helm fights her head on. Once her engines are out, she is no longer faster, and the helm opens the range again.
+- **Crippling her first.** The tactical officer aims at a ship still outside her phaser reach. Her engines come first when she is as fast as we are, because a ship without drives can never close. Her weapons come next, so that if she does reach us she has nothing to fight with. If another armed ship comes in much closer than the one we are on, the officer switches to her and deals with her first. A target or system you choose yourself is never changed.
 - Otherwise the officer closes and fights as an AI captain would.
 
 #### Seeing what they are doing
@@ -3597,16 +3599,16 @@ Space takes stock only while the fight is running. When the battle is paused (ev
 
 The tactic you choose stays on screen, in a strip at the top left of the map. It names the tactic and the officer whose plan it is, says how it is going (for a tactic against one ship, her hull and how many of her shields are down; otherwise what our side has dealt and taken since), and shows two bars: how far the tactic has got, and how long until its officer reports.
 
-After **30 seconds** of battle the officer checks in (after 15 in a duel, which is over sooner). Time drops to a quarter of its speed and a card opens low on the map with the verdict:
+After **30 seconds** of battle the officer checks in (after 15 in a duel, which is over sooner). Time drops to a quarter of its speed and a card opens low on the map with the verdict. Your own speed setting is left alone: the battle returns to it when the card closes, and choosing a speed while the card is open ends the slowdown at once. The verdicts are:
 
 - **It is working:** the ship it was mainly after has lost a real piece of her hull or a shield, or, for a tactic that goes for nobody in particular, we are dealing far more than we take.
 - **Partly working:** we are reaching some of the ships it went for, but not the main one.
 - **Slow going, Captain: we haven't reached her yet:** nothing has touched her hull, and her shields have hardly worn. The card says how far off she still is.
 - **Slow going:** we are reaching her (her shields are wearing down, or her hull is a little lower), but not hurting her much yet.
 - **It isn't working:** our hull has dropped sharply, or we are taking more than we deal.
-- **Done:** every ship it went for has surrendered or is pulling out. The officer says so as soon as it happens, without waiting out the half minute.
+- **Done:** every ship it went for has been destroyed, has surrendered or is pulling out. The officer says so as soon as it happens, without waiting out the half minute. A done tactic ends there; it is not reported again.
 
-Under the verdict are each target's hull and shields before and after, and what our side dealt and took. The officer also suggests what to do next, taken from the bridge's current counsel. Press **1** for that suggestion, **2** (or **Esc**) to keep at it, or **Space** to take stock and look at the whole fight again. If you do nothing, the card closes after a few seconds, time returns to its speed and the tactic carries on; its officer reports again after the next stretch, about that stretch alone.
+Under the verdict are each target's hull and shields before and after, which of her engines and weapons are out, and how far off she is. If she has got inside her phaser reach, the card says so. A target that has been destroyed, has surrendered or is pulling out is named as such. The card also gives what our side dealt and took. The officer also suggests what to do next, taken from the bridge's current counsel. Press **1** for that suggestion, **2** (or **Esc**) to keep at it, or **Space** to take stock and look at the whole fight again. If you do nothing, the card closes after a few seconds, time returns to its speed and the tactic carries on; its officer reports again after the next stretch, about that stretch alone.
 
 While the report or the tactics are up, spoken lines keep above them, so nothing your officers say is hidden.
 

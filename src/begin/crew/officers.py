@@ -44,7 +44,7 @@ from ..sim.observation import ContactView, Observation
 from ..sim.ship import HULL, HelmMode, Kind, RepairTarget, Ship
 from ..sim.systems.ordnance import suggested_prox
 from .characters import STATIONS, OfficerProfile
-from .helm import HelmPlan, incoming, plan_helm, support_range, threatened
+from .helm import HelmPlan, incoming, plan_helm, standoff_range, support_range, threatened
 from .objectives import boarding_ready
 from .objectives import Planner, label, progress
 
@@ -77,6 +77,54 @@ def station_of(cmd: Command) -> str | None:
     return None
 
 
+RANGE_AIM_MARGIN = 1.2   # [E] × her phaser reach: outside this she can't answer us, and we aim to keep it so
+
+
+def range_aim(obs: Observation, ship: Ship, c: ContactView | None) -> str | None:
+    """[E] The system to take from a ship still outside her phaser reach: her engines first when she is as fast
+    as we are (so she can never close), then her weapons (so she arrives with nothing to fight with). None when
+    she is already close, unidentified, a hive ship, or has neither left to take."""
+    from .objectives import disabled
+
+    if c is None or c.cls is None or not c.visible or obs.is_hive(c.id) or not ship.tubes:
+        return None
+    if c.distance_to(ship.x, ship.y) <= c.cls.banks_range * RANGE_AIM_MARGIN:
+        return None
+    if c.cls.max_warp >= ship.max_attainable_warp * 0.95 and not disabled(c, "propulsion", obs):
+        return "propulsion"
+    if not disabled(c, "weapons", obs):
+        return "weapons"
+    return None
+
+
+CLOSING_REACH = 3.0      # [E] × her phaser reach: a ship this near, nearer than our target, is dealt with first
+
+
+def armed(obs: Observation, c: ContactView) -> bool:
+    """A ship that can still hurt us at close range: visible, identified, not a base or hive, weapons not out."""
+    from .objectives import disabled
+
+    return (c.visible and c.cls is not None and not c.cls.is_base and not obs.is_hive(c.id)
+            and not disabled(c, "weapons", obs))
+
+
+def nearest_armed(obs: Observation, ship: Ship) -> ContactView | None:
+    near = [c for c in obs.hostile_contacts() if armed(obs, c)]
+    return min(near, key=lambda c: c.distance_to(ship.x, ship.y)) if near else None
+
+
+def closing_threat(obs: Observation, ship: Ship, current: ContactView) -> ContactView | None:
+    """[E] The armed ship coming into her phaser reach of us, when she is nearer than the one we are on by a
+    good margin: the one to cripple first."""
+    c = nearest_armed(obs, ship)
+    if c is None or c.id == current.id or c.cls is None:
+        return None
+    d = c.distance_to(ship.x, ship.y)
+    if d > c.cls.banks_range * CLOSING_REACH or d > current.distance_to(ship.x, ship.y) * 0.7:
+        return None
+    return c
+
+
 @dataclass
 class OfficerBrain(AICaptain):
     """The AI captain's judgement, working one station on the captain's behalf."""
@@ -85,6 +133,7 @@ class OfficerBrain(AICaptain):
     title: str = ""
     officer_id: str = ""
     own_aim: str | None = None             # the subsystem this officer chose to aim at (never the captain's) [E]
+    own_pick: int | None = None            # the ship this officer chose to target (never the captain's) [E]
     last_scan: dict[int, int] = field(default_factory=dict)
     last_repair_check: int = -999
     helm_plan: HelmPlan | None = None      # what the officer at the helm is doing, for reports and the display
@@ -134,6 +183,14 @@ class OfficerBrain(AICaptain):
             # [E] the officer flying the ship takes her to a friendly base for repairs when she is badly hurt
             self._plan_repairs(obs, ship, self.damage_ratio(ship), obs.ally_order(ship.id), out)
         captains = obs.contact(ship.target) if ship.target is not None else None
+        if captains is not None and self.station in ("tactical", "bridge") and ship.target == self.own_pick:
+            near = closing_threat(obs, ship, captains)
+            if near is not None:
+                # [E] our own pick, while another ship comes in close: deal with her before she reaches her range
+                captains = near
+                self.own_pick = near.id
+                self.own_aim = range_aim(obs, ship, near)
+                out.append(self._cmd(SelectTarget, ship, target=near.id, subsystem=self.own_aim))
         if captains is not None:
             best = captains
             relay = self._relay_aim(obs, best) if self.station in ("tactical", "bridge") else None
@@ -146,6 +203,12 @@ class OfficerBrain(AICaptain):
             elif relay != "tractor" and ship.target_subsystem == "tractor" and mine:
                 self.own_aim = relay                 # the beam is cut: back to the relay, or the whole ship
                 out.append(self._cmd(SelectTarget, ship, target=best.id, subsystem=relay))
+            elif relay is None and mine and self.station in ("tactical", "bridge"):
+                far = range_aim(obs, ship, best)
+                if far is not None and far != ship.target_subsystem:
+                    # [E] she is still outside her phasers: cripple her before she gets there
+                    self.own_aim = far
+                    out.append(self._cmd(SelectTarget, ship, target=best.id, subsystem=far))
         else:
             best, best_score = None, 0.0
             probed, focused = self._scoring_sets(obs, ship)
@@ -154,7 +217,9 @@ class OfficerBrain(AICaptain):
                 if s > best_score:
                     best, best_score = c, s
             if best is not None and self.station in ("tactical", "bridge"):
-                self.own_aim = self._relay_aim(obs, best) or self._subsystem_choice(obs, ship, best)
+                self.own_aim = (self._relay_aim(obs, best) or range_aim(obs, ship, best)
+                                or self._subsystem_choice(obs, ship, best))
+                self.own_pick = best.id
                 out.append(self._cmd(SelectTarget, ship, target=best.id, subsystem=self.own_aim))
         self.target = best.id if best is not None else None
         if (self.station in ("tactical", "bridge") and best is not None and best.cls is not None and ship.tubes
@@ -198,6 +263,13 @@ class OfficerBrain(AICaptain):
                 want = None   # still on the way in: the captain's approach (weaving at combat speed) is fine
             # [E] but a ship that can't run, or one ready to be boarded, is closed on directly: weaving at her,
             # she limps out of reach forever
+        if want is None and c is not None and c.visible:      # [E] no objective: fight her at our range
+            near = nearest_armed(obs, ship)
+            if near is not None and near.distance_to(ship.x, ship.y) < c.distance_to(ship.x, ship.y):
+                c = near            # and keep off whichever armed ship is nearest, not only the one we are on
+            want = standoff_range(obs, ship, c)
+            if want is not None and c.distance_to(ship.x, ship.y) > want + APPROACH_SLACK:
+                want = None   # still far off: the captain's approach brings us to her
         threats = incoming(obs, ship)
         if want is None:
             # the captain's usual helm, unless it would fly into a torpedo

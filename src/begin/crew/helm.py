@@ -36,6 +36,7 @@ HORIZON = 4.0          # seconds of prediction for range and facing
 THREAT_LOOK = 6.0      # seconds a torpedo is followed
 MARGIN = 150.0         # units beyond a torpedo's proximity fuse that still counts as too close
 THREAT_RANGE = 9000.0  # torpedoes further than this are ignored
+STANDOFF_MARGIN = 2.0  # [E] × her phaser reach: the least range the helm holds an armed ship at by default
 KNIFE_FIGHT = 1.5      # × the enemy's phaser range: inside this, a faster enemy is fought, not outrun
 TURN_COST = 0.8        # [E] score lost for turning right round (less for less): near-equal orders don't swing the helm
 REL_COURSES = (0.0, 30.0, -30.0, 60.0, -60.0, 90.0, -90.0, 135.0, -135.0, 180.0)
@@ -282,7 +283,7 @@ def support_range(obs: Observation, ship: Ship, c: ContactView) -> float | None:
         return ship.cls.banks_range * 0.6   # [E] disabling her, torpedoes held back: in to phaser range instead
     their_banks = c.cls.banks_range if c.cls is not None else 2200.0
     d = c.distance_to(ship.x, ship.y)
-    faster = c.cls is not None and c.cls.max_warp >= ship.max_attainable_warp
+    faster = c.cls is not None and c.cls.max_warp >= ship.max_attainable_warp and not _hobbled(obs, c)
     if faster and d < their_banks * KNIFE_FIGHT:
         return None
     spec = obs.content.torpedoes.get(loaded[0].loaded.ordnance)  # type: ignore[union-attr]
@@ -296,6 +297,39 @@ def support_range(obs: Observation, ship: Ship, c: ContactView) -> float | None:
         return None   # a faster ship can't be outrun: opening the range would only show it our stern
     return want
 
+
+
+def standoff_range(obs: Observation, ship: Ship, c: ContactView) -> float | None:
+    """[E] Where the helm holds an armed enemy when no objective sets the range: inside our torpedo reach and
+    outside her phasers, so the fight is fought at our range and she is crippled before she can answer. None when
+    she is already disarmed (then closing to finish her is safe), when we have no torpedoes to fight at range with,
+    or when a faster ship is already on top of us (she can't be held off: the knife-fight rule)."""
+    from .objectives import disabled
+
+    if c.cls is None or not c.visible or obs.is_hive(c.id) or c.cls.is_base or disabled(c, "weapons", obs):
+        return None
+    usable = [t for t in ship.tubes if t.intact and t.enabled]
+    if not usable or ship.torps_remaining <= 0:
+        return None
+    spec = obs.content.torpedoes.get(usable[0].load_ordnance or ship.cls.torpedo)
+    if spec is None:
+        return None
+    rules = obs.rules
+    their_banks = c.cls.banks_range
+    faster = c.cls.max_warp >= ship.max_attainable_warp and not _hobbled(obs, c)
+    if faster and c.distance_to(ship.x, ship.y) < their_banks * KNIFE_FIGHT:
+        return None
+    speed = spec.velocity * rules.units_per_warp
+    lo = speed * spec.arm_time * 1.3
+    hi = min(speed * (spec.arm_time + spec.max_time_fuse) * 0.9, speed * (spec.arm_time + 1.5))
+    return max(lo + 300.0, min(hi - 500.0, lo + (hi - lo) * 0.3), their_banks * STANDOFF_MARGIN)
+
+
+def _hobbled(obs: Observation, c: ContactView) -> bool:
+    """[E] Her engines are out: whatever her class can make, she can't run us down, so the range is ours to hold."""
+    from .objectives import disabled
+
+    return disabled(c, "propulsion", obs)
 
 
 def _torpedoes_held(obs: Observation, ship: Ship, c: ContactView) -> bool:
@@ -316,4 +350,4 @@ def _torpedoes_held(obs: Observation, ship: Ship, c: ContactView) -> bool:
     return hull is not None and hull <= DISABLE_TORPEDO_HULL
 
 
-__all__ = ["HelmPlan", "incoming", "plan_helm", "support_range", "threatened"]
+__all__ = ["HelmPlan", "incoming", "plan_helm", "standoff_range", "support_range", "threatened"]

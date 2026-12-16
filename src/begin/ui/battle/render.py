@@ -78,6 +78,7 @@ class RenderMixin(SceneState):
         shown = self._pick_card()
         cards = self._map_overlay_text(surf, shown)
         counsel_box = None
+        tbox: pygame.Rect | None = None
         if self.counsel_open and not obs.outcome.over:
             area = counsel_view.counsel_rect(self.map_rect)
             if self._proposal_height() and self.map_rect.right - area.right <= 300:
@@ -111,6 +112,10 @@ class RenderMixin(SceneState):
         area = self.map_rect.inflate(0, -lift).move(0, -lift // 2) if lift else self.map_rect
         if counsel_box is not None:      # subtitles keep to the open part of the map
             area = area.clip(pygame.Rect(counsel_box.right + 8, area.y, area.right - counsel_box.right - 8, area.height))
+        if tbox is not None:             # [E] and clear of the tactic's strip: beside it, or below it if narrow
+            beside = pygame.Rect(tbox.right + 8, area.y, area.right - tbox.right - 8, area.height)
+            area = area.clip(beside if beside.width >= 520 else
+                             pygame.Rect(area.x, tbox.bottom + 6, area.width, area.bottom - tbox.bottom - 6))
         st = self.stock() if self.stock_open else None
         floor = (stock_view.chips_top(self.map_rect, st) if st is not None
                  else stock_view.check_rect(self.map_rect, self.check).y if self.check is not None else None)
@@ -217,7 +222,9 @@ class RenderMixin(SceneState):
         corner. Returns the areas they cover, so ships' names keep off them."""
         r = self.map_rect
         t = self.obs.time
-        state = "PAUSED" if self.paused else f"{self.speed:g}×"
+        slow = self.check_slow
+        rate = min(self.speed, slow[1]) if slow is not None and self.speed == slow[0] else self.speed
+        state = "PAUSED" if self.paused else f"{rate:g}×"      # [E] a check-in's slow rate shows as it runs
         col = theme.CAUTION if self.paused else theme.GOOD
         theme.text(surf, f"Cycle {t:7.1f}", (r.x + 14, r.y + 10), theme.TEXT, 14, "mono")
         theme.text(surf, state, (r.x + 130, r.y + 10), col, 14, "mono", weight="medium")
