@@ -47,7 +47,7 @@ A captain who agrees to **withdraw** holds fire and leaves the field. Fire on th
 
 ## The comms panel
 
-On the map a call shows as a short wave of three amber arcs, `)))`, running once from whoever spoke to whoever is listening: from your ship to theirs when you hail, from theirs to yours when a captain calls you. While you wait for an answer, a slow amber ring pulses round their ship. Nothing stays drawn across the map, and nothing about it is a weapon.
+On the map a call shows as amber waves, like a wifi sign, just beside the ship that is calling and facing the ship she calls: beside yours when you hail, beside theirs when a captain calls you. The three arcs light up one after another, from the ship outward, for a couple of seconds, and yours keep sending while you wait for an answer. Nothing is drawn across the map, and nothing about it is a weapon.
 
 When you hail a ship, or a captain hails you, the comms card shows who is on the channel, their mood, and the last few words exchanged. Enemy ships whose captain you have heard from carry a small mood mark on the map: a red flame when enraged, amber when shaken, blue when wavering, and a white flag once they have surrendered. In a crowded fight the everyday moods (rage, wavering, calm) shrink to a small dot in the mood's colour, except on your target and the captain on the channel; a mood you can act on (shaken, broken, withdrawing, surrendered) always shows in full.
 
