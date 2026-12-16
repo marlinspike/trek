@@ -98,6 +98,10 @@ AI_FEINT_CYCLES = 6.0            # how long a feigned retreat runs before the sh
 AI_FEINT_TURN_CYCLES = 5.0       # how long it has to land its spread once it has turned
 # fighting to the ship's strengths [E]
 AI_SHIELD_HOLD = 3.0             # [E] cycles a fresh shield, once turned toward the enemy, is held there
+AI_SPRINT_RANGE = 20000.0        # [E] inside this, a ship held off at torpedo range runs her down flat out
+AI_SPRINT_JINK = 8.0             # [E] degrees each side of the bearing while sprinting: enough to spoil a lead
+AI_HEADLONG_PICK = 25.0          # [E] × target score for the ship a captain whose blood is up wants
+AI_HEADLONG_CLOSE = 0.7          # × our phaser range: inside it a headlong captain presses in as any would
 AI_KITE_MARGIN = 1.3             # × an enemy's phaser range: a torpedo boat keeps at least this far out
 AI_SHIELD_BACK_OFF = 35.0        # % effective on the shield facing the enemy: below it, turn a fresh one toward it
 # [E] an ally told (through the flagship's own orders) to disable a ship, not destroy her: Federation captains always
@@ -150,6 +154,7 @@ class AICaptain:
     order_seen: int = -1
     order_done: bool = False   # the current movement order has been carried out (tow delivered, party beamed)
     smart: bool = True         # [E] fight to the ship's strengths; False keeps Begin's weapon-dominance rule alone
+    sprints: bool = True       # [E] a hot-blooded navy runs down a ship that holds her off (not the player's officers)
     docking: bool = False      # [E] on the way to (or docked at) a friendly base for repairs
     pressing: bool = False     # [E] the fight stalled and we are the stronger side: close and finish it
     withdrawing: bool = False  # [E] the fight stalled and we are the weaker side: leave the field
@@ -254,7 +259,7 @@ class AICaptain:
         if m.terms == "withdraw" and not self.withdrawing and not ship.cls.is_base:
             self.withdrawing = self.retreating = True                  # [E] they agreed to leave over a hail
             self._log(obs, "agreed to withdraw: leaving the field, weapons cold")
-        if not self.retreating and dmg > threshold:
+        if not self.retreating and dmg > threshold and not m.headlong:   # [E] blood up: heedless of the damage
             self.retreating = True
             self._log(obs, f"morale broken: damage {dmg:.2f} > {threshold:.2f}; retreating")
         if self.retreating and not self.withdrawing and m.fear > 0.6 and not ship.cls.is_base:
@@ -458,6 +463,8 @@ class AICaptain:
             return 0.0      # the flagship disabled her and wants her spared
         if c.id == ship.mood.nemesis:
             score *= 1.0 + 1.5 * ship.mood.anger     # [E] the ship they blame for their friends
+            if ship.mood.headlong and c.visible:
+                score *= AI_HEADLONG_PICK            # [E] blood up: nobody else exists
         if c.id in probed:
             score *= 0.5
         if not c.visible:
@@ -529,7 +536,7 @@ class AICaptain:
             handled = True
         if not handled:
             helm = self._maneuver(obs, ship, c, st)
-            dodge = self._dodge(obs, ship, c, st)
+            dodge = None if self._headlong(ship, c) else self._dodge(obs, ship, c, st)
             if dodge is not None:
                 helm = dodge
             if helm is not None:
@@ -1066,8 +1073,45 @@ class AICaptain:
                 cross = (mate.x - c.x) * (ship.y - c.y) - (mate.y - c.y) * (ship.x - c.x)
                 brg = norm360(brg + (AI_FLANK_ANGLE if cross >= 0 else -AI_FLANK_ANGLE))
         if d > rng_ * 2.0:
+            if (self.sprints and self.smart and self.personality.doctrine.rage > 0 and d < AI_SPRINT_RANGE
+                    and self._kited(ship, c)):
+                return self._sprint(obs, ship, brg)
             return self._weave(obs, ship, brg, d)
         return self._helm(obs, ship, brg, c.warp + self.helm_aggression(obs, ship) * AI_APPROACH_WARP_AGGR)
+
+    def _headlong(self, ship: Ship, c: ContactView | None) -> bool:
+        """[E] Blood up (sim/systems/disposition.py) and the ship they blame in front of them."""
+        return (ship.mood.headlong and c is not None and c.id == ship.mood.nemesis and c.visible
+                and not self.retreating and not ship.cls.is_base)
+
+    def _charge_headlong(self, obs: Observation, ship: Ship, c: ContactView, d: float, brg: float) -> Command | None:
+        """[E] A hot-blooded captain who has lost their head: straight at her, flat out, no weave, no dodge, no fresh
+        shield turned, no breaking off to recharge. They get there fast, and they get there angry; but a ship coming
+        in on a straight line is the easiest torpedo shot there is."""
+        if self.style_phase:
+            self._phase(obs, ship, "", "blood up: going straight in")
+        if d <= ship.cls.banks_range * AI_HEADLONG_CLOSE:
+            return self._helm(obs, ship, brg, c.warp + self.helm_aggression(obs, ship) * AI_APPROACH_WARP_AGGR)
+        hard = ship.max_attainable_warp * (100 - max((x.damage for x in ship.drives), default=0)) / 100.0
+        return self._helm(obs, ship, brg, max(self.combat_speed(ship, obs), hard * ship.cls.warp_efficiency))
+
+    @staticmethod
+    def _kited(ship: Ship, c: ContactView) -> bool:
+        """[E] She is holding us off: not coming toward us, while we try to close."""
+        toward = ang_dist(c.course, bearing(ship.x - c.x, ship.y - c.y)) < 60.0
+        return c.warp < 0.5 or not toward
+
+    def _sprint(self, obs: Observation, ship: Ship, brg: float) -> Command | None:
+        """[E] Held off at torpedo range, a captain who wants her close stops weaving at cruising speed and runs
+        her down flat out, drives permitting: every cycle out there is another salvo taken without answer. The
+        drives' heat limit still applies, so the sprint can't last forever."""
+        flat_out = ship.max_attainable_warp * (100 - max((x.damage for x in ship.drives), default=0)) / 100.0
+        warp = max(self.combat_speed(ship, obs), flat_out * (0.5 if self.overheat_latch else 1.0))
+        jink = self.weave_side * AI_SPRINT_JINK
+        if obs.tick - self.weave_leg >= AI_WEAVE_CADENCE * obs.rules.ticks_per_cycle:
+            self.weave_leg = obs.tick
+            self.weave_side = -self.weave_side
+        return self._helm(obs, ship, brg + jink, warp)
 
     def _maneuver(self, obs: Observation, ship: Ship, c: ContactView | None,
                   st: AllyStanding | None = None) -> Command | None:
@@ -1129,6 +1173,8 @@ class AICaptain:
             if self.withdrawing and d >= AI_WEAVE_THREAT_RANGE:
                 return True, self._helm(obs, ship, norm360(brg + 180.0), ship.max_attainable_warp)   # [E] clear out
             return True, self._weave(obs, ship, brg + 180.0, d)
+        if self._headlong(ship, c) and (st is None or st.movement is None):
+            return True, self._charge_headlong(obs, ship, c, d, brg)
         if self.pressing and not st:
             return True, self._close_for_phasers(obs, ship, c, d, brg)
         if self.last_stand:

@@ -84,6 +84,8 @@ class EnemyView:
     engines_out: bool = False     # her drives are out, as the map judges it: she can't close or run [E]
     weapons_out: bool = False     # every weapon of hers we know of is out: she can't answer up close [E]
     weapons: tuple[int, int] | None = None   # her weapons still working, of all she has (when we've seen them)
+    hot_blooded: float = 0.0      # her navy's temper (doctrine `rage`): a sting from range or a taunt brings her in [E]
+    headlong: bool = False        # her blood is up: coming straight at the ship she blames, not dodging [E]
 
     @property
     def handle(self) -> str:
@@ -322,6 +324,8 @@ def _enemy(obs: Observation, s: Ship, c: ContactView, torp: TorpedoDef | None, h
         hunter=c.id in hunters, runner=c.id == runner, hive=hive, dormant=obs.dormant(c.id) if hive else 0.0,
         opening=obs.opening(c.id) if hive else "", weak_point=obs.weak_point(c.id) if hive else None,
         adapted=adapted, engines_out=eng, weapons_out=wout, weapons=wseen,
+        hot_blooded=doc.rage if doc is not None and c.identified and not hive else 0.0,
+        headlong=demeanour == "headlong",
     )
 
 

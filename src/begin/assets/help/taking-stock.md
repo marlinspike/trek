@@ -9,7 +9,7 @@ see: counsel, time, controls, sword-and-mind
 A fight moves fast. When you need to get a grip on it, press **Space**. The battle stops, and the map tells you what is going on:
 
 - **The whole fight comes into view.** The map eases out until every ship of ours and every enemy within reach is on it. When you go back to the fight, you get your own view back.
-- **Every enemy that matters gets a ring and a few words.** Red marks the most dangerous ships right now and amber the next ones. The words say what she is doing: *lining up torpedoes on us*, *closing on us, phasers in reach*, *alongside*, *going for Sirius*, *closing, now 6,000*, *hull 30%, falling back*, *standing off*. In a crowded fight only the ships that matter get words.
+- **Every enemy that matters gets a ring and a few words.** Red marks the most dangerous ships right now and amber the next ones. The words say what she is doing: *lining up torpedoes on us*, *closing on us, phasers in reach*, *coming headlong, not dodging* (a Klingon whose blood is up), *alongside*, *going for Sirius*, *closing, now 6,000*, *hull 30%, falling back*, *standing off*. In a crowded fight only the ships that matter get words.
 - **One line at the top left says how it is going.** It reads something like *Winning*, *Holding our own* or *Losing ground*, and adds *outgunned* when their side is stronger. Under it is how much damage our side dealt and took in the last half minute, and how many ships each side has. The bar shows the same split: our share in blue, theirs in red.
 - **Along the foot of the map are three tactics from your officers.** These are the same plans as their [[counsel|counsel]], each with its whole reason. The one under the pointer is drawn on the map as arrows: who would go for whom, who would pull back, and whom we would hail. An order that names no ship, such as *fire all torpedoes*, is drawn at our target, or at the only enemy in a duel.
 
@@ -25,7 +25,7 @@ The tactic you choose stays on screen, in a strip at the top left of the map. It
 
 After **30 seconds** of battle the officer checks in (after 15 in a duel, which is over sooner). Time drops to a quarter of its speed and a card opens low on the map with the verdict. Your own speed setting is left alone: the battle returns to it when the card closes, and choosing a speed while the card is open ends the slowdown at once. The verdicts are:
 
-- **It is working:** the ship it was mainly after has lost a real piece of her hull or a shield, or, for a tactic that goes for nobody in particular, we are dealing far more than we take.
+- **It is working:** the ship it was mainly after has lost a real piece of her hull or a shield, or her engines or weapons went out during the stretch (ones already out when it began don't count), or, for a tactic that goes for nobody in particular, we are dealing far more than we take.
 - **Partly working:** we are reaching some of the ships it went for, but not the main one.
 - **Slow going, Captain: we haven't reached her yet:** nothing has touched her hull, and her shields have hardly worn. The card says how far off she still is.
 - **Slow going:** we are reaching her (her shields are wearing down, or her hull is a little lower), but not hurting her much yet.

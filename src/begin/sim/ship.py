@@ -343,6 +343,8 @@ class Mood:
     said: str = ""                    # the last mood they let show: "" | "shaken" | "enraged" | "wavering"
     seen_lost: list[str] = field(default_factory=list)   # names of their side's ships they watched lost
     helpless_said: bool = False       # [E] they have spoken up once on finding their ship dead in the water
+    insult: float = 0.0               # [E] stings from beyond her reach and taunts, as a hot-blooded captain takes them
+    headlong: bool = False            # [E] blood up: going straight at their nemesis, heedless (disposition.py)
 
 
 @dataclass(slots=True, eq=False)

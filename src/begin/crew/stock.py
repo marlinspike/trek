@@ -95,6 +95,8 @@ def note_for(s: Situation, e: EnemyView, obs: Observation | None = None) -> tupl
         return "pulling out", False
     if not e.visible:
         return "lost on sensors" + (", likely cloaked" if e.cloaked_hint else ""), False
+    if e.headlong:
+        return f"coming headlong, not dodging, now {e.range:,.0f}", True
     in_her_band = e.her_env is not None and e.her_env[0] <= e.range <= e.her_env[1]
     target = _going_for(obs, e, s)
     if target == "us":
@@ -239,6 +241,7 @@ class Tactic:
     their_down0: tuple[int, ...] = ()   # shields down on each, then
     their_shield0: tuple[float | None, ...] = ()   # and their shields' mean strength
     names: tuple[str, ...] = ()                    # and their names, to say what became of them
+    their_out0: tuple[tuple[bool, bool, int | None], ...] = ()   # engines out, weapons out, weapons whole, then
 
 
 @dataclass(frozen=True)
@@ -303,8 +306,13 @@ def _measured(t: Tactic, s: Situation) -> Tactic:
     return replace(t, their_hull0=tuple(e.hull if e else None for e in es),
                    their_down0=tuple(_down(e) if e else 0 for e in es),
                    their_shield0=tuple(_shield(e) if e else None for e in es),
+                   their_out0=tuple(_outages(e) if e else (False, False, None) for e in es),
                    names=tuple(e.name if e else (t.names[i] if i < len(t.names) else "")
                                for i, e in enumerate(es)))
+
+
+def _outages(e: EnemyView) -> tuple[bool, bool, int | None]:
+    return e.engines_out, e.weapons_out, (e.weapons[0] if e.weapons is not None else None)
 
 
 def _down(e: EnemyView) -> int:
@@ -363,7 +371,11 @@ def _went(t: Tactic, i: int, e: EnemyView) -> tuple[str, bool, bool]:
         parts.append("weapons out")
     elif e.weapons is not None and e.weapons[0] < e.weapons[1]:
         parts.append(f"weapons {e.weapons[0]} of {e.weapons[1]}")
-    crippled = e.engines_out or e.weapons_out or (e.weapons is not None and e.weapons[0] < e.weapons[1])
+    # [E] only what this stretch did counts: engines already out when it began, coming back meanwhile, are not ours
+    eng0, wout0, whole0 = t.their_out0[i] if i < len(t.their_out0) else (False, False, None)
+    lost = e.weapons is not None and e.weapons[0] < (whole0 if whole0 is not None else e.weapons[1])
+    new_eng, new_wout = e.engines_out and not eng0, e.weapons_out and not wout0
+    crippled = new_eng or new_wout or lost
     reached = hit >= LANDED or down > 0 or worn >= WORN or crippled
     words = f"{e.name}: " + (", ".join(parts) if parts else "no reading")
     if e.her_phaser_range and e.range <= e.her_phaser_range and not e.weapons_out:
@@ -372,7 +384,7 @@ def _went(t: Tactic, i: int, e: EnemyView) -> tuple[str, bool, bool]:
         words += f"; still {e.range:,.0f} off"
     else:
         words += f"; {e.range:,.0f} off"
-    return words + ".", reached, hit >= 0.15 or down > 0 or e.engines_out or e.weapons_out
+    return words + ".", reached, hit >= 0.15 or down > 0 or new_eng or new_wout
 
 
 def check_in(t: Tactic, s: Situation, dealt: float, taken: float, plans: list[Plan]) -> CheckIn:

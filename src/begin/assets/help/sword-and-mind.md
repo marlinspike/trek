@@ -86,6 +86,8 @@ They will come to you. Most Klingon captains charge: a run to point-blank range,
 - Punish the break with phasers as they turn away and show you a new shield.
 - Their point defense is trigger-happy, so **bait** it: one torpedo first, the salvo a cycle later.
 - Watching their friends die makes them angry, not afraid. Expect the survivors to come for you.
+- **Their temper is their flaw.** A Klingon hit again and again from beyond her own guns' reach takes it as an insult, and a taunt over a hail stings worse. Angry enough, her captain goes **headlong** at the ship they blame: flat out, straight in, no dodging, no fresh shield turned toward you, no breaking off to recharge. The map marks her with a flame trailing two chevrons, Worf calls it, and Take stock says *coming headlong, not dodging*. A ship on a straight line is the easiest torpedo shot there is: meet her with full spreads all the way in, and take her weapons before she arrives. She still arrives fast and angry, with every bank charged, so don't bait one you can't stop. Worf offers it as a tactic: **Goad the Gargoyle into a charge**.
+- Held off at torpedo range, a Klingon who wants you close stops weaving and runs you down flat out, so a faster ship can't simply be kept away.
 - Don't demand a surrender. Offer a way to **withdraw** with honour.
 - Keep your distance from a beaten Klingon, who may ram or blow up the ship.
 

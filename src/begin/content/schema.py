@@ -233,6 +233,13 @@ class Doctrine:
     self_destruct: float
     prefers_disabling: bool
     styles: dict[str, float] = field(default_factory=dict)   # [E] signature tactics: chance a captain fights this way
+    # [E] how readily a sting from beyond her reach, or a taunt, sends a captain in headlong. Underscored: the AI's
+    # business, kept out of the remote catalogue (remote/schema.py skips such fields) so the protocol is unchanged
+    _rage: float = 0.0
+
+    @property
+    def rage(self) -> float:
+        return self._rage
 
 
 @dataclass(frozen=True, slots=True)

@@ -109,7 +109,8 @@ def test_callouts_panel_and_summary(scene) -> None:  # type: ignore[no-untyped-d
     said = [ln.text for ln in sc.log]
     assert any(t.startswith("Spock: Evading") or t.startswith("Spock: Closing on") for t in said)
     assert any(t.startswith("Seven of Nine: Salvo of") or t.startswith("Seven of Nine: One torpedo") for t in said)
-    assert not any(t.startswith("Worf:") for t in said)          # Seven is the one firing, and she says so
+    # Seven is the one firing, and she says so (Worf may still call a Klingon coming in headlong: test_hot_blood.py)
+    assert not any(t.startswith("Worf:") and "flat out" not in t for t in said)
     if not any(t.startswith("Wraith has been destroyed") for t in said):   # a heavy salvo can end it first
         assert any(t.startswith("Seven of Nine: That took") for t in said)
 
@@ -124,4 +125,5 @@ def test_without_an_objective_the_officer_flies_the_usual_way_but_still_dodges(c
         w.step()
         for a in crew.activity(w.observe(me.side)):
             seen.add(a.kind)
-    assert seen <= {"approach", "fight", "evade", "hold"} and "approach" in seen
+    # closing to or opening out to the range she holds (crew/helm.standoff_range) is the usual way too
+    assert seen <= {"approach", "fight", "evade", "hold", "close", "open"} and "approach" in seen

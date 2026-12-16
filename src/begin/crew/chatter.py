@@ -6,7 +6,7 @@ import math
 from typing import TYPE_CHECKING, Iterable
 
 from ..console.reports import morale_words
-from ..core.angles import bearing
+from ..core.angles import ang_dist, bearing
 from ..help.coach import HelpContext
 from ..sim.events import (
     ContactChanged, Event, HullHit, MoraleShift, ObjectiveEnded, PhaserFired, ProjectCompleted, ScanCompleted, ShipStatusChanged,
@@ -176,6 +176,12 @@ class Chatter:
         for c in obs.hostile_contacts():
             if not (c.visible and c.identified and c.cls is not None):
                 continue
+            if obs.demeanour(c.id) == "headlong":
+                if c.id not in self._headlong and not out:
+                    self._headlong.add(c.id)
+                    self._headlong_call(s, obs, c.id, out)
+                continue
+            self._headlong.discard(c.id)
             pic = picture(obs, c)
             if pic is None:
                 continue
@@ -211,6 +217,23 @@ class Chatter:
             if not self._voice(o, u.text, obs):
                 out.append(u)
         return out
+
+    def _headlong_call(self: Bridge, s: Ship, obs: Observation, ship_id: int, out: list[Utterance]) -> None:
+        """[E] Her captain has lost his head and is coming straight in: tactical calls the shot it gives us."""
+        o = self.crew.officer("tactical")
+        if o is None:
+            return
+        name = contact_name(obs, ship_id)
+        short = name.split(" (")[0]
+        c = obs.contact(ship_id)
+        at_us = c is not None and ang_dist(c.course, bearing(s.x - c.x, s.y - c.y)) < 30.0
+        whom = "straight at us" if at_us else "straight in"
+        u = (self._line(o, "headlong", target=name, short=short)
+             or self._say(o, f"{short} is coming {whom}, flat out, Captain. She's stopped evading: "
+                             "a full spread will find her."))
+        self._last_line[o.id] = self._last_any = obs.tick
+        if not self._voice(o, u.text, obs):
+            out.append(u)
 
     @staticmethod
     def _is_cloaked(obs: Observation, ship_id: int) -> bool:
