@@ -287,6 +287,9 @@ class BridgeMixin(SceneState):
         w = min(r.width - 16, max(420, min(int(r.width * 0.86), text_w + 76)))
         box = pygame.Rect(0, 0, w, 74 if p.choices else 56)
         box.midbottom = (r.centerx, r.bottom - 18)
+        held = self.printout_box
+        if held is not None and box.colliderect(held) and held.top - 8 - box.height >= r.y + 40:
+            box.bottom = held.top - 8         # a printout is up: the proposal waits above it, never over its text
         theme.shadow(surf, box, 6)
         glass = gfx.Surface(box.size, pygame.SRCALPHA)
         glass.fill((*theme.BG_PANEL_HI, 232))

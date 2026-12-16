@@ -108,7 +108,8 @@ class RenderMixin(SceneState):
                     self.ui.add(panel, lambda: self.run_console("I have the bridge"), "Take the bridge back")
         self.counsel_box = counsel_box
         cards.append(counsel_box)
-        self._draw_printout(surf)
+        printout = self.printout_box = self._draw_printout(surf)
+        cards.append(printout)
         self._draw_focus(surf)
         lift = self._proposal_height()
         area = self.map_rect.inflate(0, -lift).move(0, -lift // 2) if lift else self.map_rect
@@ -121,6 +122,8 @@ class RenderMixin(SceneState):
         st = self.stock() if self.stock_open else None
         floor = (stock_view.chips_top(self.map_rect, st) if st is not None
                  else stock_view.check_rect(self.map_rect, self.check).y if self.check is not None else None)
+        if printout is not None:         # spoken lines keep above a printout: never one text over another
+            floor = printout.y if floor is None else min(floor, printout.y)
         if floor is not None:            # [E] spoken lines keep above the tactics or the officer's report
             area = area.clip(pygame.Rect(area.x, area.y, area.width, max(0, floor - 8 - area.y)))
         if self.stage.subtitle:          # one card at a time: otherwise the line waits in the log
@@ -391,10 +394,11 @@ class RenderMixin(SceneState):
         self.ui.add(box, lambda: self.run_console("evasive off"), "End evasive manoeuvres (or give any helm order)")
         return box
 
-    def _draw_printout(self: BattleScene, surf: pygame.Surface) -> None:
-        """The latest Begin text display, in the map's lower-left corner."""
+    def _draw_printout(self: BattleScene, surf: pygame.Surface) -> pygame.Rect | None:
+        """The latest Begin text display, in the map's lower-left corner. Returns the area it covers, so the
+        subtitles keep clear of it."""
         if not self.printout:
-            return
+            return None
         size = 12
         lh = 15
         lines = self.printout[:max(1, min(30, (self.map_rect.height - 54) // lh))]
@@ -404,7 +408,7 @@ class RenderMixin(SceneState):
         r = pygame.Rect(self.map_rect.x + 12, self.map_rect.bottom - h - 12, w, h)
         theme.shadow(surf, r)
         panel = gfx.Surface(r.size, pygame.SRCALPHA)
-        panel.fill((*theme.BG_PANEL, 228))
+        panel.fill((*theme.BG_PANEL, 246))     # nearly solid: the map's scale bar mustn't show through the text
         surf.blit(panel, r)
         gfx.draw.rect(surf, theme.BORDER_HI, r, 1, border_radius=4)
         y = r.y + 8
@@ -413,6 +417,7 @@ class RenderMixin(SceneState):
             y += lh
         theme.text(surf, "Esc closes" + (" · live" if self.printout_cmd else ""), (r.right - 10, r.bottom - 17),
                    theme.TEXT_FAINT, 10, anchor="topright")
+        return r
 
     def _bottom(self: BattleScene, surf: pygame.Surface) -> None:
         r = self.bottom_rect
