@@ -172,6 +172,6 @@ def test_every_place_named_exists() -> None:
         elif kind == "voice":
             if rest not in {n for n, _ in VOICE_NOTICES}:
                 bad.append(f"{read} -> {where}")
-        elif kind not in ("service", "screen"):
+        elif kind not in ("service", "screen", "later"):
             bad.append(f"{read} -> {where} (no such place)")
     assert not bad, "remote/coverage.py names places the protocol doesn't have:\n" + "\n".join(bad)

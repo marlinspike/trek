@@ -117,6 +117,7 @@ The Pygame screen calls the session (session/interface.py) directly. Most member
 | --- | --- |
 | `allies`, `condition`, `counsel_goal`, `in_battle`, `in_command`, `inbound`, `lesson`, `live_chart`, `mission`, `named_orders`, `nearest_base`, `obs`, `observe`, `officer_activity`, `officer_name`, `officers`, `player`, `player_id`, `prefs`, `proposal`, `recording`, `repair_officer`, `running_order`, `ship_name`, `style`, `style_broken`, `tick_length`, `title`, `trust` | the picture |
 | `acc` | the screen's own clock, from the picture's tick |
+| `adopt` | not served yet: a tactic chosen while taking stock (phase 3, with stock) |
 | `close` | the server closes the battle when the last screen goes |
 | `comms` | the picture; channels.show and channels.dismiss |
 | `find_officer` | the screen looks in the picture's officers |
@@ -126,4 +127,7 @@ The Pygame screen calls the session (session/interface.py) directly. Most member
 | `situation` | the picture's mission |
 | `stock` | not served yet: taking stock (Space) comes to the Godot screen with its parity step (phase 3) |
 | `subscribe` | the news |
+| `tactic_check` | not served yet: the tactic's check-in (phase 3, with stock) |
+| `tactic_keep` | not served yet: carrying on after a check-in (phase 3, with stock) |
+| `tactic_view` | not served yet: the tactic's strip (phase 3, with stock) |
 | `update` | the server keeps the battle's clock |

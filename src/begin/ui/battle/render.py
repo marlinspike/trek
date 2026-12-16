@@ -93,6 +93,11 @@ class RenderMixin(SceneState):
             for c in sorted((c for c in cards if c is not None), key=lambda c: c.top):
                 if c.top > self.map_rect.y + 6 and c.left < span.right and c.right > span.left and c.bottom > top:
                     top = c.bottom + 4          # below the banners and corner cards it would cover
+            tv = self.crew.tactic_view() if not self.stock_open else None
+            if tv is not None:              # [E] the chosen tactic, above the officers' card
+                tbox = stock_view.draw_strip(surf, (left, top), officer_view.PANEL_W, tv)
+                cards.append(tbox)
+                top = tbox.bottom + 6
             if not self.stock_open:         # taking stock: the read sits where the officers' card would
                 panel = officer_view.draw_panel(surf, (left, top), acts,
                                                 self.crew.officer_name, obs.tick, obs.rules.ticks_per_cycle,
@@ -106,12 +111,21 @@ class RenderMixin(SceneState):
         area = self.map_rect.inflate(0, -lift).move(0, -lift // 2) if lift else self.map_rect
         if counsel_box is not None:      # subtitles keep to the open part of the map
             area = area.clip(pygame.Rect(counsel_box.right + 8, area.y, area.right - counsel_box.right - 8, area.height))
+        st = self.stock() if self.stock_open else None
+        floor = (stock_view.chips_top(self.map_rect, st) if st is not None
+                 else stock_view.check_rect(self.map_rect, self.check).y if self.check is not None else None)
+        if floor is not None:            # [E] spoken lines keep above the tactics or the officer's report
+            area = area.clip(pygame.Rect(area.x, area.y, area.width, max(0, floor - 8 - area.y)))
         if self.stage.subtitle:          # one card at a time: otherwise the line waits in the log
             cards.append(self.subs.draw(surf, area, self._keep_clear(p)))
         cards.append(self._draw_proposal(surf))
         self.stage.cards = [c for c in cards if c is not None]
+        if self.check is not None:
+            secs = max(0.0, self.check_until - time.monotonic())
+            stock_view.draw_check(surf, self.map_rect, self.check, self.ui, lambda: self.answer_check("next"),
+                                  lambda: self.answer_check("keep"), lambda: self.answer_check("stock"), secs,
+                                  f"{self.effective_speed():.2g}×")
         if self.stock_open:
-            st = self.stock()
             if st is None:
                 self.take_stock(False)
             else:

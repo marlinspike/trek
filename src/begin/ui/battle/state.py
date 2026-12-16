@@ -36,6 +36,7 @@ class Forward(Generic[T]):
 if TYPE_CHECKING:
     from ...console.complete import Completer
     from ...crew.proposals import Proposal
+    from ...crew.stock import CheckIn
     from ...session.interface import Campaign, Channels, Clock, Crew, Display, Orders, Session
     from ...session.command import Recording
     from ..microphone import Recorder
@@ -127,6 +128,7 @@ class SceneState:
     wheel: object | None
     counsel_open: bool
     stock_open: bool
+    check: CheckIn | None
     stock_was_paused: bool
     counsel_ran: dict[str, float]
     counsel_box: pygame.Rect | None

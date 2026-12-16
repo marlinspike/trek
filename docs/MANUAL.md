@@ -1025,7 +1025,8 @@ The page format is described in [Writing help pages](#topic-writing-help).
 
 | Key | Action |
 |---|---|
-| **Space** | While the fight runs: take stock (stop it and read it on the map, with three tactics on keys 1 to 3); press again to go back to the fight. While paused: run. See [Taking stock](#topic-taking-stock). |
+| **Space** | While the fight runs: take stock (stop it and read it on the map, with three tactics on keys 1 to 3); press again to go back to the fight. During an officer's check-in: take stock. While paused: run. See [Taking stock](#topic-taking-stock). |
+| **1** / **2** at a check-in | Take the officer's next tactic / keep at this one. See [Taking stock](#topic-taking-stock). |
 | **[** and **]** | Slower or faster: 0.25×, 0.5×, 1×, 2×, 4×. One cycle is one second at 1×. |
 
 #### Helm
@@ -3577,20 +3578,37 @@ See also: [Crew morale](#topic-morale), [Transporters and boarding](#topic-trans
 
 ### Taking stock
 
-*Press Space: the fight stops, the map shows the whole battle and what each enemy is doing, and your officers offer three tactics.*
+*Press Space: the fight stops, the map shows the whole battle and what each enemy is doing, and your officers offer three tactics. The one you choose stays on screen, and its officer reports on it after half a minute (15 seconds in a duel).*
 
 A fight moves fast. When you need to get a grip on it, press **Space**. The battle stops, and the map tells you what is going on:
 
 - **The whole fight comes into view.** The map eases out until every ship of ours and every enemy within reach is on it. When you go back to the fight, you get your own view back.
-- **Every enemy that matters gets a ring and a few words.** Red marks the most dangerous ships right now and amber the next ones. The words say what she is doing: *lining up torpedoes on us*, *closing on us, phasers in reach*, *alongside*, *going for Sirius*, *hull 30%, falling back*, *standing off*. In a crowded fight only the ships that matter get words.
+- **Every enemy that matters gets a ring and a few words.** Red marks the most dangerous ships right now and amber the next ones. The words say what she is doing: *lining up torpedoes on us*, *closing on us, phasers in reach*, *alongside*, *going for Sirius*, *closing, now 6,000*, *hull 30%, falling back*, *standing off*. In a crowded fight only the ships that matter get words.
 - **One line at the top left says how it is going.** It reads something like *Winning*, *Holding our own* or *Losing ground*, and adds *outgunned* when their side is stronger. Under it is how much damage our side dealt and took in the last half minute, and how many ships each side has. The bar shows the same split: our share in blue, theirs in red.
-- **Along the foot of the map are three tactics from your officers.** These are the same plans as their [counsel](#topic-counsel), each with its reason. The one under the pointer is drawn on the map as arrows: who would go for whom, who would pull back, and whom we would hail.
+- **Along the foot of the map are three tactics from your officers.** These are the same plans as their [counsel](#topic-counsel), each with its whole reason. The one under the pointer is drawn on the map as arrows: who would go for whom, who would pull back, and whom we would hail. An order that names no ship, such as *fire all torpedoes*, is drawn at our target, or at the only enemy in a duel.
 
 Press **1**, **2** or **3**, or click a tactic, and it runs exactly as if you had typed its steps, and the fight resumes. Press **Space** again, or **Esc**, to go back to the fight with nothing changed.
 
 The read uses only what your sensors and officers know. A ship lost on sensors says so, and a ship you have not scanned gives only what her movements show.
 
 Space takes stock only while the fight is running. When the battle is paused (every battle starts paused), Space runs it, as before. With no ship under command, or once the battle is over, Space simply pauses and resumes. The **Pause** button below the map always pauses without taking stock.
+
+#### Watching a tactic play out
+
+The tactic you choose stays on screen, in a strip at the top left of the map. It names the tactic and the officer whose plan it is, says how it is going (for a tactic against one ship, her hull and how many of her shields are down; otherwise what our side has dealt and taken since), and shows two bars: how far the tactic has got, and how long until its officer reports.
+
+After **30 seconds** of battle the officer checks in (after 15 in a duel, which is over sooner). Time drops to a quarter of its speed and a card opens low on the map with the verdict:
+
+- **It is working:** the ship it was mainly after has lost a real piece of her hull or a shield, or, for a tactic that goes for nobody in particular, we are dealing far more than we take.
+- **Partly working:** we are reaching some of the ships it went for, but not the main one.
+- **Slow going, Captain: we haven't reached her yet:** nothing has touched her hull, and her shields have hardly worn. The card says how far off she still is.
+- **Slow going:** we are reaching her (her shields are wearing down, or her hull is a little lower), but not hurting her much yet.
+- **It isn't working:** our hull has dropped sharply, or we are taking more than we deal.
+- **Done:** every ship it went for has surrendered or is pulling out. The officer says so as soon as it happens, without waiting out the half minute.
+
+Under the verdict are each target's hull and shields before and after, and what our side dealt and took. The officer also suggests what to do next, taken from the bridge's current counsel. Press **1** for that suggestion, **2** (or **Esc**) to keep at it, or **Space** to take stock and look at the whole fight again. If you do nothing, the card closes after a few seconds, time returns to its speed and the tactic carries on; its officer reports again after the next stretch, about that stretch alone.
+
+While the report or the tactics are up, spoken lines keep above them, so nothing your officers say is hidden.
 
 See also: [Counsel from the bridge](#topic-counsel), [Time, pause and quitting](#topic-time), [Keyboard and mouse](#topic-controls), [The sword and the mind](#topic-sword-and-mind).
 
