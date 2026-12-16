@@ -63,3 +63,11 @@ func test_a_name_that_must_move_keeps_its_side_and_takes_no_others_place() -> vo
 	assert_int(int(p.last[1])).is_not_equal(int(first[1]))
 	assert_bool(Labels.right_side(int(p.last[1]))).is_true()
 	assert_int(int(p.last[2])).is_equal(int(first[2]))
+
+
+func test_a_card_smaller_than_the_slack_hides_no_name_already_shown() -> void:
+	var p := Labels.new()
+	p.place([Labels.ask(5, Vector2(200, 150), 10, 40, 14, 3.0, false)], AREA, [])
+	# a mood mark a few pixels wide over her: shrunk by the slack it is nothing (no negative rectangle either)
+	var again := p.place([Labels.ask(5, Vector2(200, 150), 10, 40, 14, 3.0, false)], AREA, [], [Rect2(196, 146, 8, 8)])
+	assert_bool(again.has(5)).is_true()

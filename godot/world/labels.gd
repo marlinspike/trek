@@ -88,7 +88,8 @@ func place(asks: Array, area: Rect2, hulls: Array, keep_out: Array = []) -> Dict
 			continue                           # off the map: no half a name cut by its edge
 		var under := false
 		for k: Rect2 in keep_out:
-			if k.grow(-slack).has_point(at):
+			var inner := k.grow(-slack)        # a card smaller than the slack shrinks to nothing, as Pygame's inflate
+			if inner.size.x > 0.0 and inner.size.y > 0.0 and inner.has_point(at):
 				under = true                   # the ship is under a card: so is her name
 		if not under:
 			shown.append(a)
