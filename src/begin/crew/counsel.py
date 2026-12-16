@@ -122,6 +122,17 @@ def _fire_now(s: Situation, e: EnemyView, spread_ok: bool = True) -> list[Step]:
     return out
 
 
+def _weakness(e: EnemyView) -> str:
+    """Why she is ready for the finish, in a sentence."""
+    if e.weapons_out:
+        return "Her weapons are out."
+    if e.hull is not None and e.hull < 0.3:
+        return f"Her hull is down to {_pct(e.hull)}."
+    lame = "her engines are out" if e.engines_out else "most of her weapons are out"
+    opened = f"her hull is down to {_pct(e.hull)}" if e.hull is not None and e.hull < 0.5 else "a shield is down"
+    return f"She's opened up: {opened}, and {lame}."
+
+
 def _target(s: Situation, e: EnemyView, system: str = "") -> Step | None:
     if s.target == e.id and not system:
         return None
@@ -570,8 +581,9 @@ def _sword(s: Situation) -> Iterator[Move]:
                    f"the other {s.tubes_loaded - 1} a moment later while her banks recharge.",
                    [Step(f"bait {t.handle}", "one torpedo, then the rest")], 0.75, {**T, "science": 0.6}, "torpedoes")
     if (m is not None and m.her_phaser_range and s.phaser_range >= m.her_phaser_range and not m.hive
-            and (m.weapons_out or (m.hull is not None and m.hull < 0.3))):
-        # [E] into phaser range only once she can't answer there: her weapons gone, or her hull nearly so
+            and m.weakened):
+        # [E] into phaser range only once she is weakened: her weapons gone, her hull nearly so, or a shield down
+        # and her engines or most of her weapons out (crew/objectives.weakened)
         our_banks = s.banks
         their = m.cls.banks if m.cls else 0
         if our_banks >= their:
@@ -580,17 +592,16 @@ def _sword(s: Situation) -> Iterator[Move]:
                 steps.append(Step("fire all phasers spread 10", "phasers"))
             low = s.torps_left < max(1, s.tubes) * 2
             yield Move("close", "Close and finish her with phasers",
-                       ("Her weapons are out. " if m.weapons_out else f"Her hull is down to {_pct(m.hull)}. ")
+                       (_weakness(m) + " ")
                        + f"Our {our_banks} banks reach {_rng(s.phaser_range)} to her {their} at {_rng(m.her_phaser_range)}"
                        + (f", and we have only {s.torps_left} torpedoes left" if low else "")
                        + ". Up close the phasers hit hardest and she has no answer.",
                        steps, 0.5 + (0.2 if low else 0.0), {**T, "helm": 0.5, "engineering": 0.5 if low else 0.1}, "helm")
     for e in live:
-        if (e.hull is not None and e.hull < 0.35 and e.surrender_willingness >= 0.1 and not e.hive
-                and "capture" not in s.objectives and s.transporters > 0):
-            yield Move("prize", f"Take {the(e.name)} as a prize",
-                       f"Her hull is down to {_pct(e.hull)}. Open one shield, thin her crew through the gap and board "
-                       "her: a ship taken is a ship that fights for us.",
+        if e.boardable and "capture" not in s.objectives:
+            yield Move("prize", f"Board {the(e.name)}",
+                       f"{_weakness(e)} Open one shield, thin her crew through the gap and board her: a ship taken is "
+                       "a ship that fights for us.",
                        [Step(f"capture {e.handle}", "board and keep her")], 0.6, {**T, "science": 0.4}, "objective")
             break
     if s.allies and m is not None:
@@ -659,6 +670,16 @@ def _geometry(s: Situation) -> Iterator[Move]:
                        f"that she has only her phasers, which reach {_rng(hpr)}; ours reach {_rng(s.phaser_range)}.",
                        steps, 0.55 if m.range > her_lo else 0.35, {**H, "tactical": 0.5}, "helm")
     dark = [e for e in s.enemies if e.cloaked_hint and not e.visible and e.range < 25000]
+    lure = [e for e in dark if e.patient and e.range > 4000]
+    if lure and not s.inbound and s.top_warp > 2:
+        e = min(lure, key=lambda x: x.range)
+        away, w = norm360(e.bearing + 180.0), min(s.top_warp, 6.0)
+        yield Move("lure", f"Draw {the(e.name)} out: turn as if we're leaving",
+                   f"{e.faction.title()} captains wait under the cloak for a chance: a failing shield, a hurt ship, or "
+                   "one turning to leave. Turn away as if we're going and she strikes early, from far out, where her "
+                   "plasma has faded by the time it reaches us. Then she's in plain sight, and ours.",
+                   [Step(f"helm {away:.0f} warp {w:g}", "show her our stern")], 0.72, {**H, "science": 0.4}, "helm",
+                   voice={"helm": f"Draw {the(e.name)} out"})
     if dark and not s.evasive and not s.inbound and s.faction == "federation":
         yield Move("ready-evasive", "Evasive manoeuvres, ready for her",
                    f"The {dark[0].name} is under her cloak, last seen {_rng(dark[0].range)} off. She must decloak to "
@@ -833,14 +854,20 @@ def _knowledge(s: Situation) -> Iterator[Move]:
     cloaked = [e for e in s.enemies if e.cloaked_hint and not e.visible]
     if cloaked:
         e = min(cloaked, key=lambda e: e.range)
-        if s.deflector:
+        held = sum(1 for x in s.ship.tubes if x.loaded is not None and x.loaded.ordnance == "tachyon")
+        if held and e.range < 30000:
+            steps = [Step(f"tachyon spread {e.handle}", "fan the detectors")]
+            how = (f"Our {held} tachyon detector{'s are' if held > 1 else ' is'} loaded: I'll fan "
+                   f"{'them' if held > 1 else 'it'} where she should be by now, one on her track and the others to "
+                   "each side in case she turned. A burst that finds her lights her up for every ship of ours.")
+        elif s.deflector:
             steps = [Step(f"helm {e.bearing:.0f}", "turn toward her"), Step("pulse", "deflector pulse")]
             how = f"Turn to bearing {e.bearing:.0f} and pulse the deflector: it lights up a cloaked ship in the cone."
         elif "tachyon" in s.projects or any(o == "hunt" for o in s.objectives):
             steps, how = [], ""
         else:
             steps = [Step(f"hunt {e.handle}", "find her")]
-            how = "I'll build a tachyon detector, burst it where she should be, and target her for you."
+            how = "I'll build tachyon detectors, fan them where she should be, and target her for you."
         if steps:
             yield Move("hunt", f"Find {the(e.name)}", f"We lost {the(e.name)} at {_rng(e.range)}: she has cloaked. " + how,
                        steps, 0.9, {**S, "tactical": 0.4, "helm": 0.3}, "hunt")

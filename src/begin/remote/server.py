@@ -124,6 +124,7 @@ class Server:
         self._clock = time.monotonic()
         self._idle = 0.0
         self._dirty = False              # an order changed the game since the last pictures went
+        self._proposal_age: float | None = None   # the age of the officer's question in the last pictures sent
         self.stopped: str | None = None
         # the captain's spoken orders and the officers' voices, with the game's settings (defaults, voices off,
         # when there is no menu service to keep them)
@@ -425,7 +426,10 @@ class Server:
         news, self.news[:] = list(self.news), []
         tick = self.session.obs.tick
         now = time.monotonic()
-        moved = tick != self.ticks_sent or self._dirty
+        # an officer's question counts down in wall-clock time, not ticks: a new age is a new picture
+        age = self.session.proposal.age if self.session.proposal is not None else None
+        moved = tick != self.ticks_sent or self._dirty or age != self._proposal_age
+        self._proposal_age = age
         idle = not moved and now - self._idle >= IDLE_PICTURE
         self._dirty = False
         for s in list(self.screens):

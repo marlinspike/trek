@@ -32,13 +32,13 @@ where is the talon?
 hunt off
 ```
 
-- `hunt <ship>` (or `find`, `locate`, or telling an officer to find her) sets your science officer looking. They set up the tachyon detector and the deflector, burst the detector where she should be by now, and keep at it until she shows. Then she is your target, so you can fire at once. Nothing else is fired, and a hunt doesn't lift a cease fire.
+- `hunt <ship>` (or `find`, `locate`, or telling an officer to find her) sets your science officer looking. They set up the tachyon detector and the deflector, fan the detectors around where she should be by now, and keep at it until she shows. Then she is your target, so you can fire at once. Nothing else is fired, and a hunt doesn't lift a cease fire.
 - With no ship named, they look for the target you lost, else the nearest ship that has cloaked.
 - `where is <ship>?` gives the last fix without starting anything. `hunt off` calls the search off.
 
 Torpedoes still work against a ship you can't see. Fired at her, they fly to her last known position, and the bridge tells you how each shot ended: a hit (and she shows for a moment), a burst with nothing in reach, a round shot down, or a fuse run out with no sign of her.
 
-Better still, ask Spock and Seven for a [[tachyon]] detector torpedo. Its burst lights up cloaked ships long enough to target them. At short range, a [[deflector]] pulse ahead of the bow does the same job without using a tube.
+Better still, ask Spock and Seven for [[tachyon]] detector torpedoes. They make three at a time, and `tachyon spread` fans them around where she should be. A burst lights up cloaked ships long enough to target them. At short range, a [[deflector]] pulse ahead of the bow does the same job without using a tube.
 
 ## Plasma trails
 

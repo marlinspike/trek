@@ -31,6 +31,8 @@ CALLOUT_KINDS = ("evade", "close", "open", "fight", "bait", "salvo", "between", 
 CALLOUT_SETTLE = {"evade": 0.0, "bait": 0.0, "salvo": 0.0, "between": 0.0, "close": 2.0, "open": 2.0, "fight": 2.0,
                   "seeker": 0.0, "strike": 0.0}
 CALLOUT_GAP = 4.0
+ASIDES = frozenset({"bridge_target", "bridge_torpedoes"})   # the conn talking to the bridge: log only
+SPOKEN_CALLOUTS = ("evade", "bait")   # the steps said aloud; the rest are on the officers' card already, so log only
 CALLOUT_REPEAT = {"bait": 20.0, "salvo": 20.0, "between": 20.0, "phasers": 30.0, "close": 10.0, "open": 10.0,
                   "fight": 15.0, "hunt": 20.0, "evade": 5.0, "seeker": 10.0, "strike": 3.0}   # seconds before the same kind of step is said again
 CLOAK_REPEAT = 30.0         # seconds before a ship that cloaks again (after firing) is called again [E]
@@ -300,7 +302,9 @@ class Chatter:
                 continue
             self._step_said[a.officer_id] = a.kind
             self._callout_at[a.officer_id] = self._kind_said[(a.officer_id, a.kind)] = obs.tick
-            out.append(self._say(o, a.doing.rstrip(".") + "."))
+            u = self._say(o, a.doing.rstrip(".") + ".")
+            u.aside = a.kind not in SPOKEN_CALLOUTS
+            out.append(u)
         out.extend(self._knockouts(s, obs))
         return out
 
@@ -479,6 +483,7 @@ class Chatter:
             return
         u = self._line(o, event, **fill)
         if u is not None:
+            u.aside = event in ASIDES
             self._last_line[o.id] = self._last_any = obs.tick
             if not self._voice(o, u.text, obs):
                 out.append(u)
