@@ -115,6 +115,8 @@ def _icon(class_id: str, _hull_id: int, course: float, k: float, color: Color, f
                 gfx.draw.polygon(solid, (255, 255, 255, 255), pts)
     m = pygame.mask.from_surface(solid)
     t = ICON_SS                       # a one-pixel line once scaled down
+    if fill_alpha < HOLLOW_BELOW:
+        t = 2 * ICON_SS               # a lost ship is all outline: two pixels, so it holds on the gas
     m.to_surface(big, setcolor=(*color, 255), unsetcolor=None)
     hollow = fill_alpha < HOLLOW_BELOW
     _eroded(m, t).to_surface(big, setcolor=(0, 0, 0, 0) if hollow else (*fill, 255), unsetcolor=None)

@@ -14,7 +14,7 @@ from collections.abc import Sequence
 import pygame
 
 MUST = 100.0          # the cost of covering our ship or her target, against 1 for any other ship
-CLEARANCE = 12        # pixels kept between a card and what it keeps clear of
+CLEARANCE = 26        # pixels kept between a card and the centre of what it keeps clear of (a hull, not a point)
 LOW = 18              # a low card's gap above the map's bottom edge
 HIGH = 84             # a high card's gap below the map's top edge (clear of the banners there)
 

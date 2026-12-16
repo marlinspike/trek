@@ -24,7 +24,7 @@ from ..sim.terrain import Cloud, Terrain
 from . import gfx, theme
 from .camera import Camera
 
-UNITS = 125.0             # world units per texel of a cloud's art: fine enough that close in the wisps still have edges
+UNITS = 125.0             # world units per texel of a cloud's art and its gas (a tile spans 128,000 units)
 SHAPE_UNITS = 1000.0      # world units per sample of the cloud's shape (scaled up smoothly to UNITS)
 MARGIN = 0.3              # × the map's size: the part of the cloud scaled beyond each edge of the view
 SETTLE_FRAMES = 4         # while the zoom moves the last picture is stretched; it is rescaled once the zoom holds
@@ -33,6 +33,18 @@ TEXTURE_DIR = Path(__file__).resolve().parent.parent / "assets" / "nebula"   # b
 # the gas is added to the dark map: its texture is scaled by GLOW, so ships and words still stand out on it
 GLOW = (212, 212, 212)
 PLAIN_GLOW = (50, 32, 64)
+BRIGHT_ZOOM = 0.01         # zoomed out to here or further, the gas glows at full strength
+DIM_ZOOM = 0.05            # zoomed in to here or closer, it glows at CLOSE_LIGHT of that
+CLOSE_LIGHT = 0.5
+# close in, faint puffs of brighter gas hang in two layers that drift past at different rates as the view moves:
+# depth. They are big and soft (gas, not stars)
+MOTE_CELL = 2600.0         # world units: each cell of the sky holds a puff or two (fixed, so they stay put)
+MOTE_TURNS = 6             # the puffs are stretched along one of this many directions
+MOTE_ZOOM = (0.04, 0.08)   # the motes fade in across these zooms (map ranges of about 9,000 to 4,500)
+MOTE_DEPTHS = (0.8, 1.25)  # far motes drift slower than the map, near ones faster: × the map's own motion
+MOTE_MIN_GAS = 0.15        # motes only where there is this much gas
+MOTE_TINT = {"dust": (150, 112, 176), "ion": (104, 156, 196)}
+MOTE_LEVELS = 4            # brightnesses a mote is drawn at (sprites made once each)
 NAME_COLOUR = (150, 128, 168)
 
 
@@ -94,14 +106,21 @@ def paint(cloud: Cloud, seed: int = 0) -> tuple[pygame.Surface, float, float]:
     if gas is None:                               # no baked texture: a plain glow
         art.fill(PLAIN_GLOW)
     else:
-        tw, th = gas.get_size()
-        ox, oy = rng.randrange(tw), rng.randrange(th)   # each cloud shows its own part of the gas
-        for ty in range(-oy, size[1], th):
-            for tx in range(-ox, size[0], tw):
-                art.blit(gas, (tx, ty))
+        art.blit(_tiled(gas, size, rng), (0, 0))      # each cloud shows its own part of the gas
     art.fill(GLOW, special_flags=pygame.BLEND_RGB_MULT)
     art.blit(big, (0, 0), special_flags=pygame.BLEND_RGB_MULT)   # the cloud's own shape: gas only where it is
     return art, x0, y1
+
+
+def _tiled(tile: pygame.Surface, size: tuple[int, int], rng: random.Random) -> pygame.Surface:
+    """`tile` repeated over a surface of `size`, from a random point of it."""
+    out = pygame.Surface(size)
+    tw, th = tile.get_size()
+    ox, oy = rng.randrange(tw), rng.randrange(th)
+    for ty in range(-oy, size[1], th):
+        for tx in range(-ox, size[0], tw):
+            out.blit(tile, (tx, ty))
+    return out
 
 
 _TEXTURES: dict[str, pygame.Surface | None] = {}
@@ -128,6 +147,8 @@ class NebulaLayer:
         self._view: dict[int, tuple[float, tuple[float, float], tuple[float, float, float, float], pygame.Surface]] = {}
         self.builds = 0           # how often a picture was rescaled (the tests and the frame counters read it)
         self._zoom = 0.0          # the zoom of the last frame drawn, and for how many frames it has held
+        self._cells: dict[tuple[int, int, int], list[tuple[float, float, int, float]]] = {}   # motes by cell
+        self._sprites: dict[tuple[str, int, int, int, int], pygame.Surface] = {}
         self._still = 0
 
     def _ready(self, terrain: Terrain) -> None:
@@ -135,6 +156,7 @@ class NebulaLayer:
             self._for = terrain
             self._art = [(c, paint(c, i)) for i, c in enumerate(terrain.clouds)]
             self._view = {}
+            self._cells = {}
 
     def prepare(self, terrain: Terrain) -> None:
         """Paint the clouds now (a fraction of a second), so the battle's first frame does not wait on it."""
@@ -167,6 +189,67 @@ class NebulaLayer:
             _, (left, top), _, pic = got
             sx, sy = cam.to_screen(left, top)
             surf.blit(pic, (round(sx), round(sy)), special_flags=pygame.BLEND_RGB_ADD)
+        self._motes(surf, cam, terrain)
+
+    def _motes(self, surf: pygame.Surface, cam: Camera, terrain: Terrain) -> None:
+        """Close in: motes of gas in two layers at different depths, brighter where the gas is thicker."""
+        lo, hi = MOTE_ZOOM
+        fade = max(0.0, min(1.0, (cam.zoom - lo) / (hi - lo)))
+        if fade <= 0.0:
+            return
+        fade = fade * fade * (3.0 - 2.0 * fade)
+        r = cam.rect
+        kind = terrain.clouds[0].kind if terrain.clouds else "dust"
+        for layer, depth in enumerate(MOTE_DEPTHS):
+            k = cam.zoom * depth                     # screen pixels per world unit, for this layer
+            i0, i1 = math.floor((cam.cx - r.width / 2 / k) / MOTE_CELL), math.floor((cam.cx + r.width / 2 / k) / MOTE_CELL)
+            j0, j1 = math.floor((cam.cy - r.height / 2 / k) / MOTE_CELL), math.floor((cam.cy + r.height / 2 / k) / MOTE_CELL)
+            for i in range(i0, i1 + 1):
+                for j in range(j0, j1 + 1):
+                    for x, y, size, gas in self._cell(layer, i, j, terrain):
+                        level = min(MOTE_LEVELS - 1, int(gas * fade * MOTE_LEVELS))
+                        if gas * fade < 0.12:
+                            continue
+                        img = self._sprite(kind, layer, size, level, (i * 7 + j * 3 + layer) % MOTE_TURNS)
+                        sx = r.centerx + (x - cam.cx) * k
+                        sy = r.centery - (y - cam.cy) * k
+                        surf.blit(img, (round(sx) - img.get_width() // 2, round(sy) - img.get_height() // 2),
+                                  special_flags=pygame.BLEND_RGB_ADD)
+
+    def _cell(self, layer: int, i: int, j: int, terrain: Terrain) -> list[tuple[float, float, int, float]]:
+        """The motes of one cell of one layer: (x, y, size 0-2, gas there), the same every time."""
+        key = (layer, i, j)
+        got = self._cells.get(key)
+        if got is None:
+            if len(self._cells) > 20000:
+                self._cells.clear()
+            rng = random.Random(i * 73856093 ^ j * 19349663 ^ layer * 83492791)
+            got = []
+            for _ in range(rng.choice((0, 1, 1, 2))):
+                x, y = (i + rng.random()) * MOTE_CELL, (j + rng.random()) * MOTE_CELL
+                gas = terrain.gas(x, y)
+                if gas >= MOTE_MIN_GAS:
+                    got.append((x, y, rng.choice((0, 0, 1, 1, 2)) if layer else rng.choice((0, 0, 0, 1)), gas))
+            self._cells[key] = got
+        return got
+
+    def _sprite(self, kind: str, layer: int, size: int, level: int, turn: int) -> pygame.Surface:
+        """A puff of gas: a soft glow stretched along one of MOTE_TURNS directions, fainter on the far layer."""
+        key = (kind, layer, size, level, turn)
+        img = self._sprites.get(key)
+        if img is None:
+            rad = (44, 64, 90)[size] + 16 * layer
+            tint = MOTE_TINT.get(kind, MOTE_TINT["dust"])
+            strength = (0.10 if layer == 0 else 0.16) * (level + 1) / MOTE_LEVELS
+            ball = pygame.Surface((2 * rad + 2, 2 * rad + 2))
+            c = rad + 1
+            for n in range(rad, 0, -1):            # outer rings faint, the centre brightest
+                f = strength * (1.0 - (n - 1) / rad) ** 2
+                gfx.draw.circle(ball, tuple(int(v * f) for v in tint), (c, c), n)
+            long = pygame.transform.smoothscale(ball, (ball.get_width() * 2, ball.get_height()))
+            img = gfx.hires(pygame.transform.rotate(long, turn * 180.0 / MOTE_TURNS))
+            self._sprites[key] = img
+        return img
 
     def _stretch(self, surf: pygame.Surface, cam: Camera,
                  got: tuple[float, tuple[float, float], tuple[float, float, float, float], pygame.Surface]) -> None:
@@ -213,7 +296,19 @@ class NebulaLayer:
         if i1 <= i0 or j1 <= j0:
             return zoom, (left, top), serves, gfx.Surface((1, 1))
         crop = art.subsurface((i0, j0, i1 - i0, j1 - j0))
-        return zoom, (left, top), serves, _scaled(crop, size)
+        pic = _scaled(crop, size)
+        lit = round(255 * close_light(zoom))
+        if lit < 255:                   # close in the gas fills the view: dimmer, so ships and words hold on it
+            pic.fill((lit, lit, lit), special_flags=pygame.BLEND_RGB_MULT)
+        return zoom, (left, top), serves, pic
+
+
+def close_light(zoom: float) -> float:
+    """How bright the gas is drawn at `zoom`: full from afar, easing to CLOSE_LIGHT close in."""
+    if zoom <= BRIGHT_ZOOM:
+        return 1.0
+    t = min(1.0, math.log(zoom / BRIGHT_ZOOM) / math.log(DIM_ZOOM / BRIGHT_ZOOM))
+    return 1.0 - (1.0 - CLOSE_LIGHT) * t * t * (3.0 - 2.0 * t)
 
 
 def _scaled(img: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:

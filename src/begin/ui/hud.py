@@ -108,7 +108,7 @@ def _kv(surf: pygame.Surface, x: int, y: int, k: str, v: str, vcol: theme.Color 
     theme.text(surf, v, (x + w, y), vcol, 12, "mono")
 
 
-PORTRAIT_LIGHT = (128, 134, 146)   # the hand-built art under the damage diagram is dimmed to about half
+PORTRAIT_LIGHT = (176, 182, 194)   # the hand-built art under the damage diagram, a little dimmed
 
 
 def _portrait(class_id: str, k: float) -> pygame.Surface | None:
@@ -147,8 +147,7 @@ def hull_diagram(surf: pygame.Surface, ship: Ship, box: pygame.Rect, show_shield
         (px, py), = transform([sub.pos], cx, cy, 0.0, k)
         col = theme.health_color(sub.health, sub.destroyed)
         r = 3 if sub.kind not in (Kind.REACTOR, Kind.DRIVE) else 4
-        if art is not None and sub.intact:   # on her picture a sound system is a small quiet dot; the hurt stand out
-            r, col = r - 1, theme.dim(col, 0.75)
+        quiet = art is not None and sub.intact   # on her picture only hurt systems are marked (tips stay)
         if highlight and sub.kind in highlight:
             gfx.draw.circle(surf, theme.CAUTION, (int(px), int(py)), r + 3, 1)
         fixing = bool(repairing and sub.sid in repairing)
@@ -162,7 +161,8 @@ def hull_diagram(surf: pygame.Surface, ship: Ship, box: pygame.Rect, show_shield
             ui.add(pygame.Rect(int(px) - r - 3, int(py) - r - 3, 2 * r + 6, 2 * r + 6), on_click or (lambda: None), tip)
         if sub.kind == Kind.SHIELD:
             continue
-        gfx.draw.circle(surf, col, (int(px), int(py)), r)
+        if not quiet:
+            gfx.draw.circle(surf, col, (int(px), int(py)), r)
     if show_shields:
         rad = 58 * k
         for i, sh in enumerate(ship.shields):
@@ -388,18 +388,25 @@ class TargetPanel(Panel):
         if c.cls is not None:
             line = f"{c.cls.name} · " + line
         theme.text(surf, line, (rect.x + 12, y + 20), theme.TEXT_DIM, 12)
+        bears = sum(1 for b in ship.banks if bank_bears(ship, b, brg))
+        ready = sum(1 for b in ship.banks if bank_bears(ship, b, brg) and bank_ready(ship, b))
+        in_range = d <= ship.cls.banks_range
+        arc = theme.fit(f"Banks bearing {bears}/{len(ship.banks)} · charged {ready} · "
+                        f"{'in range' if in_range else 'out of range'}", 12, rect.width // 2 + 20)
+        # [E] the line on the left keeps clear of the banks on the right, whatever their words take
+        half = max(60, rect.width - 24 - theme.text_width(arc, 12) - 16)
         if c.solution > 0:
-            theme.text(surf, theme.fit(f"Firing solution from our seeker: {c.solution:.0f}s left", 12, rect.width // 2 - 24),
+            theme.text(surf, theme.fit(f"Firing solution from our seeker: {c.solution:.0f}s left", 12, half),
                        (rect.x + 12, y + 36), theme.mix(theme.EXHAUST, (255, 255, 255), 0.45), 12)
         elif c.exhaust:
             theme.text(surf, theme.fit("Cloaked: placed by her plasma trail, give or take "
-                                       f"{c.uncertainty:,.0f}", 12, rect.width // 2 - 24), (rect.x + 12, y + 36), theme.EXHAUST, 12)
+                                       f"{c.uncertainty:,.0f}", 12, half), (rect.x + 12, y + 36), theme.EXHAUST, 12)
         elif not c.visible:
-            theme.text(surf, theme.fit(f"Lost {c.age:.0f} cycles ago: position estimated", 12, rect.width // 2 - 24),
+            theme.text(surf, theme.fit(f"Lost {c.age:.0f} cycles ago: position estimated", 12, half),
                        (rect.x + 12, y + 36), theme.CAUTION, 12)
         aboard = obs.our_boarders(c.id) if c.visible else 0
         if aboard:
-            _boarding_line(surf, pygame.Rect(rect.x + 12, y + 36, rect.width // 2 - 24, 18), aboard, c)
+            _boarding_line(surf, pygame.Rect(rect.x + 12, y + 36, half, 18), aboard, c)
         # their shield facing us, and what of ours bears on her
         elif c.cls is not None and c.solution <= 0 and not c.exhaust and c.visible:
             aspect = norm360(bearing(ship.x - c.x, ship.y - c.y) - c.course)
@@ -411,13 +418,7 @@ class TargetPanel(Panel):
                 theme.text(surf, f"Shields open · {how}", (rect.x + 12, y + 36), theme.GOOD, 12)
             else:
                 theme.text(surf, f"Her shield {k + 1} faces us", (rect.x + 12, y + 36), theme.TEXT_DIM, 12)
-        bears = sum(1 for b in ship.banks if bank_bears(ship, b, brg))
-        ready = sum(1 for b in ship.banks if bank_bears(ship, b, brg) and bank_ready(ship, b))
-        in_range = d <= ship.cls.banks_range
-        arc = (f"Banks bearing {bears}/{len(ship.banks)} · charged {ready} · "
-               f"{'in range' if in_range else 'out of range'}")
-        theme.text(surf, theme.fit(arc, 12, rect.width // 2 + 20), (rect.right - 12, y + 36),
-                   theme.GOOD if in_range else theme.TEXT_DIM, 12, anchor="topright")
+        theme.text(surf, arc, (rect.right - 12, y + 36), theme.GOOD if in_range else theme.TEXT_DIM, 12, anchor="topright")
         # her systems: click one to aim at it
         bottom = rect.bottom - 30
         draw_systems(surf, pygame.Rect(rect.x + 10, y + 56, rect.width - 20, bottom - 6 - (y + 56)), hud, ship, c)

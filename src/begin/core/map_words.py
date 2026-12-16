@@ -68,7 +68,7 @@ def contact_note(solution: float, exhaust: bool, visible: bool, age: float, hive
     if hive_words is not None and visible:
         return Note(hive_words, "hive" if dormant > 0 else "hive-dim", "medium") if hive_words else None
     if not visible:
-        return Note(f"lost {age:.0f}s", "faint", "regular")
+        return Note(f"lost {age:.0f}s", "lost", "regular")
     return hobbled
 
 

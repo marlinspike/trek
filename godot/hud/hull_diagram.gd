@@ -6,9 +6,9 @@ extends RefCounted
 
 const FACINGS := [0.0, 60.0, 300.0, 120.0, 240.0, 180.0]   # shields 1-6, degrees off the bow (sim/ship.py)
 const ARC := 27.0
-## The hand-built art under the diagram is dimmed to about half (hud.PORTRAIT_LIGHT 128, 134, 146), squared to
+## The hand-built art under the diagram is a little dimmed (hud.PORTRAIT_LIGHT 176, 182, 194), raised to 2.2 for
 ## linear light because the HDR 2D screen multiplies colours in linear light.
-const PORTRAIT_LIGHT := Color(0.221, 0.243, 0.296)
+const PORTRAIT_LIGHT := Color(0.442, 0.476, 0.548)
 
 
 ## `ship` is her ShipFeed; `repairing` the system ids under repair. `numbers` writes each shield's strength.
@@ -31,9 +31,7 @@ static func draw(kit: PanelKit, ship: Dictionary, box: Rect2, now: float, number
 		var pos: Array = x.get("pos", [0, 0])
 		var p := (c + Vector2(float(pos[0]), -float(pos[1])) * k).floor()
 		var r := 4.0 if kind == "reactor" or kind == "drive" else 3.0
-		var quiet := art and bool(x.get("intact", false))   # on her picture a sound system is a small quiet dot
-		if quiet:
-			r -= 1.0
+		var quiet := art and bool(x.get("intact", false))   # on her picture only hurt systems are marked (tips stay)
 		if kind in highlight:
 			kit.draw_arc(p, r + 3.0, 0, TAU, 20, Look.CAUTION, 1.0, true)
 		var fixing := sid in repairing
@@ -44,8 +42,8 @@ static func draw(kit: PanelKit, ship: Dictionary, box: Rect2, now: float, number
 		var state := "destroyed" if destroyed else "intact" if bool(x.get("intact", false)) else "%d%%" % (100 - int(x.get("damage", 0)))
 		kit.add(Rect2(p - Vector2(r + 3, r + 3), Vector2(2 * r + 6, 2 * r + 6)), click,
 			"%s: %s%s" % [x.get("label", sid), state, " · under repair" if fixing else ""])
-		var dot := Look.health(_health(x), destroyed)
-		kit.draw_circle(p, r, Look.dim(dot, 0.75) if quiet else dot, true, -1.0, true)
+		if not quiet:
+			kit.draw_circle(p, r, Look.health(_health(x), destroyed), true, -1.0, true)
 	if not shields:
 		return
 	var rad := 58.0 * k

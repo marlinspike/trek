@@ -55,12 +55,14 @@ WRECK_MIN_K = 0.6          # [E] pixels per hull unit from which her wrecked sys
 WRECK_DAMAGE = 50.0        # [E] a system at least this hurt (as we know it) is marked on her art
 WRECK_CHAR = (34, 26, 24)
 WRECK_EMBER = (255, 136, 60)
-SPRITE_MIN_K = 0.9         # pixels per hull unit at which a ship is drawn with her baked art
+# pixels per hull unit from which a ship wears her baked art: every zoom, as hulls never shrink below 30 px [E]
+SPRITE_MIN_K = 0.3
 HULL_LIGHT_MAX = 0.8       # the most a hull is lit by weapon light (1 would wash her out)
 LIT_CACHE = 96             # lit copies of ship art kept, keyed by the art and the light's colour step
 _LIT: dict[tuple[pygame.Surface, tuple[int, ...]], pygame.Surface] = {}
+LOST_NOTE = (186, 176, 200)                  # [E] "lost 12s" under a lost contact
 NEBULA_NOTE = (200, 186, 226)                # [E] the line under our ship in a nebula: pale lavender, clear on the gas
-LOST_GREY = (150, 140, 160)                  # [E] what a lost contact's colour is greyed toward
+LOST_PALE = (226, 216, 238)                  # [E] a lost contact's colour is paled toward this: clear on the gas
 SHOWPIECE = HAND_BUILT                       # the hand-built art (showpiece.py); the rest is fleet_art.py
 TORP_TRAIL = 1.4          # cycles of exhaust a torpedo leaves behind it
 TORP_TRAIL_POINT = 0.05   # cycles between the points of a torpedo trail
@@ -161,7 +163,7 @@ def note_color(tone: str) -> theme.Color:
     """The map's colour for a tone of core/map_words.py."""
     return {
         "solution": theme.mix(theme.EXHAUST, (255, 255, 255), 0.45), "exhaust": theme.EXHAUST, "hive": theme.HIVE,
-        "hive-dim": theme.dim(theme.HIVE, 0.85), "faint": theme.TEXT_FAINT, "nebula": NEBULA_NOTE, "crew": theme.CREW,
+        "hive-dim": theme.dim(theme.HIVE, 0.85), "faint": theme.TEXT_FAINT, "nebula": NEBULA_NOTE, "lost": LOST_NOTE, "crew": theme.CREW,
         "alert": theme.dim(theme.ALERT, 0.9), "caution": theme.dim(theme.CAUTION, 0.9),
     }.get(tone, theme.TEXT)
 
@@ -571,7 +573,8 @@ class TacticalView:
     def _place_names(self) -> None:
         """Every name asked for this frame, placed in order of how much it matters, then drawn (see `labels`)."""
         asks = [a for a, _ in self._asks]
-        spots = self.labels.place(asks, self.cam.rect, self._hulls, self.keep_out)
+        keep = [*self.keep_out, self.scale_rect.inflate(8, 8)] if self.scale_rect.w else self.keep_out  # [E] off the scale
+        spots = self.labels.place(asks, self.cam.rect, self._hulls, keep)
         self._label_rects = [sp.rect for sp in spots.values()]
         n = len(asks)
         glide: dict[int, tuple[float, float]] = {}
@@ -1208,7 +1211,7 @@ class TacticalView:
             self._last.pop(c.id, None)
         color = theme.HOSTILE if c.identified else theme.UNKNOWN
         if not c.visible:                          # lost: a paler, greyer tone that still reads on the gas
-            color = theme.mix(theme.dim(color, 0.7), LOST_GREY, 0.35)
+            color = theme.mix(color, LOST_PALE, 0.55)
         art, rad = self._contact_art(surf, c, p, sx, sy, color, overlay)
         if c.visible:
             self._hulls.append((c.id, sx, sy, rad))
