@@ -236,6 +236,7 @@ func _draw() -> void:
 	_draw_countdowns()
 	var moods := Moods.marks(picture, view, motion, now, target)
 	_draw_moods(moods, all, player)
+	_draw_mission(all)
 	var named := _draw_names(all, grouped, target, player, Moods.rects(moods) + keep_out)
 	_draw_orders(all, player)
 	if tag != null:
@@ -1220,3 +1221,40 @@ func _draw_glow() -> void:
 		var r := px * 0.22 + 3.0
 		glow.draw_texture_rect(_soft, Rect2(stern - Vector2(r, r), Vector2(r, r) * 2.0), false,
 			director.capped(Color(c.r * 1.2, c.g * 1.2, c.b * 1.2, k)))
+
+
+## A ring and a word on the mission's ward and runner, so the captain can find the ship it is about, and the
+## escort's safe point (counsel_view.draw_marks).
+func _draw_mission(all: Dictionary) -> void:
+	var m: Variant = picture.get("session", {}).get("mission")
+	if not m is Dictionary or str(m.get("state", "")) != "open":
+		return
+	var marks: Array = []
+	var ward: Variant = m.get("ward_id")
+	if ward != null and all.has(int(ward)):
+		marks.append([int(ward), "WARD" if str(m.get("kind", "")) == "escort" else "STRICKEN", Look.FRIEND])
+	var runner: Variant = m.get("runner_id")
+	if runner != null and all.has(int(runner)):
+		marks.append([int(runner), "RUNNER", Look.CAUTION])
+	var clip := view.rect
+	var bold := Look.font("ui-semibold")
+	for mk: Array in marks:
+		var at: Vector2 = all[mk[0]]["at"]
+		if not clip.has_point(at):
+			continue
+		var col: Color = mk[2]
+		var r := 17.0 + 2.0 * sin(now * TAU / 2.0)
+		draw_arc(at, r, 0.0, TAU, 40, Look.dim(col, 0.8), 1.0, true)
+		var word := str(mk[1])
+		var half := bold.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x / 2.0 + 4.0
+		var lx := clampf(at.x, clip.position.x + half, clip.end.x - half)     # the word stays readable at the edge
+		var ty := maxf(clip.position.y + 2.0, at.y - r - 14.0)
+		draw_string(bold, Vector2(lx - half + 4.0, ty + bold.get_ascent(10)), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
+	if str(m.get("kind", "")) == "escort" and ward != null:
+		var to: Array = m.get("to", [0.0, 0.0])
+		var t := view.to_screen(float(to[0]), float(to[1]))
+		if clip.has_point(t):
+			draw_arc(t, 9.0, 0.0, TAU, 24, Look.dim(Look.GOOD, 0.7), 1.0, true)
+			var hw := bold.get_string_size("SAFETY", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x / 2.0
+			draw_string(bold, Vector2(t.x - hw, t.y + 12 + bold.get_ascent(10)), "SAFETY", HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
+				Look.dim(Look.GOOD, 0.9))

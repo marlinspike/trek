@@ -22,6 +22,16 @@ var proposal_box := Rect2()       # the proposal's card this frame (empty when n
 var type_line: Callable          # (words: String) -> void: put words in the order line for the captain to finish
 var keep_clear: Callable         # () -> Array of Vector2: our ship and her target, which a subtitle keeps off
 var shown := ""                   # the one transient card on the map this frame (stage.py): proposal, urgent, subtitle
+var counsel_open := false        # O: each officer's way forward from here, over the left of the map
+var plans: Array = []             # the counsel last sent (crew.counsel)
+var follow: Callable              # (plan: int, lines: Variant) -> void: run a plan, or some of its steps
+var close_counsel: Callable       # () -> void
+var counsel_box := Rect2()
+var _ran := {}                    # steps run from the panel: line -> when, for a moment's tick
+var mission_marks := []           # [screen point, word, colour] of the mission's ships, for the map to ring
+var _news: Variant = null         # the mission's (or lesson's) news as last seen (stage.news_key)
+var _news_left := 0.0             # seconds of the mission card's turn still to come
+var _mission_box := Rect2()       # where the mission strip was drawn: the pointer resting on it shows the card
 var _subs_now: Variant = null     # the subtitle showing: {speaker, text, colour, station, officer, urgent, shown, life}
 var _subs_waiting: Array = []
 var _born := 0.0
@@ -44,6 +54,12 @@ const FACTION_ACCENT := {"klingon": Color8(214, 74, 60), "romulan": Color8(70, 1
 const DEMANDS := [
 	["Demand surrender", "Lower your shields and prepare to be boarded. Your crew will be treated as prisoners of war."],
 	["Order them off", "Leave this sector now and we will hold our fire."]]
+const COUNSEL_W := 470.0          # counsel_view.PANEL_W
+const STATION_ACCENT := {"tactical": Color8(222, 128, 104), "helm": Color8(112, 168, 250),
+	"engineering": Color8(230, 186, 96), "science": Color8(110, 214, 184)}
+const MISSION_W := 360.0          # counsel_view.MISSION_W
+const MISSION_NEWS := 8.0         # seconds the mission card shows in full when it has news
+const KIND_WORD := {"rescue": "RESCUE", "escort": "ESCORT", "intercept": "INTERCEPT"}   # console/mission_words
 const BRIGHT := 1.5               # subtitles: seconds a new line is bright before it settles
 const FADE_IN := 0.15
 const FADE_OUT := 0.4
@@ -53,6 +69,8 @@ const MAX_WAITING := 3            # routine lines beyond this many waiting are d
 func _process(delta: float) -> void:
 	_clock += delta
 	_subs_update(delta)
+	if shown == "mission" and not _hovering():
+		_news_left = maxf(0.0, _news_left - delta)     # its turn runs only while it is the one shown
 	super(delta)
 
 
@@ -72,9 +90,18 @@ func _draw() -> void:
 	for b: Rect2 in boxes:
 		if b.position.x < at.x + PANEL_W and b.end.x > at.x and b.end.y > at.y:
 			at.y = b.end.y + 4             # below a banner it would cover
-	var panel: Variant = _activity(s, at)
-	if panel is Rect2:
-		boxes.append(panel)
+	counsel_box = Rect2()
+	if counsel_open and not _over():
+		var area := counsel_rect()
+		if s.get("proposal") is Dictionary and not typing and size.x - area.end.x <= 300.0:
+			area.size.y -= 74.0 + 14.0          # no room beside it: the proposal sits below the counsel
+		counsel_box = _counsel(area, str(s.get("counsel_goal", "")) if s.get("counsel_goal") != null else "",
+			bool(s.get("paused", false)))
+		boxes.append(counsel_box)
+	else:
+		var panel: Variant = _activity(s, at)
+		if panel is Rect2:
+			boxes.append(panel)
 	var card: Variant = _proposal(s)
 	if card is Rect2:
 		boxes.append(card)
@@ -84,10 +111,32 @@ func _draw() -> void:
 	var waiting := s.get("proposal") is Dictionary and not typing
 	var urgent := _subs_now is Dictionary and bool(_subs_now["urgent"])
 	var talk := _talking(s)
-	shown = "proposal" if waiting else ("comms" if talk else ("urgent" if urgent else ("subtitle" if _subs_now != null else "")))
+	var news: Variant = _news_key(s)
+	if news == null:
+		_news = null
+		_news_left = 0.0
+	elif news != _news:
+		_news = news
+		_news_left = MISSION_NEWS
+	var mission := news != null and (_news_left > 0.0 or _hovering())
+	shown = "counsel" if counsel_box.size.x > 0.0 else "proposal" if waiting else ("comms" if talk else ("urgent" if urgent else ("mission" if mission else
+		("subtitle" if _subs_now != null else ""))))
 	for b: Rect2 in boxes:
 		if b.end.x > size.x - 14.0 - CARD_W and b.end.y > corner_y and 6.0 < b.position.y and b.position.y < corner_y + 200.0:
 			corner_y = b.end.y + 4.0       # the corner cards start below a banner they would cover
+	var lesson: Variant = s.get("lesson") if s.get("mission") == null else null
+	var first: Variant = null
+	_mission_box = Rect2()
+	if lesson is Dictionary:
+		first = _lesson_card(lesson, Vector2(size.x - 14.0, corner_y + 4.0)) if shown == "mission" \
+			else _lesson_strip(lesson, Vector2(size.x - 14.0, corner_y + 4.0))
+	elif s.get("mission") is Dictionary and s.get("mission_words") is Dictionary:
+		first = _mission_card(s["mission"], s["mission_words"], Vector2(size.x - 14.0, corner_y + 4.0)) \
+			if shown == "mission" else _mission_strip(s["mission"], s["mission_words"], Vector2(size.x - 14.0, corner_y + 4.0))
+	if first is Rect2:
+		_mission_box = first
+		boxes.append(first)
+		corner_y = (first as Rect2).end.y
 	var comms: Variant = _comms_card(s, Vector2(size.x - 14.0, corner_y + 4.0)) if shown == "comms" \
 		else _comms_chip(s, Vector2(size.x - 14.0, corner_y + 4.0))
 	if comms is Rect2:
@@ -105,8 +154,10 @@ func _over() -> bool:
 # ------------------------------------------------------------------ the officers at work
 
 func _officer_name(id: String) -> String:
-	var o: Variant = picture.get("session", {}).get("officers", {}).get(id)
-	return str(o.get("name", id)) if o is Dictionary else id
+	for o: Dictionary in picture.get("session", {}).get("officers", {}).values():   # by station: find the officer
+		if str(o.get("id", "")) == id:
+			return str(o.get("name", id))
+	return id
 
 
 ## What each officer is doing: their name and job, the step they're on, and how the job stands.
@@ -232,9 +283,12 @@ func _proposal(s: Dictionary) -> Variant:
 		for c: Dictionary in choices:
 			sum += width_of(str(c.get("label", "")), 13) + 52.0
 		text_w = maxf(text_w, sum)
-	var w := minf(size.x - 16.0, maxf(420.0, minf(floorf(size.x * 0.86), text_w + 76.0)))
+	var r := Rect2(Vector2.ZERO, size)
+	if counsel_box.size.x > 0.0 and size.x - counsel_box.end.x > 300.0:     # the open part of the map, beside it
+		r = Rect2(counsel_box.end.x + 8.0, 0.0, size.x - counsel_box.end.x - 8.0, size.y)
+	var w := minf(r.size.x - 16.0, maxf(420.0, minf(floorf(r.size.x * 0.86), text_w + 76.0)))
 	var h := 74.0 if not choices.is_empty() else 56.0
-	var box := Rect2(roundf(size.x / 2.0 - w / 2.0), size.y - 18.0 - h, w, h)
+	var box := Rect2(roundf(r.get_center().x - w / 2.0), size.y - 18.0 - h, w, h)
 	_shadow(box)
 	_round(box, Color(Look.BG_PANEL_HI, 232.0 / 255.0), 6)
 	_round(box, edge, 6, false)
@@ -661,3 +715,329 @@ static func emblem(ci: CanvasItem, faction: String, c: Vector2, r: float) -> voi
 			pts = PackedVector2Array([c + Vector2(0, -k), c + Vector2(k * 0.7, k * 0.8), c + Vector2(0, k * 0.35),
 				c + Vector2(-k * 0.7, k * 0.8)])
 	ci.draw_colored_polygon(pts, acc)
+
+
+# ------------------------------------------------------------------ the mission and the lesson
+
+## What makes the mission card news: its state, kind, what it asks (numbers aside, so a closing range isn't news)
+## and its tone (time running short is); for a lesson, a new step (stage.news_key).
+func _news_key(s: Dictionary) -> Variant:
+	var m: Variant = s.get("mission")
+	var w: Variant = s.get("mission_words")
+	if m is Dictionary and w is Dictionary:
+		var digits := RegEx.create_from_string("[\\d,.]+")
+		return [m.get("state"), m.get("kind"), digits.sub(str(w.get("hint", "")), "#", true), w.get("tone")]
+	var lesson: Variant = s.get("lesson")
+	if lesson is Dictionary:
+		return ["lesson", int(lesson.get("step", 0))]
+	return null
+
+
+func _hovering() -> bool:
+	return _mission_box.size.x > 0.0 and _mission_box.has_point(mouse)
+
+
+func _mission_tone(w: Dictionary) -> Color:
+	return {"good": Look.GOOD, "caution": Look.CAUTION, "alert": Look.ALERT}.get(str(w.get("tone", "dim")), Look.TEXT_DIM)
+
+
+func _progress(r: Rect2, frac: float, col: Color) -> void:
+	_round(r, Look.BG_INPUT, 3)
+	if frac > 0.0:
+		_round(Rect2(r.position, Vector2(maxf(4.0, floorf(r.size.x * minf(1.0, frac))), r.size.y)), col, 3)
+
+
+## The mission card: the goal, how it stands, and what is in the way (counsel_view.draw_mission).
+func _mission_card(m: Dictionary, w: Dictionary, top_right: Vector2) -> Rect2:
+	var pad := 12.0
+	var inner := MISSION_W - 2.0 * pad
+	var col := _mission_tone(w)
+	var state := str(m.get("state", "open"))
+	var frac: Variant = w.get("frac")
+	var hint := str(w.get("hint", ""))
+	var hint_lines := wrap_lines(hint, 12, inner).slice(0, 2) if hint != "" else PackedStringArray()
+	var h := 24.0 + 22.0 + 18.0 + (12.0 if frac != null else 0.0) + 17.0 * hint_lines.size() + 8.0
+	var box := Rect2(top_right.x - MISSION_W, top_right.y, MISSION_W, h)
+	_shadow(box)
+	_round(box, Look.BG_PANEL_HI, 6)
+	var edge := col if state != "open" else Look.dim(Look.FRIEND, 0.7)
+	if state == "open" and col == Look.ALERT:
+		edge = Look.dim(Look.ALERT, 0.6).lerp(Look.ALERT, 0.5 + 0.5 * sin(_clock * TAU / 1.2))
+	_round(box, edge, 6, false)
+	draw_line(box.position + Vector2(10, 1), box.position + Vector2(46, 1), Look.FRIEND, 2.0)
+	var tag: String = {"open": "MISSION", "done": "MISSION · DONE", "failed": "MISSION · FAILED"}.get(state, "MISSION")
+	var kind := str(m.get("kind", ""))
+	text("%s  ·  %s" % [tag, KIND_WORD.get(kind, kind.to_upper())], box.position + Vector2(pad, 6), Look.TEXT_DIM, 11, "display")
+	var y := box.position.y + 24.0
+	text(_cut(str(m.get("title", "")), inner, 15, "ui-medium"), Vector2(box.position.x + pad, y), Look.TEXT, 15, "ui-medium")
+	y += 22.0
+	text(_cut(str(w.get("stand", "")), inner, 12), Vector2(box.position.x + pad, y), Look.TEXT if state == "open" else col, 12)
+	y += 18.0
+	if frac != null:
+		_progress(Rect2(box.position.x + pad, y, inner, 6), float(frac), Look.GOOD if state != "failed" else Look.ALERT)
+		y += 12.0
+	for ln in hint_lines:
+		text(ln, Vector2(box.position.x + pad, y), col, 12)
+		y += 17.0
+	return box
+
+
+## The mission card folded to one line while another card has the map; rest the pointer on it to see it all.
+func _mission_strip(m: Dictionary, w: Dictionary, top_right: Vector2) -> Rect2:
+	var col := _mission_tone(w)
+	var state := str(m.get("state", "open"))
+	var box := Rect2(top_right.x - MISSION_W, top_right.y, MISSION_W, 26)
+	_shadow(box)
+	_round(box, Look.BG_PANEL_HI, 6)
+	_round(box, col if state != "open" else Look.dim(Look.FRIEND, 0.6), 6, false)
+	var tag: String = {"open": "MISSION", "done": "DONE", "failed": "FAILED"}.get(state, "MISSION")
+	text(tag, box.position + Vector2(12, 7), Look.TEXT_DIM if state == "open" else col, 10, "display")
+	var x := box.position.x + 18.0 + width_of(tag, 10, "display")
+	var room := box.end.x - 12.0 - x
+	var title := str(m.get("title", ""))
+	var words := "%s  ·  %s" % [title, w.get("stand", "")] if state == "open" else title
+	if width_of(words, 12) > room:
+		words = title                       # how it stands only when it fits whole: the card has it all
+	text(_cut(words, room, 12), Vector2(x, box.position.y + 5), Look.TEXT, 12)
+	var frac: Variant = w.get("frac")
+	if frac != null:
+		_progress(Rect2(box.position.x + 8, box.end.y - 4, box.size.x - 16, 2), float(frac),
+			Look.GOOD if state != "failed" else Look.ALERT)
+	return box
+
+
+## A Shakedown Cruise stop's lesson: the step you are on and how to do it (lesson_view.draw_lesson).
+func _lesson_card(v: Dictionary, top_right: Vector2) -> Rect2:
+	var pad := 12.0
+	var inner := MISSION_W - 2.0 * pad
+	var steps: Array = v.get("steps", [])
+	var step := int(v.get("step", 0))
+	var learned := step >= steps.size()
+	var say := "Lesson learned" if learned else str(steps[step].get("say", ""))
+	var todo := "Fight on as you like." if learned else ("To do it: %s." % steps[step]["do"] if str(steps[step].get("do", "")) != "" else "")
+	var say_lines := wrap_lines(say, 12, inner).slice(0, 3)
+	var do_lines := wrap_lines(todo, 12, inner).slice(0, 2) if todo != "" else PackedStringArray()
+	var h := 24.0 + 22.0 + 12.0 + 17.0 * (say_lines.size() + do_lines.size()) + (4.0 if not do_lines.is_empty() else 0.0) + 8.0
+	var box := Rect2(top_right.x - MISSION_W, top_right.y, MISSION_W, h)
+	_shadow(box)
+	_round(box, Look.BG_PANEL_HI, 6)
+	_round(box, Look.dim(Look.CREW, 0.7), 6, false)
+	draw_line(box.position + Vector2(10, 1), box.position + Vector2(46, 1), Look.CREW, 2.0)
+	var tag := "LESSON  ·  LEARNED" if learned else "LESSON  ·  STEP %d OF %d" % [step + 1, steps.size()]
+	text(tag, box.position + Vector2(pad, 6), Look.TEXT_DIM, 11, "display")
+	var y := box.position.y + 24.0
+	text(_cut(str(v.get("title", "")), inner, 15, "ui-medium"), Vector2(box.position.x + pad, y), Look.TEXT, 15, "ui-medium")
+	y += 22.0
+	for i in steps.size():                  # one dot a step: filled when done, ringed for the one now
+		var c := Vector2(box.position.x + pad + 4 + i * 14, y + 5)
+		if i < step:
+			draw_circle(c, 4.0, Look.GOOD, true, -1.0, true)
+		elif i == step:
+			draw_arc(c, 4.0, 0.0, TAU, 16, Look.CREW, 1.0, true)
+		else:
+			draw_arc(c, 3.0, 0.0, TAU, 16, Look.dim(Look.TEXT_DIM, 0.6), 1.0, true)
+	y += 12.0
+	for ln in say_lines:
+		text(ln, Vector2(box.position.x + pad, y), Look.TEXT, 12)
+		y += 17.0
+	if not do_lines.is_empty():
+		y += 4.0
+		for ln in do_lines:
+			text(ln, Vector2(box.position.x + pad, y), Look.CREW, 12)
+			y += 17.0
+	return box
+
+
+func _lesson_strip(v: Dictionary, top_right: Vector2) -> Rect2:
+	var box := Rect2(top_right.x - MISSION_W, top_right.y, MISSION_W, 26)
+	_shadow(box)
+	_round(box, Look.BG_PANEL_HI, 6)
+	_round(box, Look.dim(Look.CREW, 0.6), 6, false)
+	text("LESSON", box.position + Vector2(12, 7), Look.TEXT_DIM, 10, "display")
+	var x := box.position.x + 18.0 + width_of("LESSON", 10, "display")
+	var steps: Array = v.get("steps", [])
+	var step := int(v.get("step", 0))
+	var words := "learned"
+	if step < steps.size():
+		words = str(steps[step].get("do", "")) if str(steps[step].get("do", "")) != "" else str(steps[step].get("say", ""))
+	text(_cut(words.substr(0, 1).to_upper() + words.substr(1), box.end.x - 12.0 - x - 40.0, 12),
+		Vector2(x, box.position.y + 5), Look.TEXT, 12)
+	text("%d/%d" % [mini(step, steps.size()), steps.size()], Vector2(box.end.x - 12, box.position.y + 5), Look.TEXT_DIM,
+		12, "mono", "topright")
+	return box
+
+
+# ------------------------------------------------------------------ the counsel
+
+## Where the counsel sits: over the left of the map, below the status line (counsel_view.counsel_rect).
+func counsel_rect() -> Rect2:
+	var w := minf(COUNSEL_W, maxf(320.0, floorf(size.x * 0.42)))
+	return Rect2(12, 36, w, size.y - 48)
+
+
+## At most `most` of `lines`; if some are left out the last one kept ends with an ellipsis (theme.clip_lines).
+func _clip_lines(lines: PackedStringArray, most: int, px: int, room: float) -> PackedStringArray:
+	if most <= 0:
+		return PackedStringArray()
+	if lines.size() <= most:
+		return lines
+	var kept := lines.slice(0, most)
+	kept[most - 1] = _cut(kept[most - 1] + " " + lines[most], room, px)
+	if not kept[most - 1].ends_with("…"):
+		kept[most - 1] = _cut(kept[most - 1].strip_edges() + "…", room, px)
+	return kept
+
+
+## The panel inside `area`, as tall as it needs: each officer's plan with its reasons and steps (draw_counsel).
+func _counsel(area: Rect2, goal: String, paused: bool) -> Rect2:
+	var inner := area.size.x - 28.0
+	var head_h := 58.0 if goal != "" else 34.0
+	var foot_h := 26.0
+	var most := 4
+	var blocks: Array = []
+	var heights: Array = []
+	var h := 0.0
+	while true:              # as many lines of each reason as the map has room for
+		blocks = _blocks(inner, most)
+		heights = []
+		for b: Array in blocks:
+			heights.append(22.0 + 20.0 + (b[1] as PackedStringArray).size() * 17.0 + 6.0 + (b[2] as Array).size() * 26.0 + 10.0)
+		h = head_h + _sum(heights) + maxi(0, blocks.size() - 1) * 8.0 + foot_h
+		if h <= area.size.y:
+			break
+		if most <= 0:         # still too tall: each plan shrinks to its title and All in, its steps in a tooltip
+			heights = []
+			for b: Array in blocks:
+				b[2] = []
+				heights.append(22.0 + 20.0 + (b[1] as PackedStringArray).size() * 17.0 + 10.0)
+			h = head_h + _sum(heights) + maxi(0, blocks.size() - 1) * 8.0 + foot_h
+			break
+		most -= 1
+	if blocks.is_empty():
+		h = head_h + 44.0 + foot_h
+	var box := Rect2(area.position, Vector2(area.size.x, minf(area.size.y, h)))
+	var pad := 14.0
+	_shadow(box)
+	_round(box, Color(Look.BG_PANEL, 236.0 / 255.0), 6)
+	_round(box, Look.BORDER_HI, 6, false)
+	text("COUNSEL", box.position + Vector2(pad, 10), Look.CREW, 12, "display")
+	var sub := "each officer's way forward from here" + ("" if paused else "  ·  live")
+	text(_cut(sub, inner - 110.0, 11), box.position + Vector2(pad + 80, 12), Look.TEXT_FAINT, 11)
+	var x_rect := Rect2(box.end.x - 26, box.position.y + 6, 20, 20)
+	text("×", x_rect.get_center(), Look.TEXT_DIM, 15, "ui", "center")
+	add(x_rect, func() -> void: if close_counsel.is_valid(): close_counsel.call(), "Close the counsel (O)")
+	var y := box.position.y + head_h
+	if blocks.is_empty():
+		text("Nothing to advise: no ship under command, or the fight is over.", Vector2(box.position.x + pad, y + 10),
+			Look.TEXT_DIM, 12)
+	var any_rows := false
+	for i in blocks.size():
+		var p: Dictionary = blocks[i][0]
+		var reason: PackedStringArray = blocks[i][1]
+		var rows: Array = blocks[i][2]
+		any_rows = any_rows or not rows.is_empty()
+		var bh: float = heights[i]
+		if y + bh > box.end.y - foot_h + 4.0:
+			text("%d more: make the window taller to see them" % (blocks.size() - i), Vector2(box.position.x + pad, y + 4),
+				Look.TEXT_FAINT, 11)
+			break
+		var acc: Color = STATION_ACCENT.get(str(p.get("station", "")), Look.CREW)
+		var card := Rect2(box.position.x + 8, y, box.size.x - 16, bh)
+		_round(card, Look.BG_PANEL_HI, 5)
+		_round(card, Look.dim(acc, 0.45), 5, false)
+		draw_line(Vector2(card.position.x + 1, card.position.y + 6), Vector2(card.position.x + 1, card.end.y - 7), acc, 3.0)
+		var tag := "%d  %s  ·  %s" % [i + 1, str(p.get("name", "")).to_upper(), str(p.get("perspective", "")).to_upper()]
+		text(_cut(tag, inner - 96.0, 10, "ui-semibold"), card.position + Vector2(12, 7), acc, 10, "ui-semibold")
+		var n := i
+		button(Rect2(card.end.x - 82, card.position.y + 5, 74, 20), "All in  %d" % (i + 1), func() -> void: _follow(n, null),
+			"Run all of %s's plan" % p.get("name", ""), false, acc, 11)
+		text(_cut(str(p.get("title", "")), inner - 20.0, 15, "ui-medium"), card.position + Vector2(12, 24), Look.TEXT, 15, "ui-medium")
+		var steps: Array = p.get("steps", [])
+		if rows.is_empty() and not steps.is_empty():
+			var all_steps := PackedStringArray()
+			for st: Dictionary in steps:
+				all_steps.append(str(st.get("line", "")))
+			add(Rect2(card.position.x + 8, card.position.y + 22, card.size.x - 100, 22), func() -> void: pass,
+				str(p.get("reason", "")) + "  Steps: " + "; ".join(all_steps))
+		elif reason.is_empty() or reason[-1].ends_with("…"):
+			add(Rect2(card.position.x + 8, card.position.y + 22, card.size.x - 100, 22), func() -> void: pass,
+				str(p.get("reason", "")))
+		var ry := card.position.y + 46.0
+		for ln in reason:
+			text(ln, Vector2(card.position.x + 12, ry), Look.TEXT_DIM, 12)
+			ry += 17.0
+		ry += 6.0
+		var k := 0
+		for row: Array in rows:
+			var x := card.position.x + 12.0
+			for cell: Array in row:
+				var st: Dictionary = steps[k]
+				k += 1
+				var chip := Rect2(x, ry, float(cell[1]), 21)
+				var line := str(st.get("line", ""))
+				var done := _clock - float(_ran.get(line, -99.0)) < 2.5
+				var hover := chip.has_point(mouse)
+				_round(chip, Look.BG_INPUT.lerp(acc, 0.3 if done else (0.16 if hover else 0.0)), 4)
+				_round(chip, acc if hover or done else Look.BORDER, 4, false)
+				text(str(cell[0]), chip.position + Vector2(9, 4), Look.TEXT if not done else acc, 11, "mono")
+				add(chip, func() -> void: _follow(n, line), "%s: run just this step" % st.get("label", ""))
+				x += float(cell[1]) + 6.0
+			ry += 26.0
+		y += bh + 8.0
+	var hint := "click a step to run it" if any_rows or blocks.is_empty() else "hover a plan for its steps"
+	text(_cut("O closes  ·  1–4 all in  ·  %s  ·  'counsel <goal>' aims it" % hint, inner, 11),
+		Vector2(box.position.x + pad, box.end.y - 20), Look.TEXT_FAINT, 11)
+	if goal != "":
+		var g := Rect2(box.position.x + 14, box.position.y + 32, box.size.x - 28, 20)
+		_round(g, Look.BG_INPUT.lerp(Look.CREW, 0.18), 10)
+		text(_cut("GOAL  ·  " + goal, g.size.x - 40.0, 11, "ui-semibold"), g.position + Vector2(10, 3), Look.CREW, 11, "ui-semibold")
+		var x := Rect2(g.end.x - 22, g.position.y, 20, 20)
+		text("×", x.get_center(), Look.TEXT_DIM, 13, "ui", "center")
+		add(x, func() -> void: if link != null: link.request("crew.counsel_order", {"words": null}),
+			"Clear the goal: counsel for the whole fight")
+	return box
+
+
+## Each plan with its reason cut to `most` lines and its steps laid out in rows of chips: [plan, lines, rows].
+func _blocks(inner: float, most: int) -> Array:
+	var out: Array = []
+	for p: Dictionary in plans:
+		var reason := _clip_lines(wrap_lines(str(p.get("reason", "")), 12, inner - 8.0), most, 12, inner - 8.0)
+		var rows: Array = [[]]
+		var x := 0.0
+		for st: Dictionary in p.get("steps", []):
+			var label := _cut(str(st.get("line", "")), inner - 30.0, 11, "mono")
+			var w := width_of(label, 11, "mono") + 18.0
+			if not (rows[-1] as Array).is_empty() and x + w > inner - 8.0:
+				rows.append([])
+				x = 0.0
+			(rows[-1] as Array).append([label, w])
+			x += w + 6.0
+		if (rows[-1] as Array).is_empty():
+			rows.pop_back()
+		out.append([p, reason, rows])
+	return out
+
+
+static func _sum(xs: Array) -> float:
+	var t := 0.0
+	for x: Variant in xs:
+		t += float(x)
+	return t
+
+
+## Keys 1 to 4 while the counsel is open, or a click: all of an officer's plan, or one step of it.
+func _follow(i: int, line: Variant) -> void:
+	if i < 0 or i >= plans.size() or not follow.is_valid():
+		return
+	var lines: Array = [line] if line != null else plans[i].get("lines", [])
+	for ln: Variant in lines:
+		_ran[str(ln)] = _clock
+	follow.call(i, [line] if line != null else null)
+
+
+func follow_plan(i: int) -> bool:
+	if not counsel_open or i < 0 or i >= plans.size():
+		return false
+	_follow(i, null)
+	return true

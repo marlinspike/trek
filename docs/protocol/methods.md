@@ -1,6 +1,6 @@
 # Game server methods
 
-Protocol version 7. Written by `python -m begin.remote.reference` from the server's own tables; don't edit by hand. README.md in this folder explains how a screen connects and what each kind of message is for; schema.json describes every value in a picture and in the news.
+Protocol version 8. Written by `python -m begin.remote.reference` from the server's own tables; don't edit by hand. README.md in this folder explains how a screen connects and what each kind of message is for; schema.json describes every value in a picture and in the news.
 
 ## What the server sends
 

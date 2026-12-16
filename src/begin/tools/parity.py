@@ -81,6 +81,8 @@ MOMENTS: tuple[Moment, ...] = (
            ((2.0, "delegate helm"), (2.0, "evasive on")), note="the officers at work, the evasive banner"),
     Moment("conn", ("C8",), ("preset", "dreadnought-duel"), 12.0, ((2.0, "number one, you have the conn"),),
            note="an officer has the conn"),
+    Moment("counsel", ("C5",), ("preset", "dreadnought-duel"), 20.0, ((18.0, "key o"),),
+           note="the officers' counsel open over the map (O)"),
 )
 
 

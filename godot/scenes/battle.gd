@@ -69,6 +69,8 @@ var _captain_paused := false
 var _battle_args := PackedStringArray()
 var _restarts := 0                # times the game was started again after it stopped part way through a battle
 const QUIT_SETTLE := 0.25        # seconds the audio is given to let go of its sounds before quitting
+const COUNSEL_EVERY := 0.5       # seconds between re-reads of the officers' plans while the counsel is open
+var _counsel_age := 0.0
 const MAX_RESTARTS := 3
 const PAN_STEP := 80.0            # pixels an arrow key moves the map (battle/input._pan)
 
@@ -190,6 +192,11 @@ func _build_ui() -> void:
 	proposal.say = func(words: String) -> void: link.request("orders.say", {"text": words})
 	proposal.keep_clear = _keep_clear
 	proposal.type_line = _type_line
+	proposal.follow = func(i: int, lines: Variant) -> void:
+		link.request("crew.follow", {"plan": i, "lines": lines})
+		if lines == null:
+			proposal.counsel_open = false      # all in: the orders are given, the battle runs on at your speed
+	proposal.close_counsel = func() -> void: _toggle_counsel(false)
 	ui.add_child(proposal)
 	mic_pill = MicPill.new()
 	ui.add_child(mic_pill)
@@ -365,6 +372,9 @@ func _refresh_printout(p: Dictionary) -> void:
 
 ## A console order that belongs to the screen, not the game (session/news.Request).
 func _request(name: String, value: Variant) -> void:
+	if name == "counsel":
+		_toggle_counsel(null if value == null else str(value) == "on")
+		return
 	if name == "hud" and not (value is String and str(value).begins_with("jolt")):
 		if value != null:
 			side.hud_detail = str(value) == "detail"
@@ -547,6 +557,10 @@ func _process(delta: float) -> void:
 			_slow.append([snappedf(now, 0.01), link.picture.get("tick", 0), snappedf(ms, 0.1)])
 	_last_frame_usec = usec
 	now += delta
+	if proposal != null and proposal.counsel_open:
+		_counsel_age += delta
+		if _counsel_age >= COUNSEL_EVERY:
+			_ask_counsel(false)
 	if args.has("lockstep") and link.state == "connected" and not link.picture.is_empty():
 		_run_script()
 		if not _skipped:                   # --skip=seconds: play the battle up to there before the first frame
@@ -767,7 +781,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_N:
 			_answer(false, 0)
 		KEY_1, KEY_2, KEY_3, KEY_4:
-			_answer(true, k.keycode - KEY_1)
+			if not proposal.follow_plan(k.keycode - KEY_1):   # the counsel's plans come before a proposal's choices
+				_answer(true, k.keycode - KEY_1)
+		KEY_O:
+			_toggle_counsel(null)
 		KEY_Q:
 			map.show_arcs = not map.show_arcs       # each bank's firing arc (tactical.show_arcs)
 		KEY_C:
@@ -782,13 +799,30 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_I:
 			side.toggle_view("damage")
 		KEY_ESCAPE:
-			if side.view != "":
+			if proposal.counsel_open:
+				_toggle_counsel(false)
+			elif side.view != "":
 				side.view = ""
 			elif not side.printout.is_empty():
 				_printout([], null, true)
 		KEY_M:
 			sounds.muted = not sounds.muted
 			voice.set_muted(sounds.muted)           # M hushes the bridge with everything else
+
+
+## O, or 'counsel': each officer's way forward over the left of the map. Opening asks for fresh plans;
+## while open they are re-read every COUNSEL_EVERY seconds (the officers' own cache decides when they rethink).
+func _toggle_counsel(on: Variant) -> void:
+	proposal.counsel_open = (not proposal.counsel_open) if on == null else bool(on)
+	if proposal.counsel_open:
+		_ask_counsel(true)
+
+
+func _ask_counsel(force: bool) -> void:
+	_counsel_age = 0.0
+	link.request("crew.counsel", {"force": force}, func(plans: Variant, _err: Variant) -> void:
+		if plans is Array:
+			proposal.plans = plans)
 
 
 func _answer(yes: bool, choice: int) -> void:
