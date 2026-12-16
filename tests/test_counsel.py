@@ -247,7 +247,9 @@ def test_the_runner_never_outpaces_her_orders(content, tmp_path) -> None:  # typ
 
 
 def test_spock_offers_an_intercept_course_for_the_runner(content, tmp_path) -> None:  # type: ignore[no-untyped-def]
-    s = _session(content, tmp_path, "runner", seed=6)
+    # a Klingon runner: a Romulan one now keeps her cloak and her tubes quiet while she runs (doctrine `fire`), so
+    # sensors may not hold her at all without a tachyon sweep
+    s = _session(content, tmp_path, "runner", seed=1)
     for _ in range(30):                     # until sensors hold her (a Romulan runner may cloak for a while)
         _run(s, 1)
         mv = s.mission()

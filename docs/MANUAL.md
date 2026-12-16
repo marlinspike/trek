@@ -120,14 +120,14 @@ Starfleet point defense is disciplined: one bank for each incoming torpedo, with
 
 ### The Klingon Empire
 
-Klingons fight up close. Their phasers are their main weapon, and many of their captains favour **the charge**:
+Klingons want to fight up close. They bring a phaser to a torpedo fight: their phasers are their main weapon, and many of their captains favour **the charge**:
 
 1. a full-speed run to point-blank range
 2. an alpha strike
 3. a break away to recharge
 4. the same again
 
-Their crews start a fight in higher spirits than Starfleet's and hold under fire. Watching their allies die makes Klingon captains **angry**, not afraid. They fight harder and go after the ship that did it.
+Klingons bring a phaser to a torpedo fight: they don't hold a face-off, they close for the knife fight and keep their tubes for point-blank range. Their crews start a fight in higher spirits than Starfleet's and hold under fire. Watching their allies die makes Klingon captains **angry**, not afraid. Anger brings them in faster still, flat out, firing heavier salvos, sooner, at the ship that did it. They fight as a pack, and turn on whoever is hurting one of their own.
 
 They almost never surrender. When beaten, a Klingon crew may ram you or blow up their own ship, so keep your distance from a dying Klingon. Their point defense is trigger-happy. Several banks fire at a single torpedo, which is exactly what makes them easy to **bait** (see [Disabling or taking out enemy ships](#topic-disable)).
 
@@ -160,6 +160,16 @@ The Borg are not a navy, and none of the usual rules apply to them:
 
 Trading shots with the Borg loses. You win by learning them first and then striking hard. They have a whole page of their own: [Fighting the Borg](#topic-borg).
 
+### Torpedoes are few
+
+Space battles are not hailstorms of torpedoes. A warship carries a few dozen rounds; the Enterprise carries thousands, and she has the finest crew in the fleet, so nobody spends torpedoes better than you. Phasers recharge without end as long as the ship has power. That decides how every captain fights:
+
+- **The face-off.** A disciplined captain doesn't just close in, where your torpedoes are deadliest. They hold you at a distance, or lure you after them, and work at you with a torpedo or two. They close for the phaser kill only once there is less danger: when you are weakened, or your tubes are knocked out. Guard your tubes. When Worf reports them out, expect every patient enemy on the field to come in. Your own officers fight the same way: they count every round an enemy fires, and once her magazine is down to her last salvo they close in for the kill.
+- **Each power pulls the trigger its own way.** Starfleet escorts fire measured half salvos and keep a quarter of their magazine for the moment that counts; the Enterprise, with thousands of rounds and the finest crew, fires whole salvos, which swamp point defense. Klingons hold their tubes for the knife fight and fire heavier and faster in anger. Romulans wait for one sure strike. Orions fire early and often, a tube or two at a time, and throw everything at you once they are cornered.
+- **Each keeps faith its own way.** Starfleet and Klingon ships turn on whoever is hurting a friend. Romulans help when it pays. Orions leave a sinking partner to take it.
+
+Each power's numbers are below.
+
 ### Every power at a glance
 
 #### United Federation of Planets
@@ -167,6 +177,8 @@ Trading shots with the Borg loses. You win by learning them first and then strik
 - **Ships:** Tug, Interceptor, Destroyer, Heavy Cruiser, Dreadnought, Tanker, Starbase.
 - **Torpedoes:** Federation Mark 7, Federation Mark 8. **Probes:** Federation Probe X-2, Federation Probe Data-2.
 - **How they fight:** they lean on their torpedoes; their helms are drilled in evasive manoeuvres.
+- **Their torpedoes:** a ship carries 25 to 45; the Dreadnought, the Enterprise's class, carries thousands; they fire once a hit is likely, half their tubes at a time, a salvo every 8 seconds or so; they keep the last 25% for a moment that counts: your shield down toward them, your ship weakened, or you close in.
+- **The range:** they hold you at about 2.4 times your phaser reach and work at you with torpedoes, and close for phasers only once you are weakened or your tubes are out; they turn on whoever is hurting a friend of theirs.
 - **Terms:** watching their allies battered makes them wary; at the start they are stubborn, and they rarely strike their colours. Crew spirits start at 80.
 
 #### Klingon Empire
@@ -174,6 +186,8 @@ Trading shots with the Borg loses. You win by learning them first and then strik
 - **Ships:** Escort, Frigate, Battle Cruiser, Dreadnought, Outpost.
 - **Torpedoes:** Klingon TX torpedo. **Probes:** Klingon Light Pak Probe, Dreadnought Killer (dink), Klingon Data Probe.
 - **How they fight:** they lean on their phasers; many of their captains favour the charge: a point-blank run at full speed, an alpha strike, a break to recharge, and again.
+- **Their torpedoes:** a ship carries 25 to 55; they fire late, once a hit is near certain, half their tubes at a time, a salvo every 8 seconds or so; anger throws all that away: blood up, they fire most of their tubes at once, and far sooner; with their hull under 35% they fire everything they have left.
+- **The range:** they hold no face-off: they close for the knife fight, phasers first; they turn on whoever is hurting a friend of theirs.
 - **Terms:** watching their allies battered makes them angry; at the start they are stubborn, and they almost never strike their colours. Crew spirits start at 85.
 
 #### Romulan Star Empire
@@ -181,6 +195,8 @@ Trading shots with the Borg loses. You win by learning them first and then strik
 - **Ships:** War Eagle, Frigate, Bird of Prey.
 - **Torpedoes:** Romulan Plasma Torpedo, Plasma X Torpedo. **Probes:** Romulan Pak Probe, Romulan version of Klingon Data Probe.
 - **How they fight:** they lean on their torpedoes; many of their captains favour the feint: they turn and run when you close (cloaking if they can), then turn on the pursuer with a full spread; they cloak to close and to reposition.
+- **Their torpedoes:** a ship carries 25 to 35; they fire once a hit is likely, whole salvos, a salvo every 9 seconds or so; they keep the last 20% for a moment that counts: your shield down toward them, your ship weakened, or you close in; anger hurries them; with their hull under 25% they fire everything they have left.
+- **The range:** they hold you at about 2.4 times your phaser reach and work at you with torpedoes, and close for phasers only once you are weakened or your tubes are out; they come to a hurt friend's aid now and then.
 - **Terms:** watching their allies battered makes them wary; at the start they are very stubborn, and they almost never strike their colours. Crew spirits start at 75.
 
 #### Orion Pirate Guild
@@ -188,6 +204,8 @@ Trading shots with the Borg loses. You win by learning them first and then strik
 - **Ships:** Assassin, Raider, Saboteur, Anarchist, Armadillo.
 - **Torpedoes:** Orion Bullet Torpedo, Orion Shield Auger. **Probes:** Klingon Light Pak Probe.
 - **How they fight:** they lean on their phasers; many of their captains favour the raid: in, one volley, and out of reach before you can answer.
+- **Their torpedoes:** a ship carries 30 to 45; they fire early, from far out, a tube or two at a time, a salvo every 6 seconds or so; anger hurries them; with their hull under 50% they fire everything they have left.
+- **The range:** most of their captains hold you at about 1.7 times your phaser reach and close only once you are weakened or your tubes are out; the least disciplined close at once; they leave a hurt partner to take it rather than come to her aid.
 - **Terms:** watching their allies battered makes them frightened; at the start they are easily talked round, and they readily strike their colours. Crew spirits start at 60.
 
 #### The Borg Collective
@@ -195,6 +213,7 @@ Trading shots with the Borg loses. You win by learning them first and then strik
 - **Ships:** Probe, Sphere, Cube.
 - **Torpedoes:** Borg torpedo. **Probes:** none.
 - **How they fight:** they lean on their phasers.
+- **Their torpedoes:** a ship carries 40 to 400.
 - **Terms:** none. The Collective never bargains, never retreats and never surrenders.
 
 ### How they see you
@@ -279,7 +298,7 @@ Some things take two or three of them. Ask any of them in your own words ("Spock
 | Borg-tuned torpedo guidance | Seven of Nine, Worf and Spock | `design guided` |
 | Adaptive shield harmonics | Seven of Nine, La Forge and Spock | `design adaptive` |
 | Deflector tachyon pulse | Spock and Seven of Nine | `design deflector` |
-| Tachyon detector torpedo | Spock and Seven of Nine | `design tachyon` |
+| Tachyon detector torpedoes | Spock and Seven of Nine | `design tachyon` |
 
 Each takes some cycles of work, and longer if the ship has lost crew. The officers tell you when it starts and when it is ready.
 
@@ -695,13 +714,14 @@ Not every fight should be fought to the end. A beaten crew can be talked into su
 
 #### Against Klingons
 
-They will come to you. Most Klingon captains charge: a run to point-blank range, a massive volley, a break to recharge, and then they come again.
+They want to come to you. Klingon captains charge: a run to point-blank range, a massive volley, a break to recharge, and then they come again. They hold their torpedoes for close range, so every tube you knock out on the way in is a salvo that never reaches you.
 
 - Meet the charge with a full torpedo salvo fired early, while they are still beyond your minimum range.
 - Turn a fresh shield into the alpha strike.
 - Punish the break with phasers as they turn away and show you a new shield.
 - Their point defense is trigger-happy, so **bait** it: one torpedo first, the salvo a cycle later.
-- Watching their friends die makes them angry, not afraid. Expect the survivors to come for you.
+- Watching their friends die makes them angry, not afraid. Expect the survivors to come for you, tubes working as they come: an angry Klingon fires heavier salvos, sooner, and one whose hull is nearly gone fires everything left.
+- **They fight as a pack.** Hurt one badly and the others turn on the ship that did it. That draws them off a hurt escort of yours, or into your torpedo spread.
 - **Their temper is their flaw.** A Klingon hit again and again from beyond her own guns' reach takes it as an insult, and a taunt over a hail stings worse. Angry enough, her captain goes **headlong** at the ship they blame: flat out, straight in, no dodging, no fresh shield turned toward you, no breaking off to recharge. The map marks her with a flame trailing two chevrons, Worf calls it, and Take stock says *coming headlong, not dodging*. A ship on a straight line is the easiest torpedo shot there is: meet her with full spreads all the way in, and take her weapons before she arrives. She still arrives fast and angry, with every bank charged, so don't bait one you can't stop. Worf offers it as a tactic: **Goad the Gargoyle into a charge**.
 - Held off at torpedo range, a Klingon who wants you close stops weaving and runs you down flat out, so a faster ship can't simply be kept away.
 - Don't demand a surrender. Offer a way to **withdraw** with honour.
@@ -711,7 +731,10 @@ They will come to you. Most Klingon captains charge: a run to point-blank range,
 
 They decide when you see them.
 
+- **One sure strike.** A Romulan fires late and seldom: a single plasma round when the hit is near certain, and the rest kept back for a moment that counts. A shield of yours failing toward her is that moment, so keep a fresh one turned her way.
 - **Make the plasma fly far.** Plasma homes in but fades as it travels, so open the range and keep it open. Every unit it flies is damage it loses.
+- **They are patient.** A Romulan under the cloak closes unseen and waits for an opening: a shield toward her failing, your hull hurt, or your ship turning to leave. Only then, or once she is close in, or when her patience runs out, does she show herself and strike. So an opening can be offered. Turn away as if you're leaving and she strikes early, from far out, where her plasma has faded by the time it reaches you. Spock offers it as a tactic: **Draw the Talon out**.
+- **Fan the tachyon detectors.** Spock and Seven build three at a time. `tachyon spread` fires them all around where she should be by now, one on her track and one to each side ([Tachyon detector torpedo](#topic-tachyon)).
 - **Don't chase blindly.** The feint is a turn and a run, often under cloak, that ends with a full spread at the ship that followed. Pursue at an angle, keep a fresh shield toward where she will turn, and keep your tubes loaded for the moment she shows.
 - **When she vanishes:** your science officer gives the last fix and heading. Say `hunt <ship>`, or burst a tachyon detector a little ahead of where she was going. At close range, turn your bow toward her and use the deflector pulse.
 - **When she is hurt:** a damaged warp drive vents plasma at warp, cloak or no cloak. `sweep` finds the trail and a plasma-seeker follows it. Better still, `strike <ship> shields`: Seven fires the seeker and, the moment it hits, a salvo into her shields while she is lit up. See [Cloaking device](#topic-cloak).
@@ -721,6 +744,10 @@ They decide when you see them.
 
 They are fast, brittle and not here to die.
 
+- **They want an easy prize.** Pirates go for the smallest or most hurt ship in reach before the strongest one, so your escorts and your hurt allies draw them, not the Dreadnought. Put yourself between them and their prize, and they have to come through you.
+- **No prize is worth dying for.** A pirate whose hull is half gone breaks off and leaves the field. Hurt them quickly and they scatter; they don't fight to the last.
+- **Trigger-happy.** Orions fire early, from far out, a tube or two at a time, so their rounds are spread thin and easy to stop. Corner one and she fires everything left at once.
+- **No loyalty.** An Orion leaves a hurt partner to take it rather than come to her aid. Hurt one badly and the pack thins around her.
 - They raid: in, one volley, and out. Don't race after them and burn your drives. Hold a central position and let them come.
 - Against fast ships, use the fastest torpedo you have, a wider proximity and a fan.
 - **Aim at the engines** of a runner and the chase is over.
@@ -807,6 +834,9 @@ Everything here works in the game today. None of it is on a button, and most of 
 - **Fire early at a charging ship.** Her own speed shrinks your arming distance. Wait too long and your torpedoes pass straight through her unarmed.
 - **Torpedoes still work against a ship you can't see.** Fired at a cloaked ship, they fly to her last known position, and the bridge tells you how each one ended.
 - **Scans show what she has ready.** A scan counts her charged banks and loaded tubes. A ship that has just fired everything is the ship to close on.
+- **Your tubes keep them honest.** A disciplined enemy holds you at a distance while your tubes work, and comes in for the phaser kill once they are knocked out. Repair your tubes first when they are hit, or expect company. Do the same to them: `target <ship> weapons` from long range, and a patient enemy is one you can close on.
+- **Whole salvos beat a stream.** Point defense stops a torpedo or two at a time. Your officers fire few salvos and every tube in each, from where a hit is likely, and that is why theirs land. Space yours the same way.
+- **Their magazines are small.** An enemy who fires early and often runs dry. Your officers count every round she fires against what her class carries; once she is down to what her tubes can hold, they close for the phaser kill, as long as her banks are no match for yours and no whole ship is beside her.
 - **Lay a probe field.** Fire probes on a set course ahead of an enemy fleet (`fire probes 1 2 course 180`) and detonate them by code when the fleet arrives (`detonate all`).
 - **Probes don't give up.** A homing probe outruns any ship slower than itself. Against a crippled ship or a base, it can't be escaped.
 
@@ -830,7 +860,9 @@ Everything here works in the game today. None of it is on a button, and most of 
 
 ### Cloaks and plasma
 
-- **Aim ahead of a vanishing ship.** A cloaked ship keeps moving. Burst the tachyon detector a little ahead of her last fix, along her last heading.
+- **Aim ahead of a vanishing ship.** A cloaked ship keeps moving. Burst the tachyon detector a little ahead of her last fix, along her last heading, or fan all three with `tachyon spread`.
+- **Show a Romulan your stern.** A cloaked Romulan waits for an opening. A ship turning to leave is one, and she strikes early, from far out, where her plasma is weak.
+- **Goad a Klingon.** Taunt one, or keep hitting her from beyond her reach, and she comes headlong: no dodging. Meet her with full spreads.
 - **Turn before you pulse.** The deflector pulse only looks ahead, a 60° cone from your bow.
 - **A damaged drive gives anyone away.** A badly damaged warp drive vents plasma at warp, cloak or no cloak. `sweep` follows trails much further than usual, and `seeker` flies a torpedo down one.
 - **Sweep and strike.** `strike <ship> <system>` runs the whole chain: Seven sweeps, sends a seeker down the trail, and the instant it lands she has six seconds of firing solution and spends them on the system you named. Name her shields first. Once they are down, the next window's salvo goes straight to her hull.
@@ -1350,9 +1382,11 @@ Every order you give through the console (and the wheel, a proposal or your voic
 
 Officers' words show low on the map, one voice at a time, with their station's mark: helm a chevron, tactical a diamond, engineering a hexagon, science a ring. The log keeps every word in two columns: **Bridge** (who said what) and **Computer** (everything else).
 
+Some words go only to the log, because the map already shows them. An officer flying the ship or working a job says each step as it starts ("Opening the range from the Cromoer to 4,400"), and that step is the line on the officers' card at the top left, so it isn't said again across the bottom of the map; only a step you may need to act on, dodging torpedoes, comes up as a subtitle. The same goes for the officer with the conn calling targets to the rest of the bridge ("Mr. Worf, concentrate on the Freen"): the brackets on the map show it, and the log has the words.
+
 #### One card at a time
 
-A big fight is when you most need a calm screen, so the map shows one card at a time, in this order: the counsel when you open it, an officer's proposal waiting for your yes or no, the comms card while someone on the channel is talking, an urgent warning, the mission card when the mission has news, and then the officers' everyday lines. Whatever isn't the one waits: a subtitle goes to the log (which keeps every word), and the mission and comms cards fold to a single line at the top right. Rest the pointer on the mission's line to see the whole card, or click the comms line to bring the channel back.
+A big fight is when you most need a calm screen, so the map shows one card at a time, in this order: the counsel when you open it, an officer's proposal waiting for your yes or no, the comms card while you are talking to a captain or one is shaken enough to be talked round, an urgent warning, the mission card when the mission has news, and then the officers' everyday lines. Whatever isn't the one waits: a subtitle goes to the log (which keeps every word), and the mission and comms cards fold to a single line at the top right. Rest the pointer on the mission's line to see the whole card, or click the comms line to bring the channel back. A captain who taunts you unprompted stays on that one line, with the words in a subtitle and the log: a taunt isn't worth a quarter of the map.
 
 #### Names in a crowded fight
 
@@ -1698,7 +1732,9 @@ Fire torpedoes from range, then finish with phasers when the target's shields ar
 
 #### Aim at what matters
 
-A ship with no weapons cannot hurt you, and a ship with no engines cannot run or close. Take them before she reaches phaser range: her engines first if she is as fast as you, then her weapons, with torpedoes from standoff range. Close to finish her with phasers only once she can't answer. Your officers fight this way when they have the helm and tactical, and their first tactic when you [take stock](#topic-taking-stock) is usually *Take her engines from range*. Use `target <ship> weapons` or `target <ship> propulsion` to aim at a subsystem. See [Targeting](#topic-targeting).
+A ship with no weapons cannot hurt you, and a ship with no engines cannot run or close. Take them before she reaches phaser range: her engines first if she is as fast as you, then her weapons, with torpedoes from standoff range. Close to finish her with phasers only once she is weakened: her weapons out, her hull nearly gone, or a shield down with her engines or most of her weapons gone. Then, if you want her, board her (see [Disabling or taking out enemy ships](#topic-disable) and [Transporters and boarding](#topic-transport)). That is the whole Starfleet fight: stand off, cripple, close, board. Your officers fight this way, and so do Federation ships fighting beside you; a fast ship that runs you down is still not fought at knife range while she is armed.
+
+In a fleet action the line fights the same way. Federation ships space their salvos once their magazines run short (half their tubes at a time, every few seconds, but everything through a shield that is down), so the torpedoes last the fight. Two ships at most go in to finish one weakened enemy, and only when no whole armed ship is beside her; the rest keep their range. Once you order a ship boarded, the others hold their fire on her, so she is still there to take. A ship with an empty magazine keeps out of an armed enemy's reach instead of charging her alone, and goes in only where the line has weakened someone. When they have the helm and tactical, their first tactic when you [take stock](#topic-taking-stock) is usually *Take her engines from range*. Use `target <ship> weapons` or `target <ship> propulsion` to aim at a subsystem. See [Targeting](#topic-targeting).
 
 #### Use your allies
 
@@ -2832,13 +2868,13 @@ where is the talon?
 hunt off
 ```
 
-- `hunt <ship>` (or `find`, `locate`, or telling an officer to find her) sets your science officer looking. They set up the tachyon detector and the deflector, burst the detector where she should be by now, and keep at it until she shows. Then she is your target, so you can fire at once. Nothing else is fired, and a hunt doesn't lift a cease fire.
+- `hunt <ship>` (or `find`, `locate`, or telling an officer to find her) sets your science officer looking. They set up the tachyon detector and the deflector, fan the detectors around where she should be by now, and keep at it until she shows. Then she is your target, so you can fire at once. Nothing else is fired, and a hunt doesn't lift a cease fire.
 - With no ship named, they look for the target you lost, else the nearest ship that has cloaked.
 - `where is <ship>?` gives the last fix without starting anything. `hunt off` calls the search off.
 
 Torpedoes still work against a ship you can't see. Fired at her, they fly to her last known position, and the bridge tells you how each shot ended: a hit (and she shows for a moment), a burst with nothing in reach, a round shot down, or a fuse run out with no sign of her.
 
-Better still, ask Spock and Seven for a [Tachyon detector torpedo](#topic-tachyon) detector torpedo. Its burst lights up cloaked ships long enough to target them. At short range, a [Deflector tachyon pulse](#topic-deflector) pulse ahead of the bow does the same job without using a tube.
+Better still, ask Spock and Seven for [Tachyon detector torpedo](#topic-tachyon) detector torpedoes. They make three at a time, and `tachyon spread` fans them around where she should be. A burst lights up cloaked ships long enough to target them. At short range, a [Deflector tachyon pulse](#topic-deflector) pulse ahead of the bow does the same job without using a tube.
 
 #### Plasma trails
 
@@ -2890,9 +2926,9 @@ See also: [Tachyon detector torpedo](#topic-tachyon), [Deflector tachyon pulse](
 
 ### Tachyon detector torpedo
 
-*Spock and Seven build a one-off torpedo whose burst lights up cloaked ships.*
+*Spock and Seven build a set of torpedoes whose bursts light up cloaked ships; fan them where she may be.*
 
-Your sensors can't see a cloaked ship at all. When you think one is out there, Spock and Seven of Nine can work together on a torpedo that carries a tachyon emitter instead of a warhead. Where it bursts, the particles scatter off any cloaked hull nearby and outline it for about 30 cycles, long enough to target it and fire.
+Your sensors can't see a cloaked ship at all. When you think one is out there, Spock and Seven of Nine can work together on torpedoes that carry a tachyon emitter instead of a warhead. Where it bursts, the particles scatter off any cloaked hull nearby and outline it for about 30 cycles, long enough to target it and fire.
 
 #### Asking for one
 
@@ -2904,21 +2940,25 @@ seven, can you build a tachyon detector?
 design tachyon
 ```
 
-They take about 20 cycles with a full crew (longer if the ship has lost crew). When it is ready, the round goes into one tube (an empty one if possible; a torpedo already in that tube goes back to the magazine), and they tell you which.
+They take about 20 cycles with a full crew (longer if the ship has lost crew) and make a set of three. When they are ready, the rounds go into three tubes (empty ones if possible; a torpedo already in a tube goes back to the magazine), and they tell you which.
 
 #### Firing it
 
 ```text
+tachyon spread talon
+tachyon spread
 tachyon 45 8000
 tachyon gorkon
 tachyon
 ```
 
+- `tachyon spread <ship>` fires every detector you hold at once, fanned around where she should be by now: one on her dead-reckoned position, then one to each side of her track, in case she turned. Seven knows a Romulan stalks: a patient captain comes for you under the cloak, so against one the second round goes down the corridor between where she vanished and you, and the third to one side. The bursts overlap, so the fan leaves no gap, and with three rounds it sweeps a band about 30,000 units wide. With no ship named it goes for your target if you've lost her, else the nearest ship that has probably cloaked. When detectors are loaded and a ship has vanished, Seven offers the spread as a tactic. With science handed to the officers, Seven builds the set as soon as a Romulan is identified, before she ever cloaks (a build takes twenty seconds, and a duel is often over in forty), and fans it herself when the ship vanishes.
+
 - `tachyon <bearing> <range>` bursts it at that point, which is what you want when you only have a guess.
 - `tachyon <ship>` bursts it at a ship's last known position, which works well for a ship that just vanished.
 - A bare `tachyon` aims at your current target's last position.
 
-The burst lights up every cloaked ship within 6,000 units, and the round can reach about 39,000 units. It does no damage. Once it is fired, the tube goes back to loading ordinary torpedoes, and you can ask for another detector.
+The burst lights up every cloaked ship within 6,000 units, and the round can reach about 39,000 units. It does no damage. Once a round is fired, its tube goes back to loading ordinary torpedoes, and you can ask for another set.
 
 #### Where to aim
 
@@ -3212,8 +3252,8 @@ conn captain
 ```
 
 - **Giving it:** tell an officer to take the bridge (or the conn, or command), or type `conn <officer>`.
-- **Taking it back:** say "I have the bridge" (to anyone, or to nobody in particular), type `conn captain`, or click the banner at the top of the map.
-- While an officer has it, a banner across the top of the map says who, and the **Command** tab shows them in command of every station, with a **Take bridge** button.
+- **Taking it back:** say "I have the bridge" (to anyone, or to nobody in particular), type `conn captain`, or click the officers' card at the top left of the map, which says who has the conn.
+- While an officer has it, the officers' card at the top left says so on its first line ("SPOCK HAS THE CONN", with *click to take it back*) and below it what they are doing; while the counsel is open or you are taking stock, when that card steps aside, a banner across the top of the map says it instead. The **Command** tab shows them in command of every station, with a **Take bridge** button.
 
 #### Who fights how
 
@@ -3227,7 +3267,7 @@ An officer at the helm, whether they have the conn or just the helm station, fli
 
 - **Dodging torpedoes.** Enemy torpedoes fly straight at where your ship would be if it held its course. The moment a salvo is launched, the helm works out where each round will pass under a spread of possible turns and speeds, using your ship's real turn rate and acceleration, and takes the one that makes them miss. A big ship at high warp turns slowly, so it can't dodge everything, but in test battles it cut the share of enemy torpedoes that hit by a quarter to over a third.
 - **Flying for Seven.** When Seven is working on an objective (see [Disabling or taking out enemy ships](#topic-disable)), the helm sets up her shots: with a salvo loaded it brings the ship just inside torpedo range and outside the enemy's phasers, and keeps the strongest shield toward the enemy. A faster enemy that is already close can't be held off, so then the helm fights it head on rather than show it the stern.
-- **Fighting at our range.** With no objective, the helm holds every armed ship at torpedo range: at least twice her phaser reach, inside our torpedo envelope, so she is hurt before she can answer. It keeps off whichever armed ship is nearest, not only the one we are shooting at. Two things end the standoff. A ship whose weapons are out can be closed on and finished. A faster ship already on top of us can't be held off, so the helm fights her head on. Once her engines are out, she is no longer faster, and the helm opens the range again.
+- **Fighting at our range.** With no objective, the helm holds every armed ship at torpedo range: at least twice her phaser reach, inside our torpedo envelope, so she is hurt before she can answer. It keeps off whichever armed ship is nearest, not only the one we are shooting at. Only one thing ends the standoff: she is *weakened*. That means her weapons are out, or her hull is nearly gone, or she is opened up (a shield down, or her hull under half) and can no longer fight or run as she did (her engines out, or most of her weapons). Then, if no whole armed ship is near her, the helm closes so phasers can finish her, or so boarders can take her. Worf asks whether to board her (even while another officer has the conn, since it is your call), and *Board her* always has a place when you [take stock](#topic-taking-stock). He asks once about each ship, and only when boarding is safe: she is within 8,000, not running, no whole armed ship is near her, her hull isn't nearly gone (the volleys that open her shield and thin her crew would destroy her), no whole armed ship is near us either, and we still have six in ten of our crew aboard. Parties stop going across at that floor too, and a boarding breaks off if whole enemy ships close in on us while it is under way. His *Your orders for…* question about a beaten ship also comes once per ship. A faster ship that gets inside is not fought there while she can still answer: the helm keeps opening the range and the tubes keep working, so take her engines first and she can't follow.
 - **Crippling her first.** The tactical officer aims at a ship still outside her phaser reach. Her engines come first when she is as fast as we are, because a ship without drives can never close. Her weapons come next, so that if she does reach us she has nothing to fight with. If another armed ship comes in much closer than the one we are on, the officer switches to her and deals with her first. A target or system you choose yourself is never changed.
 - Otherwise the officer closes and fights as an AI captain would.
 
@@ -3646,10 +3686,10 @@ Every officer reads the same picture: our ship in full (shields facing by facing
 
 | Officer | Perspective | What they reach for |
 |---|---|---|
-| Worf (Sulu standing in) | **The sword** | Mass fire on the most dangerous ship, a full salvo into a Klingon's charge, goading a Klingon into a headlong charge and meeting it with torpedoes, baiting trigger-happy point defense, a prize when one is hurt, killing whatever hunts the ship we protect, running down a runner |
-| Spock (Chekov at the helm) | **Geometry and the mind** | The range where our envelope beats hers, the freshest shield toward the enemy, evasive manoeuvres, drawing a group apart, opening the range on plasma, hailing a captain who is close to giving way, putting the ship between a hunter and her prey |
+| Worf (Sulu standing in) | **The sword** | Mass fire on the most dangerous ship, a full salvo into a Klingon's charge, goading a Klingon into a headlong charge and meeting it with torpedoes, baiting trigger-happy point defense, boarding a ship the line has weakened, killing whatever hunts the ship we protect, running down a runner |
+| Spock (Chekov at the helm) | **Geometry and the mind** | The range where our envelope beats hers, the freshest shield toward the enemy, evasive manoeuvres, drawing a group apart, drawing a cloaked Romulan out by turning as if we're leaving, opening the range on plasma, hailing a captain who is close to giving way, putting the ship between a hunter and her prey |
 | La Forge | **Keep her alive to win** | Power, shields and repairs, the drives, saving torpedoes, Starfleet's reinforcements, pulling a hurt ally back, the cloak, lowering a shield and beaming people across |
-| Seven of Nine (Spock when she is away) | **Know, then strike precisely** | Scanning the threat, disabling exactly the system that decides the fight, finding cloaked ships, the fanned salvo against disciplined point defense, every Borg duty |
+| Seven of Nine (Spock when she is away) | **Know, then strike precisely** | Scanning the threat, disabling exactly the system that decides the fight, finding cloaked ships (fanning the tachyon detectors), the fanned salvo against disciplined point defense, every Borg duty |
 
 Each plan is a title, the reason in a sentence or two with the live numbers, and two to four steps. Every step is a console line, and only lines the console would accept right now are offered.
 
@@ -4530,6 +4570,8 @@ Type `coach` or press **H** and pick **Coach**: this page then reads your actual
 - **Ships:** Tug, Interceptor, Destroyer, Heavy Cruiser, Dreadnought, Tanker, Starbase.
 - **Torpedoes:** Federation Mark 7, Federation Mark 8. **Probes:** Federation Probe X-2, Federation Probe Data-2.
 - **How they fight:** they lean on their torpedoes; their helms are drilled in evasive manoeuvres.
+- **Their torpedoes:** a ship carries 25 to 45; the Dreadnought, the Enterprise's class, carries thousands; they fire once a hit is likely, half their tubes at a time, a salvo every 8 seconds or so; they keep the last 25% for a moment that counts: your shield down toward them, your ship weakened, or you close in.
+- **The range:** they hold you at about 2.4 times your phaser reach and work at you with torpedoes, and close for phasers only once you are weakened or your tubes are out; they turn on whoever is hurting a friend of theirs.
 - **Terms:** watching their allies battered makes them wary; at the start they are stubborn, and they rarely strike their colours. Crew spirits start at 80.
 
 ##### Klingon Empire
@@ -4537,6 +4579,8 @@ Type `coach` or press **H** and pick **Coach**: this page then reads your actual
 - **Ships:** Escort, Frigate, Battle Cruiser, Dreadnought, Outpost.
 - **Torpedoes:** Klingon TX torpedo. **Probes:** Klingon Light Pak Probe, Dreadnought Killer (dink), Klingon Data Probe.
 - **How they fight:** they lean on their phasers; many of their captains favour the charge: a point-blank run at full speed, an alpha strike, a break to recharge, and again.
+- **Their torpedoes:** a ship carries 25 to 55; they fire late, once a hit is near certain, half their tubes at a time, a salvo every 8 seconds or so; anger throws all that away: blood up, they fire most of their tubes at once, and far sooner; with their hull under 35% they fire everything they have left.
+- **The range:** they hold no face-off: they close for the knife fight, phasers first; they turn on whoever is hurting a friend of theirs.
 - **Terms:** watching their allies battered makes them angry; at the start they are stubborn, and they almost never strike their colours. Crew spirits start at 85.
 
 ##### Romulan Star Empire
@@ -4544,6 +4588,8 @@ Type `coach` or press **H** and pick **Coach**: this page then reads your actual
 - **Ships:** War Eagle, Frigate, Bird of Prey.
 - **Torpedoes:** Romulan Plasma Torpedo, Plasma X Torpedo. **Probes:** Romulan Pak Probe, Romulan version of Klingon Data Probe.
 - **How they fight:** they lean on their torpedoes; many of their captains favour the feint: they turn and run when you close (cloaking if they can), then turn on the pursuer with a full spread; they cloak to close and to reposition.
+- **Their torpedoes:** a ship carries 25 to 35; they fire once a hit is likely, whole salvos, a salvo every 9 seconds or so; they keep the last 20% for a moment that counts: your shield down toward them, your ship weakened, or you close in; anger hurries them; with their hull under 25% they fire everything they have left.
+- **The range:** they hold you at about 2.4 times your phaser reach and work at you with torpedoes, and close for phasers only once you are weakened or your tubes are out; they come to a hurt friend's aid now and then.
 - **Terms:** watching their allies battered makes them wary; at the start they are very stubborn, and they almost never strike their colours. Crew spirits start at 75.
 
 ##### Orion Pirate Guild
@@ -4551,6 +4597,8 @@ Type `coach` or press **H** and pick **Coach**: this page then reads your actual
 - **Ships:** Assassin, Raider, Saboteur, Anarchist, Armadillo.
 - **Torpedoes:** Orion Bullet Torpedo, Orion Shield Auger. **Probes:** Klingon Light Pak Probe.
 - **How they fight:** they lean on their phasers; many of their captains favour the raid: in, one volley, and out of reach before you can answer.
+- **Their torpedoes:** a ship carries 30 to 45; they fire early, from far out, a tube or two at a time, a salvo every 6 seconds or so; anger hurries them; with their hull under 50% they fire everything they have left.
+- **The range:** most of their captains hold you at about 1.7 times your phaser reach and close only once you are weakened or your tubes are out; the least disciplined close at once; they leave a hurt partner to take it rather than come to her aid.
 - **Terms:** watching their allies battered makes them frightened; at the start they are easily talked round, and they readily strike their colours. Crew spirits start at 60.
 
 ##### The Borg Collective
@@ -4558,6 +4606,7 @@ Type `coach` or press **H** and pick **Coach**: this page then reads your actual
 - **Ships:** Probe, Sphere, Cube.
 - **Torpedoes:** Borg torpedo. **Probes:** none.
 - **How they fight:** they lean on their phasers.
+- **Their torpedoes:** a ship carries 40 to 400.
 - **Terms:** none. The Collective never bargains, never retreats and never surrenders.` | every power: ships, weapons, how they fight, how they take a hail |
 | `| Project | Built by | Ask for it with |
 |---|---|---|
@@ -4570,7 +4619,7 @@ Type `coach` or press **H** and pick **Coach**: this page then reads your actual
 | Borg-tuned torpedo guidance | Seven of Nine, Worf and Spock | `design guided` |
 | Adaptive shield harmonics | Seven of Nine, La Forge and Spock | `design adaptive` |
 | Deflector tachyon pulse | Spock and Seven of Nine | `design deflector` |
-| Tachyon detector torpedo | Spock and Seven of Nine | `design tachyon` |` | the projects officers build together |
+| Tachyon detector torpedoes | Spock and Seven of Nine | `design tachyon` |` | the projects officers build together |
 | `- **Border Incident.** The Enterprise meets four Klingon battle cruisers probing the Neutral Zone. Begin's classic duel, grown to face a Dreadnought.
 - **Romulan Ambush.** The Enterprise and a destroyer escort answer a distress call. Three Birds of Prey and a frigate wait under cloak. Watch for plasma.
 - **Pirate Hunt.** Run down an Orion raiding party before it scatters. Orions are fast, brittle and unpredictable.

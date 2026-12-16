@@ -117,7 +117,7 @@ def test_telling_seven_to_stop_never_sets_her_off_again(content, line: str) -> N
 
 def test_a_cease_fire_to_seven_leaves_spock_flying_and_says_how_to_stop_him(content) -> None:  # type: ignore[no-untyped-def]
     sc = _scene(content, ["delegate helm"])
-    shots, helm = _after(sc, "seven, cease fire")
+    shots, helm = _after(sc, "seven, cease fire", secs=40.0)   # Spock holds a steady course for a while at a time
     assert shots == 0 and helm > 0 and "helm" in sc.player.delegated     # weapons only: the helm stays his
     sc.run_console("cease fire")
     assert any("stand down" in line.text for line in sc.log[-4:])

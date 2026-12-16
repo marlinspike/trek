@@ -211,6 +211,24 @@ def _aimed(s: Situation) -> list[int]:
     return live if len(live) == 1 else []
 
 
+def _board_plan(s: Situation, plans: list[Plan]) -> Plan | None:
+    """[E] Board the nearest ship it is safe to take, put to the captain by the tactical officer, straight from the
+    situation (crew/objectives.safe_to_board), when none of the officers' plans already has it."""
+    from ..core.words import the
+    from .counsel import Step
+
+    if "capture" in s.objectives:
+        return None
+    e = min((e for e in s.enemies if e.boardable), key=lambda e: e.range, default=None)
+    who = next((p for p in plans if p.station == "tactical"), None)
+    if e is None or who is None:
+        return None
+    return Plan("tactical", who.officer, who.name, who.perspective, f"Board {the(e.name)}",
+                "She's weakened and no whole ship is near her. Open one shield, thin her crew through the gap and "
+                "board her: a ship taken is a ship that fights for us.",
+                (Step(f"capture {e.handle}", "board and keep her"),), ("prize",))
+
+
 def take_stock(s: Situation, dealt: float, taken: float, plans: list[Plan],
                obs: Observation | None = None) -> Stock:
     """The read of the fight now: a headline, a note on every enemy in it, and the officers' first tactics."""
@@ -221,6 +239,11 @@ def take_stock(s: Situation, dealt: float, taken: float, plans: list[Plan],
     notes = tuple(Note(e.id, words, _level(e, words, at_us, level[e.id])) for e, (words, at_us) in read)
     head, tone = headline(s, dealt, taken)
     tactics = tuple(plans[:TACTICS])
+    board = next((p for p in plans if "prize" in p.keys), None) or _board_plan(s, plans)
+    if board is not None and board not in tactics and tactics:
+        # [E] a ship it is safe to board always gets a place: the officers' plans left it out at 357 of 357
+        # moments one could have been taken (Mac pressure test, 2026-12-16)
+        tactics = (*tactics[:-1], board)
     return Stock(head, tone, detail(s, dealt, taken), dealt, taken, notes, tactics,
                  tuple(plan_marks(p, s) for p in tactics))
 

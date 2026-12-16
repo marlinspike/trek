@@ -42,6 +42,10 @@ class ProjectDef:
         return f"The {self.title} {'are' if self.rounds > 1 else 'is'} loaded"
 
 
+TACHYON_ROUNDS = 3          # [E] detectors Spock and Seven load at once, one to a tube, to fan where she may be
+SPREAD_STEP = 1.4           # [E] × the burst radius between the bursts of a spread: they overlap, with no gap between
+
+
 def _free_tube(ship: Ship, ordnance: str) -> Tube | None:
     """The tube a special round goes into: an empty one first, else one holding an ordinary torpedo."""
     usable = [t for t in ship.tubes if t.intact and t.enabled]
@@ -163,9 +167,10 @@ PROJECTS: dict[str, ProjectDef] = {
     "deflector": ProjectDef("deflector", "deflector tachyon pulse", 12.0, configure_deflector,
                             hint="Sweep ahead of the ship with 'pulse'.", use="pulse",
                             is_ready=lambda ship: ship.deflector_ready),
-    "tachyon": ProjectDef("tachyon", "tachyon detector torpedo", 20.0, load_special_round,
-                          ordnance="tachyon", needs_tubes=True,
-                          hint="Fire it with 'tachyon <bearing> <range>' or 'tachyon <ship>'."),
+    "tachyon": ProjectDef("tachyon", "tachyon detector torpedoes", 20.0, load_rounds,
+                          ordnance="tachyon", needs_tubes=True, rounds=TACHYON_ROUNDS,
+                          hint="Fan them where she may be with 'tachyon spread <ship>', or burst one with "
+                               "'tachyon <bearing> <range>' or 'tachyon <ship>'."),
     "seeker": ProjectDef("seeker", "plasma-seeker torpedo", 18.0, load_special_round, ordnance="seeker",
                          needs_tubes=True,
                          hint="Fire it down a plasma trail with 'seeker <ship>' (or 'seeker' for the nearest)."),
@@ -200,6 +205,45 @@ PROJECTS: dict[str, ProjectDef] = {
                            hint="The shields are tuned against their transporters now, tune three times as fast, "
                                 "and keep most of their tuning when the hive shifts its beams."),
 }
+
+
+def spread_points(x: float, y: float, course: float, n: int, radius: float,
+                  toward: tuple[float, float] | None = None) -> list[tuple[float, float]]:
+    """[E] Where to burst `n` detector rounds around a lost ship's dead-reckoned position (x, y), heading `course`:
+    the first on it, then out to each side of her track (she may have turned), then ahead and behind it (she may
+    have changed speed). Neighbouring bursts overlap, so the spread leaves no gap.
+
+    `toward` (our own position) is for a ship that stalks under her cloak, as a Romulan does: she comes for us,
+    so the track that matters runs from where she vanished to us. The rounds go down that corridor first, one
+    on her position and the next a step nearer us (never closer than half a burst to us), then to each side."""
+    import math
+
+    step = radius * SPREAD_STEP
+    if toward is not None and math.hypot(toward[0] - x, toward[1] - y) > radius:
+        gap = math.hypot(toward[0] - x, toward[1] - y)
+        course = math.degrees(math.atan2(toward[0] - x, toward[1] - y))
+        offsets = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (0.0, -1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, 0.0)]
+        reach = max(0.0, (gap - radius * 0.5) / step)      # in steps: the furthest a round goes toward us
+        offsets = [(min(along, reach), across) for along, across in offsets]
+    else:
+        offsets = [(0.0, 0.0), (0.0, 1.0), (0.0, -1.0), (1.0, 0.0), (-1.0, 0.0), (1.0, 1.0), (1.0, -1.0)]
+    a = math.radians(course)
+    fx, fy = math.sin(a), math.cos(a)          # along her heading
+    px, py = fy, -fx                           # across it
+    out = []
+    for along, across in offsets[:max(0, n)]:
+        out.append((x + step * (along * fx + across * px), y + step * (along * fy + across * py)))
+    return out
+
+
+def stalks(content: object, cls: object) -> bool:
+    """[E] Whether a ship of this class comes for us under her cloak: her navy's doctrine is patient (the
+    Romulans). Unknown ships are not assumed to."""
+    if cls is None:
+        return False
+    fac = getattr(content, "factions", {}).get(getattr(cls, "faction", ""))
+    doc = getattr(fac, "doctrine", None)
+    return doc is not None and doc.patience > 0
 
 
 def project_loaded(ship: Ship, proj: ProjectDef) -> int | None:

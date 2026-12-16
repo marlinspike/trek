@@ -109,9 +109,12 @@ class RenderMixin(SceneState):
                                                 self.crew.officer_name, obs.tick, obs.rules.ticks_per_cycle,
                                                 self.subs.speaking)
                 cards.append(panel)
+                if panel is not None and self._conn_on_card():
+                    self.ui.add(panel, lambda: self.run_console("I have the bridge"), "Take the bridge back")
         self.counsel_box = counsel_box
         cards.append(counsel_box)
-        self._draw_printout(surf)
+        printout = self.printout_box = self._draw_printout(surf)
+        cards.append(printout)
         self._draw_focus(surf)
         lift = self._proposal_height()
         area = self.low_area(self.map_rect)          # off the printout, as the proposal is
@@ -125,6 +128,8 @@ class RenderMixin(SceneState):
         st = self.stock() if self.stock_open else None
         floor = (stock_view.chips_top(self.map_rect, st) if st is not None
                  else stock_view.check_rect(self.map_rect, self.check).y if self.check is not None else None)
+        if printout is not None:         # spoken lines keep above a printout: never one text over another
+            floor = printout.y if floor is None else min(floor, printout.y)
         if floor is not None:            # [E] spoken lines keep above the tactics or the officer's report
             area = area.clip(pygame.Rect(area.x, area.y, area.width, max(0, floor - 8 - area.y)))
         if self.stage.subtitle:          # one card at a time: otherwise the line waits in the log
@@ -238,7 +243,7 @@ class RenderMixin(SceneState):
         x = r.x + 130 + theme.text_width(state, 14, "mono", "medium") + 16
         if self.focus_k > 0.05:                 # tactical focus: the battle has stepped back while you give an order
             eff = self.effective_speed()
-            tag = f"FOCUS {eff:.2g}×" if eff > 0.01 else "FOCUS ❚❚"
+            tag = f"FOCUS {eff:.2g}×" if eff > 0.01 else "FOCUS ‖"
             theme.text(surf, tag, (x, r.y + 12), theme.mix(theme.TEXT_DIM, theme.CAUTION, self.focus_k), 11,
                        weight="semibold")
             x += theme.text_width(tag, 11, weight="semibold") + 16
@@ -290,7 +295,7 @@ class RenderMixin(SceneState):
             gfx.draw.rect(surf, theme.CAUTION, b, 1, border_radius=4)
             theme.text(surf, msg, b.center, theme.CAUTION, 14, weight="semibold", anchor="center")
             cards.append(b)
-        conn = self._draw_conn_banner(surf, banner_top + (36 if self.paused and not self.obs.outcome.over else 0),
+        conn = None if self._conn_on_card() else self._draw_conn_banner(surf, banner_top + (36 if self.paused and not self.obs.outcome.over else 0),
                                       [c for c in cards if c is not None])
         if conn is not None:
             cards.append(conn)
@@ -351,6 +356,14 @@ class RenderMixin(SceneState):
             if not (self.counsel_open and chip.colliderect(counsel_view.counsel_rect(r))):
                 out.append(comms_view.draw_chip(surf, (r.right - 14, y + 4), self.obs, self.comms, self.ui, now))
         return out
+
+    def _conn_on_card(self: BattleScene) -> bool:
+        """The officer with the conn shows on the officers' card at the top left, which then says so and takes
+        the click that hands the bridge back: no banner across the map as well. The card is off while the
+        counsel is open or the captain takes stock, and then the banner carries it."""
+        if self.crew.in_command() is None or self.stock_open or (self.counsel_open and not self.obs.outcome.over):
+            return False
+        return any(a.role == "conn" for a in self.crew.officer_activity(self.obs))
 
     def _draw_conn_banner(self: BattleScene, surf: pygame.Surface, top: int,
                           avoid: list[pygame.Rect] | None = None) -> pygame.Rect | None:
@@ -419,17 +432,18 @@ class RenderMixin(SceneState):
             return beside
         return pygame.Rect(r.x, r.y, r.width, max(0, pr.top - 8 - r.y))
 
-    def _draw_printout(self: BattleScene, surf: pygame.Surface) -> None:
-        """The latest Begin text display, in the map's lower-left corner."""
+    def _draw_printout(self: BattleScene, surf: pygame.Surface) -> pygame.Rect | None:
+        """The latest Begin text display, in the map's lower-left corner. Returns the area it covers, so the
+        subtitles and the proposal keep clear of it."""
         r = self.printout_rect()
         if r is None:
-            return
+            return None
         size = PRINTOUT_PX
         lh = PRINTOUT_ROW
         lines = self._printout_lines()
         theme.shadow(surf, r)
         panel = gfx.Surface(r.size, pygame.SRCALPHA)
-        panel.fill((*theme.BG_PANEL, 228))
+        panel.fill((*theme.BG_PANEL, 246))     # nearly solid: the map's scale bar mustn't show through the text
         surf.blit(panel, r)
         gfx.draw.rect(surf, theme.BORDER_HI, r, 1, border_radius=4)
         y = r.y + 8
@@ -438,6 +452,7 @@ class RenderMixin(SceneState):
             y += lh
         theme.text(surf, "Esc closes" + (" · live" if self.printout_cmd else ""), (r.right - 10, r.bottom - 17),
                    theme.TEXT_FAINT, 10, anchor="topright")
+        return r
 
     def _bottom(self: BattleScene, surf: pygame.Surface) -> None:
         r = self.bottom_rect
@@ -447,8 +462,9 @@ class RenderMixin(SceneState):
         # time controls
         x = r.x + 10
         y = r.y + 8
-        self.ui.button(surf, pygame.Rect(x, y, 70, 24), "▶ Run" if self.paused else "❚❚ Pause",
-                       lambda: setattr(self, "paused", not self.paused), "Space", active=not self.paused, accent=theme.GOOD)
+        self.ui.button(surf, pygame.Rect(x, y, 70, 24), "Run" if self.paused else "Pause",
+                       lambda: setattr(self, "paused", not self.paused), "Space", active=not self.paused, accent=theme.GOOD,
+                       icon="play" if self.paused else "pause")
         x += 78
         for s in SPEEDS:
             label = f"{s:g}×"
@@ -483,7 +499,7 @@ class RenderMixin(SceneState):
         gfx.draw.rect(surf, theme.FRIEND if self.console_focus else theme.BORDER, self.console_rect, 1, border_radius=3)
         prompt = "› " + self.console
         if self.console_focus and (pygame.time.get_ticks() // 500) % 2 == 0:
-            prompt += "▏"
+            prompt += "|"
         if not self.console and not self.console_focus:
             theme.text(surf, "Command console: press Enter and type an order (e.g. 'al tor al mk7 250', 'fp all s 10', 'help')",
                        (self.console_rect.x + 10, self.console_rect.y + 5), theme.TEXT_FAINT, 12)

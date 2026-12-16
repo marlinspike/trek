@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from begin.remote import coverage, feed
+from begin.remote import server as server_mod
 from begin.remote.client import Client, Closed, ServerError
 from begin.remote.framing import FrameError, Reader, frame
 from begin.remote.methods import METHODS, UNSERVED, Desk
@@ -167,7 +168,9 @@ def test_the_journal_records_what_changes_the_game(tmp_path: Path) -> None:
     assert "end" in lines[-1]
 
 
-def test_a_slow_screen_skips_pictures_but_ends_with_the_right_one() -> None:
+def test_a_slow_screen_skips_pictures_but_ends_with_the_right_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    # a lower backlog limit: a calm battle (few torpedoes in flight) sends small pictures, which took 256 KB a while
+    monkeypatch.setattr(server_mod, "SKIP_PICTURES", 32 * 1024)
     with _served(screens=2) as (server, (fast, slow)):
         fast.call("clock.set", paused=False)
         fast.say("number one, you have the conn")

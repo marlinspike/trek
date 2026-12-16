@@ -109,6 +109,7 @@ class SceneState:
     dragged: bool
     printout: list[str] | None
     printout_cmd: str | None
+    printout_box: pygame.Rect | None
     printout_tick: int
     log_scroll: int
     hud_detail: bool

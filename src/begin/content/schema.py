@@ -221,6 +221,32 @@ class CaptainModel:
 
 
 @dataclass(frozen=True, slots=True)
+class FireHabit:
+    """How a navy's captains spend their torpedoes [E] (doctrines.toml `fire`). Ships carry a few dozen rounds, not
+    thousands, so each navy fires by its temperament: early or late, small or large salvos, a reserve or none, and
+    what makes them throw the discipline away.
+
+    open: share of the torpedo envelope inside which they fire (high: early, from long range; low: they wait until
+      a hit is likely).
+    volley: share of the working tubes in an ordinary salvo.
+    spacing: seconds between ordinary salvos (scaled by the captain's own discipline).
+    reserve: share of the magazine kept back for a moment that counts: a ship weakened or opened up, or one close in.
+    fury: how far anger throws the discipline away: an angry or headlong captain fires this much larger and sooner
+      (1: every tube at every reload).
+    desperate: hull share below which a captain fires everything they have left, as fast as the tubes load.
+    opening: how readily they fire a full salvo, at once, through a shield that is down toward them.
+    """
+
+    open: float = 0.8
+    volley: float = 1.0
+    spacing: float = 0.0
+    reserve: float = 0.0
+    fury: float = 0.0
+    desperate: float = 0.0
+    opening: float = 1.0
+
+
+@dataclass(frozen=True, slots=True)
 class Doctrine:
     id: str
     weapon_bias: dict[str, float]
@@ -237,9 +263,65 @@ class Doctrine:
     # business, kept out of the remote catalogue (remote/schema.py skips such fields) so the protocol is unchanged
     _rage: float = 0.0
 
+    # [E] how many cycles a cloaked captain waits close in for an opening before striking anyway (0: Begin's rule,
+    # decloak once in torpedo reach). Underscored for the same reason as _rage
+    _patience: float = 0.0
+
+    # [E] how much a raider prefers an easy prize (a small or hurt ship) to the strongest one, and how soon a hurt one
+    # breaks off rather than die for it. Underscored for the same reason as _rage
+    _greed: float = 0.0
+
+    # [E] 1: a navy that fights at range while the enemy is armed and closes for phasers only to finish her (Starfleet:
+    # stand off, cripple, then close and board). Underscored for the same reason as _rage
+    _standoff: float = 0.0
+
+    # [E] × the enemy's phaser reach: where a captain keeping the face-off holds her (0: AI_STANDOFF_MARGIN).
+    # Underscored for the same reason as _rage
+    _faceoff: float = 0.0
+
+    # [E] -1..1: what a friend in trouble means to this navy's captains: 1 they turn on whoever is hurting her (aid),
+    # below 0 they leave her to it (abandon). Underscored for the same reason as _rage
+    _aid: float = 0.0
+
+    # [E] torpedo fire discipline (FireHabit); None keeps Begin's rule (every loaded tube when the pressure is low).
+    # Underscored for the same reason as _rage
+    _fire: FireHabit | None = None
+
+    # [E] the fire discipline of the player's own bridge officers, where it differs from the navy's (the Enterprise's
+    # crew and deep magazine: quicker, sharper, no reserve to hoard). None: the navy's
+    _bridge_fire: FireHabit | None = None
+
+    @property
+    def fire(self) -> FireHabit | None:
+        return self._fire
+
+    @property
+    def bridge_fire(self) -> FireHabit | None:
+        return self._bridge_fire if self._bridge_fire is not None else self._fire
+
+    @property
+    def standoff(self) -> float:
+        return self._standoff
+
+    @property
+    def faceoff(self) -> float:
+        return self._faceoff
+
+    @property
+    def aid(self) -> float:
+        return self._aid
+
+    @property
+    def greed(self) -> float:
+        return self._greed
+
     @property
     def rage(self) -> float:
         return self._rage
+
+    @property
+    def patience(self) -> float:
+        return self._patience
 
 
 @dataclass(frozen=True, slots=True)

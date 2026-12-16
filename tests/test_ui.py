@@ -191,7 +191,8 @@ def test_cards_at_the_foot_of_the_map_keep_off_the_printout(scene):  # type: ign
     sc.run_console("status")
     sc.draw(surf)
     assert sc.view.scale_floor == sc.printout_rect().top     # the scale bar stands above it
-    cards = [c for c in sc.stage.cards if c is not None]
-    assert all(not c.colliderect(sc.printout_rect()) for c in cards)
+    pr = sc.printout_rect()
+    cards = [c for c in sc.stage.cards if c is not None and c != pr]     # the printout is a card itself
+    assert all(not c.colliderect(pr) for c in cards)
     sc.stock_open = True                         # taking stock has the foot of the map: the printout steps aside
     assert sc.printout_rect() is None

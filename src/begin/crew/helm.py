@@ -37,7 +37,6 @@ THREAT_LOOK = 6.0      # seconds a torpedo is followed
 MARGIN = 150.0         # units beyond a torpedo's proximity fuse that still counts as too close
 THREAT_RANGE = 9000.0  # torpedoes further than this are ignored
 STANDOFF_MARGIN = 2.0  # [E] × her phaser reach: the least range the helm holds an armed ship at by default
-KNIFE_FIGHT = 1.5      # × the enemy's phaser range: inside this, a faster enemy is fought, not outrun
 TURN_COST = 0.8        # [E] score lost for turning right round (less for less): near-equal orders don't swing the helm
 REL_COURSES = (0.0, 30.0, -30.0, 60.0, -60.0, 90.0, -90.0, 135.0, -135.0, 180.0)
 
@@ -269,7 +268,7 @@ def plan_helm(obs: Observation, ship: Ship, c: ContactView | None, want: float |
 def support_range(obs: Observation, ship: Ship, c: ContactView) -> float | None:
     """The range that gives the weapons officer her torpedo shot: when a salvo is loaded, just inside torpedo
     reach and outside the enemy's phasers. None when there is no salvo to set up (then the captain's usual
-    helm does the rest), or in a knife fight with a faster ship, which can't be held off."""
+    helm does the rest). A faster ship is held off too, as far as she lets us: no knife fight while she's armed."""
     rules = obs.rules
     from .objectives import boarding_ready
 
@@ -282,32 +281,33 @@ def support_range(obs: Observation, ship: Ship, c: ContactView) -> float | None:
     if _torpedoes_held(obs, ship, c):
         return ship.cls.banks_range * 0.6   # [E] disabling her, torpedoes held back: in to phaser range instead
     their_banks = c.cls.banks_range if c.cls is not None else 2200.0
-    d = c.distance_to(ship.x, ship.y)
-    faster = c.cls is not None and c.cls.max_warp >= ship.max_attainable_warp and not _hobbled(obs, c)
-    if faster and d < their_banks * KNIFE_FIGHT:
-        return None
     spec = obs.content.torpedoes.get(loaded[0].loaded.ordnance)  # type: ignore[union-attr]
     if spec is None:
         return None
     speed = spec.velocity * rules.units_per_warp
     lo = speed * spec.arm_time * 1.3
     hi = min(speed * (spec.arm_time + spec.max_time_fuse) * 0.9, speed * (spec.arm_time + 1.5))
-    want = max(lo + 300.0, min(hi - 500.0, lo + (hi - lo) * 0.3), their_banks + 600.0)
-    if faster and d < want:
-        return None   # a faster ship can't be outrun: opening the range would only show it our stern
-    return want
+    return max(lo + 300.0, min(hi - 500.0, lo + (hi - lo) * 0.3), their_banks + 600.0)
 
 
 
 def standoff_range(obs: Observation, ship: Ship, c: ContactView) -> float | None:
     """[E] Where the helm holds an armed enemy when no objective sets the range: inside our torpedo reach and
     outside her phasers, so the fight is fought at our range and she is crippled before she can answer. None when
-    she is already disarmed (then closing to finish her is safe), when we have no torpedoes to fight at range with,
-    or when a faster ship is already on top of us (she can't be held off: the knife-fight rule)."""
-    from .objectives import disabled
+    she is weakened (disarmed, or opened up and crippled: then we close to finish her with phasers and boarders), when
+    her torpedoes are spent (tubes out, or her whole magazine counted off) and our phasers match hers, or when we have
+    no torpedoes to fight at range with.
+    A faster ship that gets inside is still not fought there while she is armed: the helm keeps opening the range
+    (Reuben, 2026-12-16: stand off and weaken her first; phasers and boarders are the finish, not the fight)."""
+    from ..ai.captain import AICaptain
+    from .objectives import clear_to_finish, torpedoes_spent, weakened
 
-    if c.cls is None or not c.visible or obs.is_hive(c.id) or c.cls.is_base or disabled(c, "weapons", obs):
+    if c.cls is None or not c.visible or obs.is_hive(c.id) or c.cls.is_base:
         return None
+    if weakened(c, obs) and clear_to_finish(c, obs):
+        return None                         # [E] the finish: in with phasers, unless whole ships are beside her
+    if torpedoes_spent(c) and AICaptain._phasers_match(ship, c) and clear_to_finish(c, obs):
+        return None                         # [E] her torpedoes are spent and our banks match hers: closing costs little
     usable = [t for t in ship.tubes if t.intact and t.enabled]
     if not usable or ship.torps_remaining <= 0:
         return None
@@ -316,9 +316,6 @@ def standoff_range(obs: Observation, ship: Ship, c: ContactView) -> float | None
         return None
     rules = obs.rules
     their_banks = c.cls.banks_range
-    faster = c.cls.max_warp >= ship.max_attainable_warp and not _hobbled(obs, c)
-    if faster and c.distance_to(ship.x, ship.y) < their_banks * KNIFE_FIGHT:
-        return None
     speed = spec.velocity * rules.units_per_warp
     lo = speed * spec.arm_time * 1.3
     hi = min(speed * (spec.arm_time + spec.max_time_fuse) * 0.9, speed * (spec.arm_time + 1.5))
@@ -335,15 +332,17 @@ def _hobbled(obs: Observation, c: ContactView) -> bool:
 def _torpedoes_held(obs: Observation, ship: Ship, c: ContactView) -> bool:
     """[E] An officer disabling or taking a ship that can't run holds torpedoes once her hull is low, so only
     phasers will do, and the helm goes in to phaser range."""
-    from .objectives import DISABLE_TORPEDO_HULL, hull_seen
+    from .objectives import DISABLE_TORPEDO_HULL, clear_to_finish, hull_seen, weakened
     from .officers import _cannot_run
 
     jobs = [o for o in ship.objectives if o.goal in ("disable", "capture") and c.id in o.targets]
     if not jobs:
         return False
     hobbling = any(o.goal == "disable" and o.group == "propulsion" for o in jobs)
-    if not hobbling and not _cannot_run(obs, c):
-        return False        # she can still fight and run: closing to phaser range on her is how ships are lost
+    if not hobbling and not _cannot_run(obs, c) and not (weakened(c, obs) and clear_to_finish(c, obs)):
+        # she can still fight and run: closing to phaser range on her is how ships are lost. A weakened ship with
+        # no whole one beside her is the exception: boarding her starts with thinning her crew at phaser range [E]
+        return False
     # [E] taking out her engines is the exception: with torpedoes held, only phasers can finish the job, and
     # standing off at torpedo range would leave her to limp on forever
     hull = hull_seen(c)
