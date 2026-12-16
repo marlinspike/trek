@@ -1069,7 +1069,7 @@ def _groups(m: Move) -> set[str]:
             out.add("target")
         if st.line.startswith(_HELM_VERBS):
             out.add("helm")
-        if st.line.startswith(("fire ", "volley", "bait ")):
+        if st.line.startswith(("fire ", "volley", "bait ")) or st.line == "bait":
             out.add("fire")                # a point-defense bait is a volley too: not after a full spread
         if st.line.startswith(_OBJECTIVE_VERBS):
             out |= {"target", "fire"}      # an officer's objective works the weapons herself: no captain's fire beside it

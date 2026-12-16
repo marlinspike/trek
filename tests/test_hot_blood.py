@@ -150,3 +150,15 @@ def test_a_taunted_klingon_answers_in_kind_and_in_a_rage(content) -> None:  # ty
             assert ev.mood == "enraged"
             return
     raise AssertionError("never defied")
+
+
+def test_nobody_lost_means_no_line_about_avenging_them(content) -> None:  # type: ignore[no-untyped-def]
+    from begin.crew.hails import Comms, load_lines
+
+    s = _session(content, seconds=1.0)
+    kl = _klingon(s)
+    kl.mood.seen_lost = []
+    comms = Comms(s.world, s.side, None, lines=load_lines())
+    for _ in range(20):
+        line = comms.line(kl, "enraged", "Enterprise")
+        assert "avenged" not in line and "pay in blood" not in line
