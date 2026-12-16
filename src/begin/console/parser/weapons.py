@@ -10,7 +10,7 @@ from ...sim.commands import (
     SplitFire, TurnMounts,
 )
 from ...sim.objectives import ENGAGE_GROUP
-from ...sim.probing import at_bearing, fan_points, picket_point
+from ...sim.probing import at_bearing, fan_points, picket_point, reckon
 from ...sim.ship import BankRole, FireMode, PDDoctrine
 from ..tokens import ParseError, Tokens, aim_ahead, take_aim
 from ..vocab import AIM_FIRST, AIM_HELP, FILLER, WEAPONS, is_num, match_word, system_word
@@ -388,7 +388,8 @@ class WeaponVerbs(ParserBase):
         sid = None if is_num(tok.peek()) or tok.is_word("all") else self.resolve_ship(tok, allow_none=True)
         c = self.obs.contact(sid) if sid is not None else None
         if c is not None and not c.visible and self.obs.gas(c.x, c.y) > 0.0:
-            res.commands.append(self._cmd(LaunchProbe, points=((c.x, c.y),), sensor=True, target=c.id))
+            at = reckon(self.obs.terrain(), c)
+            res.commands.append(self._cmd(LaunchProbe, points=(at,), sensor=True, target=c.id))
             return
         tok.i = start
         self._fire(tok, res, "launcher", False)

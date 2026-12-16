@@ -343,7 +343,7 @@ def _enemy(obs: Observation, s: Ship, c: ContactView, torp: TorpedoDef | None, h
         hot_blooded=doc.rage if doc is not None and c.identified and not hive else 0.0,
         headlong=demeanour == "headlong",
         patient=doc is not None and doc.patience > 0 and not hive,
-        in_gas=obs.gas(c.x, c.y) >= MIN_FAN_GAS,
+        in_gas=obs.gas(c.x, c.y) >= (MIN_FAN_GAS if c.visible else 1e-9),
     )
 
 

@@ -13,7 +13,9 @@ from typing import TYPE_CHECKING
 from ...core.angles import bearing, in_arc, norm360
 from ..events import Detonation, Message, ProbeLaunched, SeekerLock, Tone, TorpedoLaunched
 from ..ordnance import Probe, Torpedo
-from ..terrain import PROBE_LISTEN
+from ..terrain import HIDDEN_AT, PROBE_LISTEN, PROBE_SIGHT, SILENT_SIGHT
+
+HEAR_STOP = 0.6   # [E] a coasting sensor probe stops once a hidden ship is this share of its sight away (she stays in it)
 from ..ship import Launcher, Ship, Tube
 from .damage import Aim, DamageKind, apply_damage
 from . import sensors
@@ -338,6 +340,20 @@ def fly_ordnance(world: World, dt: float, prev: dict[int, tuple[float, float]]) 
 
 
 
+def _hears_one(world: World, p: Probe, ships: list[Ship]) -> bool:
+    """[E] A coasting sensor probe has come within sight of an enemy ship hidden in nebula gas: it stops there to
+    listen, so she stays on our screen while she is within its sight, instead of flying on past her."""
+    if not world.terrain:
+        return False
+    for s in ships:
+        if s.side == p.side or not s.alive or s.cloaked or world.gas(s.x, s.y) < HIDDEN_AT:
+            continue
+        sight = SILENT_SIGHT if s.silent else PROBE_SIGHT
+        if (s.x - p.x) ** 2 + (s.y - p.y) ** 2 <= (sight * HEAR_STOP) ** 2:
+            return True
+    return False
+
+
 def _fly_probes(world: World, dt: float, ships: list[Ship], prev: dict[int, tuple[float, float]]) -> None:
     """Guide, move and fuse every probe for one tick; a sensor probe sent somewhere stops there to listen [E]."""
     upw = world.rules.units_per_warp
@@ -351,6 +367,11 @@ def _fly_probes(world: World, dt: float, ships: list[Ship], prev: dict[int, tupl
             continue
         if p.stop is not None:               # [E] a sensor probe coasting to its point: stops there to listen
             left = math.hypot(p.stop[0] - p.x, p.stop[1] - p.y)
+            if _hears_one(world, p, ships):      # [E] ... or the moment it hears a ship hidden in the gas
+                p.stop = (p.x, p.y)
+                p.listen = PROBE_LISTEN
+                p.trail.append((p.x, p.y))
+                continue
             if left <= p.spec.velocity * upw * dt:
                 p.x, p.y = p.stop
                 p.listen = PROBE_LISTEN

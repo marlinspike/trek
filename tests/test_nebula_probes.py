@@ -11,7 +11,7 @@ from begin.console.parser import ParseContext, parse
 from begin.crew.counsel import moves
 from begin.crew.situation import build
 from begin.sim.commands import Hide, LaunchProbe, RunSilent, SetHelm
-from begin.sim.probing import FAN_SPACING, PICKET_ABEAM, deep_point, fan_points, picket_point
+from begin.sim.probing import FAN_SPACING, LEAD, PICKET_ABEAM, deep_point, fan_points, picket_point
 from begin.sim.systems.sensors import glimpse_chance
 from begin.sim.terrain import (
     GLIMPSE_RANGE, PROBE_LISTEN, PROBE_NOTICE, PROBE_SIGHT, SILENT_SIGHT, SILENT_WARP, Blob, CloudDef, Terrain,
@@ -69,10 +69,11 @@ def test_a_fan_goes_first_to_ships_lost_in_the_gas() -> None:
     from types import SimpleNamespace
 
     t = Terrain.of([ROUND])
-    lost = SimpleNamespace(x=52000.0, y=9000.0, visible=False)
-    seen = SimpleNamespace(x=30000.0, y=0.0, visible=True)
+    lost = SimpleNamespace(x=52000.0, y=9000.0, vx=0.0, vy=300.0, age=8.0, visible=False)
+    seen = SimpleNamespace(x=30000.0, y=0.0, vx=0.0, vy=0.0, age=0.0, visible=True)
     pts = fan_points(t, [seen, lost], 0.0, 0.0)
-    assert pts[0] == (52000.0, 9000.0)
+    assert pts[0] == pytest.approx((52000.0, 9000.0 + 300.0 * (8.0 + LEAD)))   # where she should be by the time
+    assert pts[1][1] == pytest.approx(pts[0][1]) and abs(pts[1][0] - 52000.0) == pytest.approx(FAN_SPACING)
 
 
 def test_no_cloud_no_fan_and_no_cover() -> None:
@@ -152,6 +153,20 @@ def test_sensor_probes_stop_listen_and_go_dark(content) -> None:  # type: ignore
     assert p.listening and math.hypot(p.x - 20000.0, p.y) < 1.0
     w.run(PROBE_LISTEN + 5.0)
     assert not [p for p in w.probes if p.owner == fed.id]          # gone dark, quietly
+
+
+def test_a_coasting_probe_stops_where_it_hears_a_hidden_ship(content) -> None:  # type: ignore[no-untyped-def]
+    w, fed, kl = _world(content)
+    _lose_in_gas(w, kl, 25000.0)
+    _hold(fed)
+    w.run(2.0)
+    w.submit(LaunchProbe(ship_id=fed.id, points=((45000.0, 2000.0),), sensor=True))
+    for _ in range(30):
+        w.run(1.0)
+        if any(p.listening for p in w.probes):
+            break
+    (p,) = [p for p in w.probes if p.owner == fed.id]
+    assert p.listening and p.x < 25000.0 and w.is_visible(0, kl.id)   # stopped short of its point, on her
 
 
 def test_probe_the_nebula_finds_a_ship_hidden_in_it(content) -> None:  # type: ignore[no-untyped-def]

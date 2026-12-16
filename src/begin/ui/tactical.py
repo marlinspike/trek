@@ -38,7 +38,7 @@ from .hulls import MIN_HULL_PX, draw_hull, hull_pixel_scale, transform
 from .starfield import Starfield
 from . import nebula
 from .nebula import NebulaLayer
-from ..sim.terrain import HIDDEN_AT, Terrain
+from ..sim.terrain import HIDDEN_AT, PROBE_LISTEN, PROBE_SIGHT, Terrain
 from . import gfx, stealth
 from .hive_marks import CRITICAL_LABEL_PX, HiveMark, adaptation_rings, critical_ring, dormant_veil, hive_mark
 from .labels import Ask, Placer, Spot, fade as name_fade
@@ -1446,10 +1446,26 @@ class TacticalView:
                     tags.append(box)                       # two salvos side by side: one count, never one over another
         else:
             col = f.torpedo_color if f is not None else theme.PROBE
-            gfx.draw.circle(surf, col, (sx, sy), 4, 1)
-            gfx.draw.circle(surf, col, (sx, sy), 1)
+            if o.stop is not None or o.listening > 0:
+                self._sensor_probe(surf, o, sx, sy, col)
+            else:
+                gfx.draw.circle(surf, col, (sx, sy), 4, 1)
+                gfx.draw.circle(surf, col, (sx, sy), 1)
             if o.code:
                 theme.text(surf, o.code, (sx + 7, sy - 6), theme.dim(col, 0.9), 10, "mono")
+
+    def _sensor_probe(self, surf: pygame.Surface, o: OrdnanceView, sx: float, sy: float, col: theme.Color) -> None:
+        """[E] A sensor probe sent to stop and listen: a small diamond. Stopped and listening, a faint ring shows
+        how far it hears into the gas (`PROBE_SIGHT`), fading as its listening time runs out."""
+        r = 4.5
+        gfx.draw.polygon(surf, col, [(sx, sy - r), (sx + r, sy), (sx, sy + r), (sx - r, sy)], 1)
+        if o.listening <= 0:
+            return
+        gfx.draw.circle(surf, col, (sx, sy), 1)
+        ring = PROBE_SIGHT * self.cam.zoom
+        if o.friendly and 14 <= ring <= max(self.cam.rect.w, self.cam.rect.h):
+            left = min(1.0, o.listening / PROBE_LISTEN)
+            gfx.draw.circle(surf, theme.dim(col, 0.18 + 0.17 * left), (sx, sy), ring, 1)
 
     @staticmethod
     def _velocity_leader(surf: pygame.Surface, sx: float, sy: float, heading: float, warp: float, k: float,
