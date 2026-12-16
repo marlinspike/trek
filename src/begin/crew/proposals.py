@@ -170,7 +170,7 @@ def candidates(obs: Observation, ship: Ship, officers: dict[str, OfficerProfile]
         name = _name(obs, down.id)
         say("tactical", f"Your orders for {the(name)}, Captain?", "",
             choices=choices_for(obs, ship, down, hostile), about=down.id, always=True)
-    elif (prize := _to_board(obs, ship, hostile)) is not None:
+    if (prize := _to_board(obs, ship, hostile)) is not None:     # [E] not held back by a beaten ship's card
         name = _name(obs, prize.id)
         say("tactical", f"{the(name, cap=True)} is weakened, Captain. Board her?", f"capture {name}",
             about=prize.id, always=True)
