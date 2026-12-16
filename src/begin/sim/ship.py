@@ -417,6 +417,7 @@ class Ship:
     last_hull_hit: int = -10**9        # tick the hull last took damage: field repairs slow down under fire [E]
     delegated: set[str] = field(default_factory=set)  # bridge stations run by officers (crew/stations.py)
     pending_volley: tuple[int, int | None, str | None, int] | None = None  # bait follow-up: (tick, target, subsystem, issuer) [E]
+    silent: bool = False               # [E] silent running: warp 1 or less, active scans off; a probe sees her only close
     hold_fire: bool = False            # the captain said cease fire: no officer or computer fires until they fire or say open fire [E]
     spared: set[int] = field(default_factory=set)   # ships disabled on the captain's order: officers and the computer hold fire on them [E]
     deflector_ready: bool = False      # the dish is set up for tachyon pulses [E]

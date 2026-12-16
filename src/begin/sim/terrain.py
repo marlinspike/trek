@@ -30,6 +30,10 @@ GAS_WARP = 3.0              # best speed in the core: impulse ("warp" is the tac
 DEFAULT_FRINGE = 5000.0     # how deep the thin outer edge is, in world units
 HIDDEN_AT = 0.5             # a ship this deep in the gas (density) is invisible to ship sensors
 PROBE_SIGHT = 4000.0        # a sensor probe sees any ship in the gas within this
+SILENT_SIGHT = 2000.0       # ... or within this, if she is running silent
+PROBE_LISTEN = 120.0        # seconds a sensor probe listens where it stops, then goes dark
+PROBE_NOTICE = 1500.0       # an enemy ship notices a stopped (listening) probe only this close
+SILENT_WARP = 1.0           # the fastest a ship running silent goes
 BLOCKING_CHORD = 4000.0     # a sensor line through this much dense gas sees nothing beyond it
 
 
@@ -220,5 +224,5 @@ def cloud_defs(items: Sequence[dict[str, Any]] | None) -> tuple[CloudDef, ...]:
     return tuple(CloudDef.from_dict(d) for d in (items or ()))
 
 
-__all__ = ["BLOCKING_CHORD", "Blob", "Cloud", "CloudDef", "GAS_WARP", "HIDDEN_AT", "KINDS", "PROBE_SIGHT", "Terrain",
-           "cloud_defs", "lay_out"]
+__all__ = ["BLOCKING_CHORD", "Blob", "Cloud", "CloudDef", "GAS_WARP", "HIDDEN_AT", "KINDS", "PROBE_LISTEN", "PROBE_NOTICE",
+           "PROBE_SIGHT", "SILENT_SIGHT", "SILENT_WARP", "Terrain", "cloud_defs", "lay_out"]

@@ -14,10 +14,11 @@ from typing import TYPE_CHECKING
 
 from ..events import CloakFlash, ContactChanged, Message, ScanCompleted, Tone
 from ..ship import Kind, Ship
-from ..terrain import HIDDEN_AT, PROBE_SIGHT
+from ..ordnance import Probe
+from ..terrain import HIDDEN_AT, PROBE_NOTICE, PROBE_SIGHT, SILENT_SIGHT
 
 if TYPE_CHECKING:
-    from ..ordnance import Probe, Torpedo
+    from ..ordnance import Torpedo
     from ..world import World
 
 
@@ -148,23 +149,36 @@ def update_sensors(world: World) -> None:
                     world.emit(Message(world.tick, f"Lost contact with {world.label(side, s.id)} ({what}).",
                                        Tone.CAUTION, visible_to=frozenset({side})))
 
-        vis: set[int] = set()
-        ordnance: list[Torpedo | Probe] = [*world.torpedoes, *world.probes]
-        for o in ordnance:
-            if o.side == side:
-                vis.add(o.id)
-                continue
-            if world.terrain and world.gas(o.x, o.y) >= HIDDEN_AT:   # [E] a round in the gas: only a probe sees it
-                if any((o.x - px) ** 2 + (o.y - py) ** 2 <= PROBE_SIGHT * PROBE_SIGHT for px, py in probes_at):
-                    vis.add(o.id)
-                continue
-            for px, py, r in platforms:
-                reach = r * rules.probe_reflect
-                if (o.x - px) ** 2 + (o.y - py) ** 2 <= reach * reach:
-                    vis.add(o.id)
-                    break
-        intel.visible_ordnance = vis
+        intel.visible_ordnance = _ordnance_seen(world, side, ships, platforms, probes_at)
 
+
+
+def _ordnance_seen(world: World, side: int, ships: list[Ship], platforms: list[tuple[float, float, float]],
+                   probes_at: list[tuple[float, float]]) -> set[int]:
+    """The rounds and probes `side` can see: its own; in the gas, only those near its probes [E]; a stopped sensor
+    probe only from close by [E]; the rest within its platforms' reach for so small a thing."""
+    vis: set[int] = set()
+    reflect = world.rules.probe_reflect
+    ordnance: list[Torpedo | Probe] = [*world.torpedoes, *world.probes]
+    for o in ordnance:
+        if o.side == side:
+            vis.add(o.id)
+            continue
+        if isinstance(o, Probe) and o.listening:
+            if any(sh.side == side and sh.alive and (o.x - sh.x) ** 2 + (o.y - sh.y) ** 2 <= PROBE_NOTICE ** 2
+                   for sh in ships):
+                vis.add(o.id)
+            continue
+        if world.terrain and world.gas(o.x, o.y) >= HIDDEN_AT:
+            if any((o.x - px) ** 2 + (o.y - py) ** 2 <= PROBE_SIGHT * PROBE_SIGHT for px, py in probes_at):
+                vis.add(o.id)
+            continue
+        for px, py, r in platforms:
+            reach = r * reflect
+            if (o.x - px) ** 2 + (o.y - py) ** 2 <= reach * reach:
+                vis.add(o.id)
+                break
+    return vis
 
 def _through_gas(world: World, s: Ship, platforms: list[tuple[float, float, float]],
                  probes_at: list[tuple[float, float]], ratio: float) -> float:
@@ -175,8 +189,9 @@ def _through_gas(world: World, s: Ship, platforms: list[tuple[float, float, floa
         return ratio                     # lit by a tachyon burst: the gas hides nothing, for as far as sensors reach
     terrain = world.terrain
     here = terrain.gas(s.x, s.y)
+    sight = SILENT_SIGHT if s.silent else PROBE_SIGHT          # [E] running silent: a probe must all but touch her
     for px, py in probes_at:
-        if (s.x - px) ** 2 + (s.y - py) ** 2 <= PROBE_SIGHT * PROBE_SIGHT:
+        if (s.x - px) ** 2 + (s.y - py) ** 2 <= sight * sight:
             return min(ratio, 1.0)
     limit = world.rules.sensor_haze_limit
     best = math.inf

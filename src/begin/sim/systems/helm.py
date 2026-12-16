@@ -6,6 +6,7 @@ import math
 from typing import TYPE_CHECKING
 
 from ...core.angles import bearing, norm360, turn_delta
+from ..terrain import SILENT_WARP
 from ..ship import HelmMode, Ship
 
 if TYPE_CHECKING:
@@ -46,6 +47,8 @@ def update_helm(world: World, ship: Ship, dt: float) -> None:
     maxw = ship.max_attainable_warp
     if world.terrain:
         maxw = world.terrain.speed_cap(ship.x, ship.y, maxw)   # [E] impulse only in a nebula's gas
+    if ship.silent:
+        maxw = min(maxw, SILENT_WARP)                            # [E] silent running
     desired = max(rules.min_warp if maxw > 0 else 0.0, min(ship.desired_warp, maxw))
     diff = desired - ship.warp
     if abs(diff) < rules.warp_snap:
