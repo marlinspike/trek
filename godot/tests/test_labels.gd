@@ -46,3 +46,20 @@ func test_a_name_already_shown_keeps_its_claim_and_lingers_past_the_edge() -> vo
 	assert_bool(past.has(5)).is_true()
 	var fresh := Labels.new().place([Labels.ask(5, Vector2(410, 150), 10, 40, 14, 3.0, false)], AREA, [])
 	assert_bool(fresh.has(5)).is_false()
+
+
+func test_a_name_that_must_move_keeps_its_side_and_takes_no_others_place() -> void:
+	var area := Rect2(0, 0, 600, 300)
+	var p := Labels.new()
+	var asks := [Labels.ask(1, Vector2(200, 150), 20, 60, 14, 0.0, true), Labels.ask(2, Vector2(400, 150), 20, 60, 14, 3.0, false)]
+	var hulls := [[1, 200.0, 150.0, 16.0], [2, 400.0, 150.0, 16.0]]
+	p.place(asks, area, hulls)
+	var first := p.last.duplicate()
+	assert_bool(Labels.right_side(int(first[1])) and Labels.right_side(int(first[2]))).is_true()
+	# a card comes down over our name's place: it moves, but stays
+	# on our right, and hers, still clear, stays where it was
+	var ours: Rect2 = p.place(asks, area, hulls)[1]
+	p.place(asks, area, hulls, [ours.grow(2.0)])
+	assert_int(int(p.last[1])).is_not_equal(int(first[1]))
+	assert_bool(Labels.right_side(int(p.last[1]))).is_true()
+	assert_int(int(p.last[2])).is_equal(int(first[2]))

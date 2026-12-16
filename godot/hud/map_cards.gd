@@ -365,13 +365,6 @@ func _card(box: Rect2, fill: Color, edge: Color, radius: int, width := 1.0) -> v
 		_round(box, edge, radius, false)
 
 
-## A soft shadow under a card, so it sits above the map (theme.shadow): only the rim past the card shows.
-func _shadow(box: Rect2) -> void:
-	for i in 4:
-		var grow := 2.0 + 2.0 * i
-		draw_rect(Rect2(box.position + Vector2(0, 4), box.size).grow(grow), Color(0, 0, 0, 0.10 - 0.02 * i))
-
-
 ## Helm a chevron, tactical a diamond, engineering a hexagon, science a ring (subtitles.station_mark).
 static func station_mark(ci: CanvasItem, station: String, c: Vector2, r: float, col: Color) -> void:
 	match station:
@@ -873,19 +866,6 @@ func _lesson_strip(v: Dictionary, top_right: Vector2) -> Rect2:
 func counsel_rect() -> Rect2:
 	var w := minf(COUNSEL_W, maxf(320.0, floorf(size.x * 0.42)))
 	return Rect2(12, 36, w, size.y - 48)
-
-
-## At most `most` of `lines`; if some are left out the last one kept ends with an ellipsis (theme.clip_lines).
-func _clip_lines(lines: PackedStringArray, most: int, px: int, room: float) -> PackedStringArray:
-	if most <= 0:
-		return PackedStringArray()
-	if lines.size() <= most:
-		return lines
-	var kept := lines.slice(0, most)
-	kept[most - 1] = _cut(kept[most - 1] + " " + lines[most], room, px)
-	if not kept[most - 1].ends_with("…"):
-		kept[most - 1] = _cut(kept[most - 1].strip_edges() + "…", room, px)
-	return kept
 
 
 ## The panel inside `area`, as tall as it needs: each officer's plan with its reasons and steps (draw_counsel).

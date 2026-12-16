@@ -19,6 +19,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..console.complete import Completer
+from ..console.debrief_words import debrief_words, starfleet_words
+from ..help.docs import Topic, library
+from ..help.markdown import parse
+from ..help.page import page_text
 from ..console.pointing import points, resolve_pointing
 from ..console.readback import readback
 from ..session.interface import Session
@@ -308,12 +312,49 @@ def _debrief(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
     rows = _get(p, "rows", int, 9)
     if not 1 <= rows <= 50:
         raise ParamError("'rows' must be from 1 to 50")
-    return plain(s.debrief(rows))
+    deb = s.debrief(rows)
+    return plain(deb) | {"words": plain(debrief_words(deb))}     # the page in words, as Pygame shows it
 
 
 def _starfleet(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
     _only(p)
-    return plain(s.starfleet())
+    a = s.starfleet()
+    return plain(a) | {"conduct": a.conduct, "words": plain(starfleet_words(a, s.debrief()))}
+
+
+# ------------------------------------------------------------------ the manual
+
+def _topic_row(t: Topic) -> JSON:
+    return {"id": t.id, "title": t.title, "summary": t.summary}
+
+
+def _help_contents(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    _only(p)
+    lib = library()
+    lib.refresh()
+    return [{"category": cat, "topics": [_topic_row(t) for t in topics]} for cat, topics in lib.categories()]
+
+
+def _help_page(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    """A page by its id, or the page `help <query>` would open, as blocks of styled spans (help/markdown.py)."""
+    _only(p, "id", "query")
+    lib = library()
+    lib.refresh()
+    tid, query = _get(p, "id", str, None), _get(p, "query", str, None)
+    t = lib.topics.get(tid) if tid is not None else lib.resolve(query) if query else lib.topics.get("index")
+    missing = t is None
+    if t is None:
+        t = lib.topics.get("index")
+    if t is None:
+        raise ParamError("the manual has no pages")
+    return {"id": t.id, "title": t.title, "summary": t.summary, "category": t.category,
+            "path": str(t.path) if t.path is not None else "", "missing": missing, "live": "{{" in t.body,
+            "blocks": [plain(b) for b in parse(page_text(lib, t, s.help_context()))]}
+
+
+def _help_search(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    _only(p, "words")
+    return [_topic_row(t) for t in library().search(_get(p, "words", str))]
 
 
 def _picture(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
@@ -352,6 +393,9 @@ METHODS: dict[str, Method] = {
     "display.watch": Method(_watch, False, "{displays}: the live printouts (Printout.live) the picture should carry"),
     "display.debrief": Method(_debrief, False, "{rows?}: the battle's debrief"),
     "display.starfleet": Method(_starfleet, False, "{}: Starfleet's assessment of the battle"),
+    "help.contents": Method(_help_contents, False, "{}: the manual's pages by category"),
+    "help.page": Method(_help_page, False, "{id? | query?}: a page as blocks of styled text, live blocks filled in"),
+    "help.search": Method(_help_search, False, "{words}: the pages that mention every word, best first"),
     "server.picture": Method(_picture, False, "{}: a whole picture now; the next changes are against it"),
 }
 
@@ -374,7 +418,7 @@ UNSERVED: dict[str, str] = {
     "captain_typing": "display.set", "busy_elsewhere": "display.set", "display": "display.watch",
     "live_chart": "the picture", "ship_name": "the picture", "allies": "the picture",
     "nearest_base": "the picture", "inbound": "the picture",
-    "help_context": "not served yet: the help pages come with the screens that show them (phase 3)",
+    "help_context": "help.page fills a page's live blocks from it",
     "debrief": "display.debrief", "starfleet": "display.starfleet",
     # a tour stop is joined and finished by the outside-the-battle service
     "join_tour": "the server, when a tour stop begins (tours.launch)", "finish_tour": "the server, when the screen leaves a tour stop (battle.leave)",

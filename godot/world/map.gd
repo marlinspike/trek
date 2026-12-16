@@ -591,11 +591,7 @@ func _draw_names(all: Dictionary, grouped: Dictionary, target: int, player: int,
 				w = maxf(w, 90.0)
 		var rank := 0.0 if ours else (1.0 if id == target else 2.0 + (p.distance_to(me) / 1e5 if me != null else 0.0))
 		asks.append(Labels.ask(id, p, half + 4.0, w, tall, rank, ours or id == target, reach.get(id)))
-	var k := 0
-	for r: Rect2 in keep_out:            # the captains' mood marks: names keep off them
-		k -= 1
-		hulls.append([-1000 + k, r.get_center().x, r.get_center().y, r.size.x / 2.0])
-	var spots := _labels.place(asks, view.rect, hulls)
+	var spots := _labels.place(asks, view.rect, hulls, keep_out)   # the cards and the captains' mood marks
 	var ascent := _font.get_ascent(NAME_SIZE)
 	var glide := {}
 	for id: int in spots:

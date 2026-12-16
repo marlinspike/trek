@@ -11,13 +11,13 @@ from typing import TYPE_CHECKING, Sequence
 
 import pygame
 
-from ...console import reports
+from ...console import debrief_words
 from ...sim.ship import Kind
 from .. import comms_view, counsel_view, lesson_view, officer_view, order_marks, theme
 from ..hud import TABS_MIN_HEIGHT, Panel, TargetPanel, WeaponsPanel, diagram_legend, hull_diagram
 from ...session.news import ALERT_TONE
 from .common import (TONE_COLOR, CONTROLS, RED_ALERT_FLOOR, RED_ALERT_PERIOD, RED_ALERT_PULSE, RED_ALERT_SETTLE, SPEEDS,
-                     LogLine, ratio)
+                     LogLine)
 from .stage import COMMS_FRESH, news_key
 from .state import SceneState
 from .. import gfx
@@ -618,29 +618,9 @@ class RenderMixin(SceneState):
         a = self.readout.starfleet()
         W = min(860, surf.get_width() - 80)
         inner = W - 48
-        # what goes on the page, to size it
-        rows: list[tuple[str, str, theme.Color]] = []
-        if a.mission:
-            col = theme.GOOD if a.mission_state == "done" else theme.ALERT if a.mission_state == "failed" else theme.TEXT
-            rows.append(("MISSION", a.mission, col))
-        lives = []
-        if a.mission_kind == "rescue" and a.people:
-            lives.append(f"{a.rescued} of {a.people} rescued")
-        lives.append(f"{a.crew_lost} of our crew lost" if a.crew_lost else "no one of ours lost")
-        theirs = [x for x in (f"{a.enemy_spared} spared" if a.enemy_spared else "",
-                              f"{a.enemy_lost} lost" if a.enemy_lost else "") if x]
-        if theirs:
-            lives.append("their crews: " + ", ".join(theirs))
-        rows.append(("LIVES", "  ·  ".join(lives), theme.TEXT))
-        rows.append(("CONDUCT", a.conduct, theme.ALERT if a.treachery else theme.TEXT))
-        cost = [f"hull {a.hull:.0%}"]
-        if 0 < a.torps_full < 1000:          # a Dreadnought's magazine is as good as bottomless
-            cost.append(f"torpedoes {a.torps_left} of {a.torps_full}")
-        if a.systems_down:
-            cost.append("down: " + ", ".join(a.systems_down[:4]) + ("…" if len(a.systems_down) > 4 else ""))
-        if a.ships_lost:
-            cost.append("lost: " + ", ".join(a.ships_lost))
-        rows.append(("COST", "  ·  ".join(cost), theme.TEXT))
+        d = self.readout.debrief()
+        words = debrief_words.starfleet_words(a, d)
+        rows = [(row.key, row.text, _TONES[row.tone]) for row in words.rows]
         wrapped = [(k, theme.clip_lines(theme.wrap(v, 13, inner - 110), 2, 13, inner - 110), c) for k, v, c in rows]
         bridge = [(who, theme.clip_lines(theme.wrap(line, 13, inner - 130), 2, 13, inner - 130))
                   for who, line in a.bridge]
@@ -649,13 +629,11 @@ class RenderMixin(SceneState):
              + (30 + sum(8 + 19 * len(ls) for _, ls in bridge) if bridge else 0)
              + (30 + sum(4 + 17 * len(ls) for ls in follows) if follows else 0) + 70)
         h = min(h, surf.get_height() - 40)
-        accent = {"won": theme.GOOD, "lost": theme.ALERT}.get(a.outcome, theme.CAUTION)
+        accent = _TONES[words.accent]
         r = self._modal(surf, W, h, "Starfleet's assessment", accent)
         theme.text(surf, theme.fit(a.headline, 22, inner, "display", "semibold"), (r.x + 24, r.y + 38), theme.TEXT, 22,
                    "display", weight="semibold")
-        d = self.readout.debrief()
-        verdict = f"In the field: {d.verdict[0].lower() + d.verdict[1:]}" if a.mission else d.verdict
-        theme.text(surf, theme.fit(verdict, 13, inner), (r.x + 24, r.y + 72), accent, 13)
+        theme.text(surf, theme.fit(words.verdict, 13, inner), (r.x + 24, r.y + 72), accent, 13)
         y = r.y + 104
         for key, lines, col in wrapped:
             theme.text(surf, key, (r.x + 24, y + 2), theme.TEXT_FAINT, 10, "display", weight="medium")
@@ -704,27 +682,17 @@ class RenderMixin(SceneState):
         theme.text(surf, f"Score {d.score:+.1f}   ·   {d.cycles:.0f} cycles", (r.right - 24, r.y + 44), theme.TEXT, 14,
                    "mono", anchor="topright")
         y = r.y + 100
-        me = d.ship
-        if me is not None:
-            st = me.stats
+        dw = debrief_words.debrief_words(d)
+        if d.ship is not None:
             card = pygame.Rect(r.x + 16, y, r.width - 32, 72)
             gfx.draw.rect(surf, theme.BG_PANEL_HI, card, border_radius=4)
-            theme.text(surf, f"{me.name} · {me.status.value}", (card.x + 12, card.y + 8), theme.FRIEND, 14, weight="medium")
-            hull = max(0.0, me.structure / me.structure_max)
-            stats = [("hull", f"{hull:.0%}", theme.health_color(hull)),
-                     ("crew", f"{me.crew}/{me.cls.crew}", theme.TEXT),
-                     ("morale", f"{me.morale:.0f}", theme.health_color(me.morale / 100)),
-                     ("phasers", ratio(st.phaser_hits, st.phaser_shots), theme.TEXT),
-                     ("torpedoes", ratio(st.torpedo_hits, st.torpedoes_fired), theme.TEXT),
-                     ("dealt", f"{st.damage_dealt:,.0f}", theme.GOOD),
-                     ("taken", f"{st.damage_taken:,.0f}", theme.CAUTION),
-                     ("kills", str(st.kills), theme.TEXT)]
+            theme.text(surf, dw.own_title, (card.x + 12, card.y + 8), theme.FRIEND, 14, weight="medium")
+            stats = [(st.label, st.value, theme.health_color(st.health) if st.health is not None else _TONES[st.tone])
+                     for st in dw.own]
             col_w = (card.width - 24) / len(stats)
             for k, (label, val, colr) in enumerate(stats):
                 x = card.x + 12 + k * col_w
-                theme.text(surf, label if label != "morale" else theme.fit(f"morale · {reports.morale_words(me.morale)}",
-                                                                           10, int(col_w) - 6), (x, card.y + 32),
-                           theme.TEXT_FAINT, 10)
+                theme.text(surf, theme.fit(label, 10, int(col_w) - 6), (x, card.y + 32), theme.TEXT_FAINT, 10)
                 theme.text(surf, theme.fit(val, 13, int(col_w) - 6, "mono"), (x, card.y + 46), colr, 13, "mono")
             y = card.bottom + 14
         if d.standout is not None:
@@ -737,26 +705,21 @@ class RenderMixin(SceneState):
             theme.text(surf, "  ·  ".join(d.honours), (r.right - 24, y - 2), theme.GOOD, 12, weight="medium",
                        anchor="topright")
         y += 44
-        for t in d.sides:
-            sr = t.result
-            col = theme.FRIEND if t.ours else theme.HOSTILE
-            theme.text(surf, t.name + (" (you)" if t.ours else ""), (r.x + 24, y), col, 14, weight="medium")
-            theme.text(surf, f"{sr.ships} ships · lost {sr.lost} · disabled {sr.disabled} · escaped {sr.escaped} · "
-                             f"surrendered {sr.surrendered} · strength {sr.loss * -100:+.0f}%",
-                       (r.x + 24, y + 20), theme.TEXT_DIM, 12)
+        for name, ours, tally in dw.sides:
+            theme.text(surf, name, (r.x + 24, y), theme.FRIEND if ours else theme.HOSTILE, 14, weight="medium")
+            theme.text(surf, tally, (r.x + 24, y + 20), theme.TEXT_DIM, 12)
             y += 46
         y += 6
-        for s in d.ships:
-            st = s.stats
-            col = theme.FRIEND if s.side == d.side else theme.HOSTILE
-            theme.text(surf, f"{s.name} ({s.cls.abbrev})", (r.x + 24, y), col, 12)
-            theme.text(surf, f"{s.status.value:<11} dealt {st.damage_dealt:6.0f}  taken {st.damage_taken:6.0f}  "
-                             f"phaser hits {st.phaser_hits}/{st.phaser_shots}  torps {st.torpedo_hits}/{st.torpedoes_fired}  "
-                             f"intercepts {st.ordnance_intercepted}", (r.x + 200, y), theme.TEXT_DIM, 11, "mono")
+        for line in dw.ships:
+            theme.text(surf, line.name, (r.x + 24, y), theme.FRIEND if line.ours else theme.HOSTILE, 12)
+            theme.text(surf, line.numbers, (r.x + 200, y), theme.TEXT_DIM, 11, "mono")
             y += 18
         self.ui.button(surf, pygame.Rect(r.right - 224, r.bottom - 46, 200, 30), self.exit_label, self.on_exit, size=13)
         self.ui.button(surf, pygame.Rect(r.right - 392, r.bottom - 46, 160, 30), "Starfleet's assessment",
                        lambda: setattr(self, "overlay", "debrief"), size=13)
+
+
+_TONES = {"text": theme.TEXT, "good": theme.GOOD, "caution": theme.CAUTION, "alert": theme.ALERT}   # debrief_words' tones
 
 
 def _below(box: pygame.Rect, others: Sequence[pygame.Rect | None]) -> None:

@@ -82,6 +82,9 @@ These need a battle under way. Those marked \* change the game, so they go in th
 | `display.set` \* | `{chart_auto?, captain_typing?, busy_elsewhere?}` | how the screen wants the bridge to behave |
 | `display.starfleet` | `{}` | Starfleet's assessment of the battle |
 | `display.watch` | `{displays}` | the live printouts (Printout.live) the picture should carry |
+| `help.contents` | `{}` | the manual's pages by category |
+| `help.page` | `{id? \| query?}` | a page as blocks of styled text, live blocks filled in |
+| `help.search` | `{words}` | the pages that mention every word, best first |
 | `orders.accept_proposal` \* | `{choice?}` | yes to the waiting proposal; replies true if taken |
 | `orders.belay_proposal` \* | `{}` | no to the waiting proposal; replies true if there was one |
 | `orders.complete` | `{line}` | the line after one press of Tab, and the options |
@@ -121,7 +124,7 @@ The Pygame screen calls the session (session/interface.py) directly. Most member
 | `comms` | the picture; channels.show and channels.dismiss |
 | `find_officer` | the screen looks in the picture's officers |
 | `finish_tour` | the server, when the screen leaves a tour stop (battle.leave) |
-| `help_context` | not served yet: the help pages come with the screens that show them (phase 3) |
+| `help_context` | help.page fills a page's live blocks from it |
 | `join_tour` | the server, when a tour stop begins (tours.launch) |
 | `situation` | the picture's mission |
 | `subscribe` | the news |

@@ -608,6 +608,22 @@
      "additionalProperties": {
       "type": "string"
      }
+    },
+    "controls": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+     }
     }
    },
    "required": [
@@ -620,7 +636,8 @@
     "plasma_life",
     "dt",
     "tips",
-    "styles"
+    "styles",
+    "controls"
    ],
    "additionalProperties": false
   },

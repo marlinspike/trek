@@ -42,6 +42,7 @@ var ui: Control
 var side: SideColumn
 var bottom_bar: BottomBar
 var views: Views
+var overlays: Overlays            # the pages over the battle: brief, controls, menu, the end pages, the manual
 
 var args := {}
 var now := 0.0                    # screen clock, seconds
@@ -69,6 +70,8 @@ var _captain_paused := false
 var _battle_args := PackedStringArray()
 var _restarts := 0                # times the game was started again after it stopped part way through a battle
 const QUIT_SETTLE := 0.25        # seconds the audio is given to let go of its sounds before quitting
+const PAGES := {"help_brief": "brief", "help": "help", "menu": "menu", "debrief": "starfleet",
+	"debrief_details": "debrief"}       # Pygame's overlay names, for the parity scripts
 const COUNSEL_EVERY := 0.5       # seconds between re-reads of the officers' plans while the counsel is open
 var _counsel_age := 0.0
 const MAX_RESTARTS := 3
@@ -215,6 +218,15 @@ func _build_ui() -> void:
 	views.link = link
 	views.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(views)
+	overlays = Overlays.new()
+	overlays.link = link
+	overlays.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlays.leave = _leave
+	overlays.changed = _overlay_changed
+	ui.add_child(overlays)
+	overlays.manual.try_order = func(words: String) -> void:
+		overlays.show_page("")
+		_type_line(words)
 	voice = VoiceLink.new()
 	voice.link = link
 	voice.order_line = order_line
@@ -241,6 +253,7 @@ func _layout() -> void:
 	view.rect = Rect2(8, 8, size.x - col - 24, size.y - BOTTOM - 16)
 	side.place(Rect2(size.x - col - 8, 8, col, size.y - 16))
 	views.map_rect = view.rect
+	overlays.map_rect = view.rect
 	sounds.set_map(view.rect)
 	# the order line sits on the bottom edge at its own height (it grows a row for Tab's choices), the log above it
 	var line_h := order_line.get_combined_minimum_size().y
@@ -276,9 +289,11 @@ func _on_battle(params: Dictionary) -> void:
 	map.motion = motion
 	map.reset()
 	_over_at = -1.0
+	overlays.catalogue = map.catalogue
 	if bool(params.get("resumed", false)):   # the same battle, picked up again: nothing to set up
 		return
 	_battles += 1
+	overlays.show_page("" if args.has("auto") or args.has("lockstep") or args.has("script") or _battles > 1 else "brief")
 	if args.has("auto"):                   # --auto: the officers fight it, from the first moment
 		link.request("orders.say", {"text": "number one, you have the conn"})
 		link.request("clock.set", {"paused": false, "speed": float(args.get("speed", "1"))})
@@ -320,7 +335,10 @@ func _on_news(items: Array) -> void:
 					bool(item.get("urgent", false)))
 			"Notice":                          # the computer's voice: a subtitle, unless the bridge is classic
 				var tone := str(item.get("tone", "caution"))
-				if not bool(link.picture.get("session", {}).get("classic", false)):
+				var sess: Dictionary = link.picture.get("session", {})
+				if bool(sess.get("classic", false)) or str(sess.get("prefs", {}).get("subtitles", "all")) == "off":
+					overlays.toast(str(item.get("text", "")), Look.tone(tone), float(item.get("seconds", 3.0)))
+				else:
 					proposal.hear("", str(item.get("text", "")), Look.tone(tone), null, null, tone in ["caution", "alert"])
 			"Cue":
 				sounds.play(str(item.get("name", "")), now, 0.0, float(item.get("level", 1.0)))
@@ -328,6 +346,8 @@ func _on_news(items: Array) -> void:
 				_printout(item.get("lines", []), item.get("live"))
 			"Request":
 				_request(str(item.get("name", "")), item.get("value"))
+			"Show":                            # a page over the battle: 'debrief' when it ends
+				overlays.show_news(str(item.get("overlay", "")), bool(item.get("ending", false)))
 			"Ticked":
 				var events: Array = item.get("events", [])
 				if _skipping or events.is_empty() or int(events[0].get("tick", newest)) < newest - 5:
@@ -374,6 +394,9 @@ func _refresh_printout(p: Dictionary) -> void:
 func _request(name: String, value: Variant) -> void:
 	if name == "counsel":
 		_toggle_counsel(null if value == null else str(value) == "on")
+		return
+	if name == "manual":
+		overlays.open_manual(value)
 		return
 	if name == "hud" and not (value is String and str(value).begins_with("jolt")):
 		if value != null:
@@ -730,8 +753,14 @@ func _run_script() -> void:
 			for p: PanelKit in side.tabs.tabs():
 				if p.title.to_lower() == line.substr(4).strip_edges().to_lower():
 					side.tabs.show_panel(p)
-		elif line.begins_with("view "):            # 'view damage', 'view scan'
-			side.view = line.substr(5).strip_edges()
+		elif line.begins_with("view "):            # 'view damage', 'view scan'; the pages as Pygame names them
+			var page := line.substr(5).strip_edges()
+			if page.begins_with("manual"):
+				overlays.open_manual(page.get_slice(":", 1) if page.contains(":") else null)
+			elif page in PAGES:
+				overlays.show_page(PAGES[page])
+			else:
+				side.view = page
 		elif line.begins_with("mouse "):           # 'mouse 1300 210': the mouse rests there (a panel's tip shows)
 			var xy := line.substr(6).split(" ", false)
 			PanelKit.mouse_at = Vector2(float(xy[0]), float(xy[1]))
@@ -763,6 +792,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	var k: InputEventKey = ev
 	var session: Dictionary = link.picture.get("session", {})
+	if overlays.key(k):
+		get_viewport().set_input_as_handled()
+		return
 	if k.ctrl_pressed and k.keycode in [KEY_Y, KEY_N]:
 		_answer(k.keycode == KEY_Y, 0)
 		return
@@ -785,6 +817,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 				_answer(true, k.keycode - KEY_1)
 		KEY_O:
 			_toggle_counsel(null)
+		KEY_F1:
+			overlays.show_page("" if overlays.mode == "help" else "help")
+		KEY_H:
+			overlays.open_manual(null)
 		KEY_Q:
 			map.show_arcs = not map.show_arcs       # each bank's firing arc (tactical.show_arcs)
 		KEY_C:
@@ -805,6 +841,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 				side.view = ""
 			elif not side.printout.is_empty():
 				_printout([], null, true)
+			else:
+				overlays.show_page("menu")
 		KEY_M:
 			sounds.muted = not sounds.muted
 			voice.set_muted(sounds.muted)           # M hushes the bridge with everything else
@@ -823,6 +861,24 @@ func _ask_counsel(force: bool) -> void:
 	link.request("crew.counsel", {"force": force}, func(plans: Variant, _err: Variant) -> void:
 		if plans is Array:
 			proposal.plans = plans)
+
+
+## Leave the battle. Until the Godot screen has its own menus (the plan's phase 4) that also closes the game;
+## a soak run (--again) starts the next battle instead.
+func _leave() -> void:
+	link.request("battle.leave", {}, func(_r: Variant, _e: Variant) -> void:
+		if args.has("again"):
+			var next := {"preset": args["preset"]} if args.has("preset") else {"quick": int(args.get("quick", "1")) + _battles}
+			link.request("battle.start", next)
+		else:
+			_quit())
+
+
+## A page opened or closed: the bridge holds its proposals while the captain reads one (session.busy_elsewhere).
+func _overlay_changed(m: String) -> void:
+	if m != "":
+		order_line.field.release_focus()
+	link.request("display.set", {"busy_elsewhere": m != ""})
 
 
 func _answer(yes: bool, choice: int) -> void:

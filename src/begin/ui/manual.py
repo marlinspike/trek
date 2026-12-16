@@ -11,13 +11,13 @@ and arrow keys scroll, and Esc closes.
 
 from __future__ import annotations
 
-import re
 from functools import partial
 from typing import Callable
 
 import pygame
 
-from ..help.coach import HelpContext, expand
+from ..help.coach import HelpContext
+from ..help.page import page_text
 from ..help.docs import HelpLibrary, Topic, library
 from . import markdown, theme
 from .widgets import UI
@@ -139,22 +139,7 @@ class ManualView:
     # ------------------------------------------------------------ drawing
 
     def _page_text(self, t: Topic, ctx: HelpContext) -> str:
-        body = expand(t.body, ctx)
-
-        def titled(m: re.Match[str]) -> str:  # a bare [[id]] link shows the page's title
-            other = self.lib.topics.get(m.group(1))
-            return f"[[{m.group(1)}|{other.title}]]" if other is not None else m.group(0)
-
-        body = re.sub(r"\[\[([^\]|]+)\]\]", titled, body)
-        if t.see:
-            links = []
-            for s in t.see:
-                other = self.lib.topics.get(s) or self.lib.resolve(s)
-                if other is not None:
-                    links.append(f"[[{other.id}|{other.title}]]")
-            if links:
-                body += "\n\n---\n**See also:** " + " · ".join(links)
-        return body
+        return page_text(self.lib, t, ctx)
 
     def _get_layout(self, t: Topic, width: int) -> markdown.Layout:
         live = "{{" in t.body

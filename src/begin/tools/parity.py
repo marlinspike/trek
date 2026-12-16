@@ -83,6 +83,18 @@ MOMENTS: tuple[Moment, ...] = (
            note="an officer has the conn"),
     Moment("counsel", ("C5",), ("preset", "dreadnought-duel"), 20.0, ((18.0, "key o"),),
            note="the officers' counsel open over the map (O)"),
+    Moment("starfleet", ("C10",), ("preset", "dreadnought-duel"), 30.0, ((29.0, "view debrief"),),
+           note="Starfleet's assessment, opened part way through"),
+    Moment("debrief", ("C10",), ("preset", "fleet-action"), 40.0, ((39.0, "view debrief_details"),),
+           note="the battle assessment behind it"),
+    Moment("controls", ("C11",), ("preset", "dreadnought-duel"), 8.0, ((7.0, "view help"),), note="the Controls page (F1)"),
+    Moment("menu", ("C11",), ("preset", "dreadnought-duel"), 8.0, ((7.0, "view menu"),), note="the battle menu (Esc)"),
+    Moment("brief", ("C11",), ("preset", "dreadnought-duel"), 4.0, ((3.0, "view help_brief"),),
+           note="the brief over the map at the start"),
+    Moment("manual", ("C11",), ("preset", "dreadnought-duel"), 8.0, ((7.0, "view manual:torpedoes"),),
+           note="the manual in battle (H), a page with a table and examples"),
+    Moment("manual-coach", ("C11",), ("preset", "dreadnought-duel"), 30.0, ((29.0, "view manual:coach"),),
+           note="the coach page, filled in from the battle"),
 )
 
 
