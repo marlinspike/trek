@@ -260,8 +260,8 @@ class BridgeMixin(SceneState):
         """An officer's proposal, low on the map (or a chip above the console while the captain types). Returns
         the area it covers."""
         p = self.proposal
-        if not isinstance(p, Proposal):
-            return None
+        if not isinstance(p, Proposal) or self.stock_open:
+            return None             # [E] taking stock: the tactic cards hold the foot; it shows again after
         col = STATION_COLOR.get(p.station, theme.CREW)
         left = max(0.0, 1.0 - p.age / p.life)
         if self.console_focus:

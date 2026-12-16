@@ -4,7 +4,7 @@ config_version=5
 
 [application]
 
-config/name="BEGIN : TREK"
+config/name="Trek - Tactical Starship Simulation"
 config/description="The Godot screen for BEGIN : TREK."
 run/main_scene="res://scenes/battle.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
