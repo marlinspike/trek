@@ -225,7 +225,7 @@ class Compositor:
     def _bloom(self) -> None:
         small = self._a.size
         self._fa.use()
-        self.ctx.viewport = (0, 0, *small)
+        self.ctx.viewport = (0, 0, small[0], small[1])
         self.light.build_mipmaps()          # every light pixel counts, however thin the beam
         self.light.use(0)
         self._down["src"] = 0
