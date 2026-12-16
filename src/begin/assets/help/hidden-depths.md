@@ -25,7 +25,7 @@ Everything here works in the game today. None of it is on a button, and most of 
 - **Scans show what she has ready.** A scan counts her charged banks and loaded tubes. A ship that has just fired everything is the ship to close on.
 - **Your tubes keep them honest.** A disciplined enemy holds you at a distance while your tubes work, and comes in for the phaser kill once they are knocked out. Repair your tubes first when they are hit, or expect company. Do the same to them: `target <ship> weapons` from long range, and a patient enemy is one you can close on.
 - **Whole salvos beat a stream.** Point defense stops a torpedo or two at a time. Your officers fire few salvos and every tube in each, from where a hit is likely, and that is why theirs land. Space yours the same way.
-- **Their magazines are small.** An enemy who fires early and often runs dry. A ship that has stopped firing torpedoes may be out of them, and is the one to close on.
+- **Their magazines are small.** An enemy who fires early and often runs dry. Your officers count every round she fires against what her class carries; once she is down to what her tubes can hold, they close for the phaser kill, as long as her banks are no match for yours and no whole ship is beside her.
 - **Lay a probe field.** Fire probes on a set course ahead of an enemy fleet (`fire probes 1 2 course 180`) and detonate them by code when the fleet arrives (`detonate all`).
 - **Probes don't give up.** A homing probe outruns any ship slower than itself. Against a crippled ship or a base, it can't be escaped.
 

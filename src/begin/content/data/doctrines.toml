@@ -59,12 +59,12 @@ self_destruct = 0.3
 prefers_disabling = true
 standoff = 1
 faceoff = 2.4
-fire = {open = 0.8, volley = 1.0, spacing = 6.0, reserve = 0.1, fury = 0.0, desperate = 0.0, opening = 1.0}   # measured: few salvos, each one whole (a full salvo swamps point defense), fired when a hit is likely
+fire = {open = 0.75, volley = 0.5, spacing = 8.0, reserve = 0.25, fury = 0.0, desperate = 0.0, opening = 1.0}   # measured: few salvos, each one whole (a full salvo swamps point defense), fired when a hit is likely
 bridge_fire = {open = 0.65, volley = 1.0, spacing = 5.0, reserve = 0.0, fury = 0.0, desperate = 0.0, opening = 1.0}   # the Enterprise's own officers: the same, sooner, with a deep magazine and the finest crew
 
 [doctrine.klingon]
 aid = 0.8
-standoff = 0.6
+standoff = 0
 faceoff = 1.4
 weapon_bias = {phaser = 1.35, torpedo = 0.9, probe = 1.0}
 focus_fire = 0.45

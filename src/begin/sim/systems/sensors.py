@@ -64,6 +64,7 @@ class Contact:
     assessed: Assessment | None = None
     ghost: bool = False          # [E] lost to a cloak that leaves nothing to follow: no dead reckoning, the last fix only
     trail: int = -1              # [E] tick of the last fix from her leaking warp plasma (cloaked, drives damaged)
+    fired: int = 0               # [E] torpedo rounds we have seen her launch (a salvo's rounds can be counted)
 
 
 @dataclass(slots=True)
@@ -236,6 +237,18 @@ def fired_from(world: World, ship: Ship, cycles: float | None = None) -> None:
     if not world.step_events or not any(isinstance(e, CloakFlash) and e.ship_id == ship.id
                                         for e in world.step_events):
         world.emit(CloakFlash(world.tick, ship.id, ship.x, ship.y))
+
+
+def count_rounds(world: World, ship: Ship, rounds: int) -> None:
+    """[E] A ship launched torpedoes: every other side that has her on sensors counts the rounds. Set against her
+    class's magazine, the tally tells a captain when her torpedoes are spent (Reuben, 2026-12-16: hold her at
+    face-off distance and close for the kill once there is less danger of torpedoes)."""
+    for side, intel in world.intel.items():
+        if side == ship.side:
+            continue
+        c = intel.contacts.get(ship.id)
+        if c is not None and c.visible:
+            c.fired += rounds
 
 
 def _rated_range(platforms: list[tuple[float, float, float]]) -> float:

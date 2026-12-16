@@ -149,24 +149,74 @@ def test_closing_is_worth_it_once_her_tubes_are_out(content) -> None:  # type: i
 
     dn = content.classes["federation.dn"]
     tubes = {f"tube{i + 1}": 0 for i in range(dn.tubes)}
-    c = SimpleNamespace(cls=dn, scan=SimpleNamespace(subsystems=dict(tubes, bank1=0)))
+    c = SimpleNamespace(cls=dn, fired=0, scan=SimpleNamespace(subsystems=dict(tubes, bank1=0)))
     assert not torpedoes_spent(c)                          # unscanned or whole: her tubes are the danger
     for i in range(dn.tubes * 2 // 3 + 1):
         c.scan.subsystems[f"tube{i + 1}"] = 50
     assert torpedoes_spent(c)                              # two thirds of them out: close for phasers
-    assert torpedoes_spent(SimpleNamespace(cls=content.classes["orion.an"], scan=None)) == (
+    assert torpedoes_spent(SimpleNamespace(cls=content.classes["orion.an"], fired=0, scan=None)) == (
         content.classes["orion.an"].tubes == 0)
 
 
-def test_anger_lures_a_klingon_out_of_the_face_off_but_never_a_romulan(content) -> None:  # type: ignore[no-untyped-def]
+def test_counting_her_rounds_tells_when_her_magazine_is_spent(content) -> None:  # type: ignore[no-untyped-def]
+    """Reuben, 2026-12-16: close for the kill once there is less danger of torpedoes. Our officers count every round
+    she fires; down to what her tubes can hold, one last salvo is a risk worth closing through."""
+    from types import SimpleNamespace
+
+    from begin.crew.objectives import torpedoes_spent
+
+    dr = content.classes["klingon.dr"]
+    c = SimpleNamespace(cls=dr, fired=dr.torps_carried - dr.tubes - 1, scan=None)
+    assert not torpedoes_spent(c)
+    c.fired += 1
+    assert torpedoes_spent(c)
+
+
+def test_every_side_watching_her_counts_the_rounds_she_launches(content) -> None:  # type: ignore[no-untyped-def]
+    from begin.sim.systems import sensors
+
+    s = _session(content)
+    w = s.world
+    me = w.ships[s.player_id]  # type: ignore[index]
+    k = _enemy(s, "klingon")
+    _set_up(s, k, 6000.0)
+    seen = w.intel[me.side].contacts[k.id]
+    assert seen.visible
+    before = seen.fired
+    sensors.count_rounds(w, k, 3)
+    assert seen.fired == before + 3
+    assert w.observe(me.side).contact(k.id).fired == before + 3  # type: ignore[union-attr]
+    mine = w.intel[k.side].contacts.get(k.id)
+    assert mine is None or mine.fired == 0                 # her own side doesn't tally her
+
+
+def test_our_helm_closes_once_her_magazine_is_spent(content) -> None:  # type: ignore[no-untyped-def]
+    from begin.crew.helm import standoff_range
+
+    s = _session(content)
+    w = s.world
+    me = w.ships[s.player_id]  # type: ignore[index]
+    k = _enemy(s, "klingon")
+    for o in w.ships.values():                             # a duel: only her
+        if o.side != me.side and o.id != k.id:
+            o.x, o.y = me.x - 90000.0, me.y
+    _set_up(s, k, 6000.0)
+    obs = w.observe(me.side)
+    c = obs.contact(k.id)
+    assert c is not None and c.cls is not None
+    assert standoff_range(obs, me, c) is not None          # whole and armed: we hold her at torpedo range
+    spent = dataclasses.replace(c, _fired=c.cls.torps_carried)
+    assert standoff_range(obs, me, spent) is None          # her magazine counted off: in for the phaser kill
+
+
+def test_klingons_hold_no_face_off_and_a_romulan_is_never_lured_out_of_one(content) -> None:  # type: ignore[no-untyped-def]
+    """Begin's Klingons "bring a phaser to a torpedo fight", and Reuben: they "would just be lured into a fight"."""
     s = _session(content)
     k = _enemy(s, "klingon")
     cap = _captain(s, k)
-    cap.personality = dataclasses.replace(cap.personality, discipline=0.9)
+    cap.personality = dataclasses.replace(cap.personality, discipline=1.0)
     k.mood.anger = 0.0
-    assert cap._holds_faceoff(k)
-    k.mood.anger = 0.95
-    assert not cap._holds_faceoff(k)                       # lured into the fight
+    assert not cap._holds_faceoff(k)                       # even the coolest Klingon closes for the knife fight
     sr = _session(content, "romulan-ambush")
     r = _enemy(sr, "romulan")
     rc = _captain(sr, r)

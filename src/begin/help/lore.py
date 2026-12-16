@@ -88,7 +88,9 @@ def range_words(d: Doctrine) -> str:
     elif d.standoff > 0:
         parts.append(f"most of their captains hold you at about {face:g} times your phaser reach and close only once you "
                      f"are weakened or your tubes are out; the least disciplined close at once")
-    if d.rage > 0:
+    elif d.rage > 0:
+        parts.append("they hold no face-off: they close for the knife fight, phasers first")
+    if d.rage > 0 and d.standoff > 0:
         parts.append("anger lures them in: an angry captain forgets the face-off and closes for the knife fight")
     if d.aid >= 0.5:
         parts.append("they turn on whoever is hurting a friend of theirs")

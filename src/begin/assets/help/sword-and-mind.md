@@ -79,7 +79,7 @@ Not every fight should be fought to the end. A beaten crew can be talked into su
 
 ### Against Klingons
 
-They want to come to you, and they will once they are angry or your tubes are down. Most Klingon captains charge: a run to point-blank range, a massive volley, a break to recharge, and then they come again. A cool-headed one waits at the edge of your guns for your tubes to fall first.
+They want to come to you. Klingon captains charge: a run to point-blank range, a massive volley, a break to recharge, and then they come again. They hold their torpedoes for close range, so every tube you knock out on the way in is a salvo that never reaches you.
 
 - Meet the charge with a full torpedo salvo fired early, while they are still beyond your minimum range.
 - Turn a fresh shield into the alpha strike.

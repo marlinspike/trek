@@ -123,10 +123,12 @@ def weakened(c: ContactView | None, obs: Observation) -> bool:
 def torpedoes_spent(c: ContactView | None) -> bool:
     """[E] Her torpedoes are no longer much to fear (Reuben, 2026-12-16: hold her at face-off distance, land a torpedo
     or two, and close for the kill once there is less danger of torpedoes): she carries no tubes, or our scans show
-    two thirds of them knocked out. Phasers recharge without end; torpedoes are what make closing on her costly."""
+    two thirds of them knocked out, or we have counted her magazine fired off down to what her tubes can hold (one
+    last salvo is a risk worth closing through). Phasers recharge without end; torpedoes are what make closing on her
+    costly."""
     if c is None or c.cls is None:
         return False
-    if not c.cls.tubes:
+    if not c.cls.tubes or c.fired >= c.cls.torps_carried - c.cls.tubes:
         return True
     if c.scan is None:
         return False
