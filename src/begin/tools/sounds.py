@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import array
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -41,7 +42,16 @@ def manifest() -> dict[str, Any]:
         "min_gap": dict(sorted(synth.MIN_GAP.items())),
         "hum_level": synth.HUM_LEVEL,
         "hive_heard": list(synth.HIVE_HEARD),
+        "made_by": hashlib.sha256(Path(synth.__file__).read_bytes()).hexdigest()[:16],   # the synthesiser's own code
     }
+
+
+def stale(out: Path) -> bool:
+    """True when `out` has no sounds yet, or ones made by an older synthesiser (new sounds, changed ones)."""
+    try:
+        return bool(json.loads((out / "sounds.json").read_text(encoding="utf-8")) != manifest())
+    except (OSError, ValueError):
+        return True
 
 
 def write_all(out: Path) -> list[Path]:
@@ -68,7 +78,10 @@ def write_all(out: Path) -> list[Path]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m begin.tools.sounds", description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=Path("godot/sounds"), help="folder to write into")
+    parser.add_argument("--if-stale", action="store_true", help="only if the sounds there are missing or out of date")
     args = parser.parse_args(argv)
+    if args.if_stale and not stale(args.out):
+        return 0
     files = write_all(args.out)
     size = sum(f.stat().st_size for f in files)
     print(f"wrote {len(files)} files ({size / 1e6:.1f} MB) to {args.out}")

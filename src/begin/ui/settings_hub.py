@@ -512,7 +512,12 @@ class SettingsHub:
         self.ui.toggle(surf, (cx, y), bool(st.moments), partial(flip, "moments"),
                        "The battle slows for a breath when an enemy ship is finished, surrenders or is taken")
         y = self._hint(surf, cx, y + 42, "When an enemy ship is destroyed, strikes her colours or is taken, the "
-                       "battle slows for a moment and then comes back to speed.", width - LABEL_W)
+                       "battle slows for a moment and then comes back to speed.", width - LABEL_W) + 10
+        cx = self._label(surf, x, y, "Warp scenes")
+        self.ui.toggle(surf, (cx, y), bool(st.warp_scenes), partial(flip, "warp_scenes"),
+                       "A few seconds of film as the ship drops out of warp into a battle and goes to warp after it")
+        y = self._hint(surf, cx, y + 42, "In the new (Godot) screen: the ship seen from outside and the view from the "
+                       "bridge as she drops out of warp into a battle and leaves it. Any key skips one.", width - LABEL_W)
         return y + 6
 
     # ------------------------------------------------------------ Officers' voices

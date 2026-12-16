@@ -17,8 +17,9 @@ fi
 [ -n "$GODOT" ] || { echo "Set GODOT to the Godot 4.8 binary." >&2; exit 2; }
 PY="${BEGIN_PYTHON:-$TREK/.venv/bin/python}"
 [ -x "$PY" ] || PY=python3
-# The game's own synthesised sounds, written once as WAV files (python -m begin.tools.sounds).
-[ -f "$HERE/sounds/sounds.json" ] || (cd "$TREK" && PYTHONPATH="$TREK/src" "$PY" -m begin.tools.sounds --out "$HERE/sounds")
+# The game's own synthesised sounds as WAV files (python -m begin.tools.sounds), made again when the game's
+# synthesiser has changed since they were written.
+(cd "$TREK" && PYTHONPATH="$TREK/src" "$PY" -m begin.tools.sounds --if-stale --out "$HERE/sounds")
 mkdir -p "$TREK/config/godot-home"
 export BEGIN_REAL_HOME="$HOME"
 export HOME="$TREK/config/godot-home"

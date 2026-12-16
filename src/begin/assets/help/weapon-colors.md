@@ -18,6 +18,10 @@ An enemy torpedo heading for one of your ships is ringed faintly with its proxim
 
 When your own ship takes a heavy blow the map gives a small jolt. `hud jolt off` keeps it still; `hud jolt on` brings it back.
 
+The stars behind the map are the sky as seen from your own ship, so they tell you how she is moving. They don't slide when you pan the map or follow another ship. At low warp they hold still, and as you go faster they drift back past you, faster with each warp factor. From warp 5 they start to stretch into streaks, and at warp 9 they are long ones. When you come about, the whole sky turns with you. After a few seconds at streaking speed you are somewhere else, and a different sky fades in.
+
+In the new (Godot) screen, a few seconds of film play as your ship drops out of warp into a battle. First you see the view from the bridge, then the ship from outside. When you win or get away, more film plays as she goes to warp. The outside camera fits what happened. After a clean win it sweeps along her side. After a hard fight it trails low behind her while she burns and weapons flash past. Against the Borg it watches from below. Any key or click skips the film. You can turn it off in Settings > Battle > **Warp scenes**.
+
 {{weapon_colors}}
 
 A ship you haven't identified yet fires in plain white: identifying it with sensors also tells you its colours.

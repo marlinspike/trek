@@ -37,6 +37,7 @@ class Settings:
     jolt: bool = True                                          # the map jolts when our ship takes a heavy blow
     moments: bool = True                                       # a decisive moment slows the battle for a breath (session/moments.py)
     closeup: bool = True                                       # the map eases in on a knife fight (ui/closeup.py)
+    warp_scenes: bool = True                                   # Godot screen: film of dropping out of warp and leaving
     bridge: dict[str, object] = field(default_factory=dict)    # the Bridge setting: full|quiet|classic and its parts
     voice: dict[str, object] = field(default_factory=dict)     # speaking orders: engine, push-to-talk key, models
     speech: dict[str, object] = field(default_factory=dict)    # officers' spoken voices: on, what, volume, casting

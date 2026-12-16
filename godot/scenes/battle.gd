@@ -30,6 +30,10 @@ var director := Director.new()
 var map: BattleMap
 var effects: Effects
 var sounds := Sounds.new()
+var warp_scene := WarpScene.new()          # a few seconds of film as we drop out of warp and as we leave
+var _warp_scenes := true                   # Settings: warp_scenes
+var _warp_resume := false                  # the battle was running when the arrival began: run it again after
+var _departed := false                     # this battle's departure has been filmed
 var backdrop: ColorRect
 var log_panel: BridgeLog
 var order_line: OrderLine
@@ -201,6 +205,12 @@ func _sky(bm: ShaderMaterial, p: Dictionary, paused: bool, delta: float) -> void
 
 
 func _build_ui() -> void:
+	var film := CanvasLayer.new()              # the warp scenes, over everything
+	film.layer = 20
+	add_child(film)
+	warp_scene.sounds = sounds
+	warp_scene.clock = func() -> float: return now
+	film.add_child(warp_scene)
 	var layer := CanvasLayer.new()
 	layer.layer = 2
 	add_child(layer)
@@ -361,11 +371,14 @@ func _on_battle(params: Dictionary) -> void:
 		if answer is Dictionary:
 			keys = answer.get("keys", {})
 			side.orders.keys = keys
-			_hear_settings(answer))
+			_hear_settings(answer)
+			if not bool(params.get("resumed", false)):
+				_arrive())
 	motion = Motion.new()                  # a new battle: nothing to blend from
 	map.motion = motion
 	map.reset()
 	_over_at = -1.0
+	_departed = false
 	overlays.catalogue = map.catalogue
 	if bool(params.get("resumed", false)):   # the same battle, picked up again: nothing to set up
 		return
@@ -421,7 +434,11 @@ func _on_news(items: Array) -> void:
 			"Request":
 				_request(str(item.get("name", "")), item.get("value"))
 			"Show":                            # a page over the battle: 'debrief' when it ends
-				overlays.show_news(str(item.get("overlay", "")), bool(item.get("ending", false)))
+				var page := str(item.get("overlay", ""))
+				var ending := bool(item.get("ending", false))
+				if ending and _depart(func() -> void: overlays.show_news(page, ending)):
+					continue                       # the page opens when she has gone to warp
+				overlays.show_news(page, ending)
 			"Ticked":
 				var events: Array = item.get("events", [])
 				if _skipping or events.is_empty() or int(events[0].get("tick", newest)) < newest - 5:
@@ -477,6 +494,7 @@ func _hear_settings(st: Dictionary) -> void:
 			sounds.choose(n, str(picked[n]))
 			_picked[n] = str(picked[n])
 	effects.jolt_on = bool(st.get("jolt", true))
+	_warp_scenes = bool(st.get("warp_scenes", true))
 
 
 ## Keep a setting the captain changed in battle for next time (Pygame saves them as it leaves the battle).
@@ -994,6 +1012,56 @@ func _run_script() -> void:
 
 
 # ------------------------------------------------------------------ keys and the mouse
+
+## The warp scenes play in a real battle on this screen, not in tests, films of the battle or soaks
+## (`--warp-scene` plays them anyway).
+func _films_warp() -> bool:
+	if args.has("warp-scene"):
+		return true
+	return _warp_scenes and not (args.has("lockstep") or args.has("script") or args.has("auto") or args.has("again"))
+
+
+## Dropping out of warp into the battle: the bridge's view, then hers from outside. The battle waits for it.
+func _arrive() -> void:
+	if not _films_warp() or warp_scene.playing():
+		return
+	var p := link.picture
+	var mood := "battle"
+	for id: String in p.get("contacts", {}):
+		if str(p["contacts"][id].get("view", {}).get("cls", "")).begins_with("borg"):
+			mood = "ominous"
+	_warp_resume = not bool(p.get("session", {}).get("paused", true))
+	if _warp_resume:
+		link.request("clock.set", {"paused": true})
+	warp_scene.play([{"view": "inside", "kind": "arrive"}, {"view": "outside", "kind": "arrive", "mood": mood}], _battles * 7 + 1)
+	_after_warp(func() -> void:
+		if _warp_resume:
+			link.request("clock.set", {"paused": false}))
+
+
+## Leaving the battle (it is over and our ship is still with us): she goes to warp, seen from outside with the
+## camera placed by how it went, then from the bridge; `then` opens the debrief. False if there is no departure.
+func _depart(then: Callable) -> bool:
+	if _departed or not _films_warp() or warp_scene.playing():
+		return false
+	var p := link.picture
+	var me: Dictionary = p.get("own", {}).get(str(p.get("player", -1)), {})
+	if me.is_empty() or not bool(me.get("alive", me.get("exists", true))):
+		return false
+	_departed = true
+	var damage := 1.0 - clampf(float(me.get("structure", 1.0)) / maxf(1.0, float(me.get("structure_max", 1.0))), 0.0, 1.0)
+	var outcome: Dictionary = p.get("outcome", {})
+	var won := outcome.get("winner") != null and int(outcome["winner"]) == int(p.get("side", 0))
+	var mood := ("calm" if damage < 0.5 else "battle") if won else "fleeing"
+	warp_scene.play([{"view": "outside", "kind": "engage", "mood": mood, "damage": damage},
+		{"view": "inside", "kind": "engage"}], _battles * 11 + 3)
+	_after_warp(then)
+	return true
+
+
+func _after_warp(then: Callable) -> void:
+	warp_scene.finished.connect(then, CONNECT_ONE_SHOT)
+
 
 ## Push to talk works wherever the keyboard is, the order line included.
 func _input(ev: InputEvent) -> void:

@@ -79,6 +79,9 @@ class SkyMotion:
     which sky we are in. Fed our warp and course and the game clock each frame; a paused clock holds it."""
 
     def __init__(self) -> None:
+        self._restart()
+
+    def _restart(self) -> None:
         self.warp = 0.0
         self.turn = 0.0          # our course as the sky shows it, radians
         self.travel = 0.0        # screen heights the nearest stars have gone back past us
@@ -95,7 +98,7 @@ class SkyMotion:
     def update(self, warp: float, course: float, clock: float) -> None:
         aim = math.radians(course)
         if self._clock is None or clock < self._clock:          # a new battle in the same view
-            self.__init__()
+            self._restart()
             self.turn, self._clock = aim, clock
             return
         cycles = clock - self._clock
@@ -190,11 +193,11 @@ class Starfield:
             rng = random.Random(self.seed * 7919 + sky)
             layers = []
             for _, count, bright in STAR_LAYERS:
-                pts = []
+                pts: list[tuple[float, float, tuple[int, int, int]]] = []
                 for _ in range(count * 3):            # a tile's stars over (screen height / tile)² ≈ 3 tiles
-                    level = bright * rng.uniform(0.35, 1.0)
-                    tint = rng.choice(((200, 215, 255), (255, 240, 220), (230, 235, 255)))
-                    pts.append((rng.random(), rng.random(), tuple(int(c * level * 0.8) for c in tint)))
+                    k = bright * rng.uniform(0.35, 1.0) * 0.8
+                    r, g, b = rng.choice(((200, 215, 255), (255, 240, 220), (230, 235, 255)))
+                    pts.append((rng.random(), rng.random(), (int(r * k), int(g * k), int(b * k))))
                 layers.append(pts)
             if len(self._skies) > 4:
                 self._skies.clear()

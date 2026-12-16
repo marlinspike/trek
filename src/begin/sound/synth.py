@@ -19,7 +19,7 @@ RATE = 22050
 MIN_GAP = {"phaser": 0.12, "pulse": 0.07, "launch": 0.12, "blast": 0.08, "fizzle": 0.08, "shield": 0.06,
            "breakup": 0.3, "cloak": 0.3, "alert": 6.0, "thunk": 0.12, "incoming": 0.5, "collapse": 0.15, "hull": 0.1,
            "lock": 0.2, "confirm": 0.05, "deny": 0.3, "hail_open": 0.5, "hail_close": 0.5,
-           "cutter": 0.4, "hive": 2.0}
+           "cutter": 0.4, "hive": 2.0, "warp_engage": 2.0, "warp_arrive": 1.5}
 HUM_LEVEL = 0.35       # the ship's hum, as a share of the master volume, unless settings say otherwise
 CHANNELS = 16
 
@@ -537,16 +537,91 @@ def lowpass(samples: array.array, k: float = 0.18) -> array.array:
     return out
 
 
+def _svf_noise(rng: random.Random, n: int, cutoff: Callable[[float], float], damp: float) -> list[float]:
+    """Noise through a resonant band-pass whose centre follows `cutoff(seconds)`: wind, rush, roar."""
+    low = band = hiss = 0.0
+    out = []
+    for i in range(n):
+        fc = cutoff(i / RATE)
+        k = 2 * math.sin(math.pi * min(fc, RATE / 6) / RATE)
+        hiss = 0.5 * hiss + 0.5 * rng.uniform(-1, 1)
+        high = hiss - low - damp * band
+        band += k * high
+        low += k * band
+        out.append(band)
+    return out
+
+
+WARP_JUMP = 1.9        # seconds into warp_engage when the ship leaps away (the warp scene's flash lines up with it)
+
+
+def warp_engage() -> array.array:
+    """Going to warp: the warp engines' hum climbs and thickens, a bright whine rises over it, and at the leap a deep
+    boom with a rush of air that falls away into a shimmering tail."""
+    seconds = 3.4
+    n = int(RATE * seconds)
+    rng = random.Random(71)
+    rush = _svf_noise(rng, n, lambda t: 300 + 3200 * min(1.0, max(0.0, (t - WARP_JUMP + 0.15) / 0.25)) *
+                      math.exp(-max(0.0, t - WARP_JUMP) * 4.5), 0.12)
+    raw = []
+    ph = [0.0, 0.0, 0.0, 0.0]
+    for i in range(n):
+        t = i / RATE
+        build = min(1.0, t / WARP_JUMP) ** 1.6
+        after = max(0.0, t - WARP_JUMP)
+        hum_f = 62 + 70 * build
+        ph[0] += math.tau * hum_f / RATE
+        ph[1] += math.tau * hum_f * 1.503 / RATE
+        swell = (0.25 + 0.75 * build) * (1.0 if t < WARP_JUMP else math.exp(-after * 3.5))
+        out = (math.sin(ph[0]) * 0.6 + math.sin(ph[1]) * 0.3 + math.sin(2 * ph[0]) * 0.2) * swell
+        whine_f = 380 * (1 + 4.5 * build ** 2)
+        ph[2] += math.tau * whine_f / RATE
+        whine = (math.sin(ph[2]) + 0.35 * math.sin(2 * ph[2] + 0.4)) * 0.22 * build ** 2
+        out += whine * (1.0 if t < WARP_JUMP else math.exp(-after * 9))
+        if t >= WARP_JUMP:                                  # the leap: a falling boom under the rush
+            ph[3] += math.tau * (70 * math.exp(-after * 2.0) + 28) / RATE
+            out += math.sin(ph[3]) * 1.5 * math.exp(-after * 2.6) * min(1.0, after / 0.01)
+        out += rush[i] * 0.9 * (min(1.0, max(0.0, (t - WARP_JUMP + 0.3) / 0.3)) * math.exp(-after * 3.8) + 0.04 * build)
+        raw.append(out)
+    wide = _flange(raw, rate=0.6, mix=0.5)
+    room = _comb_tail(wide, 0.45)
+    edge = int(0.05 * RATE)
+    return _render(seconds, lambda i, n_, _r: room[i] * min(1.0, (n_ - i) / edge), 0.7, 71)
+
+
+def warp_arrive() -> array.array:
+    """Dropping out of warp: a rush that falls from high to low as the ship pours out of the streak, a soft boom
+    under it, and the engines' hum settling."""
+    seconds = 2.0
+    n = int(RATE * seconds)
+    rng = random.Random(73)
+    rush = _svf_noise(rng, n, lambda t: 220 + 3400 * math.exp(-t * 4.5), 0.12)
+    raw = []
+    ph = [0.0, 0.0]
+    for i in range(n):
+        t = i / RATE
+        ph[0] += math.tau * (55 + 90 * math.exp(-t * 4.0)) / RATE
+        out = math.sin(ph[0]) * 1.2 * math.exp(-t * 2.8) * min(1.0, t / 0.01)
+        ph[1] += math.tau * 110 / RATE
+        out += math.sin(ph[1]) * 0.18 * min(1.0, t / 0.4) * math.exp(-max(0.0, t - 0.8) * 2.5)
+        out += rush[i] * 1.0 * min(1.0, t / 0.02) * math.exp(-t * 3.2)
+        raw.append(out)
+    room = _comb_tail(_flange(raw, rate=0.8, mix=0.4), 0.4)
+    edge = int(0.05 * RATE)
+    return _render(seconds, lambda i, n_, _r: room[i] * min(1.0, (n_ - i) / edge), 0.6, 73)
+
+
 SOUNDS: dict[str, Callable[[], array.array]] = {
     "phaser": phaser, "pulse": pulse, "launch": launch, "blast": blast, "fizzle": fizzle, "shield": shield,
     "breakup": lambda: blast(1.8, 0.985, seed=9, peak=0.75), "cloak": cloak, "alert": alert,
     "thunk": thunk, "incoming": incoming, "collapse": collapse, "hull": hull_hit, "lock": lock, "confirm": confirm,
     "deny": deny, "hail_open": hail_open, "hail_close": hail_close, "hum": hum, "cutter": cutter, "hive": hive,
+    "warp_engage": warp_engage, "warp_arrive": warp_arrive,
 }
 FAR = ("phaser", "pulse", "cutter", "launch", "blast", "fizzle", "shield", "hull", "breakup", "collapse")   # have a muffled copy
 FAR_LEVEL = 0.45       # below this level a sound is heard muffled, as from far off
 HIVE_HEARD = ("beamed", "assimilated")   # hive moments with a sound of their own
-LOUD = ("blast", "breakup", "hull")   # big moments: the ship's hum ducks under them
+LOUD = ("blast", "breakup", "hull", "warp_engage", "warp_arrive")   # big moments: the ship's hum ducks under them
 
 
 _made: dict[tuple[str, str, bool], bytes] = {}
