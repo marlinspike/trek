@@ -192,7 +192,7 @@ class TacticalView:
     _cloaked: dict[int, bool] = field(default_factory=dict)     # how each ship looked last frame, to see it vanish
     _in_sight: set[int] = field(default_factory=set)           # contacts in sight last frame
     _shown_at: dict[int, tuple[float, float]] = field(default_factory=dict)   # where each ship was last drawn
-    _found: dict[int, tuple[float, float, float]] = field(default_factory=dict)   # found again: (dx, dy, when)
+    _found: dict[int, tuple[float, float, float, Snapshot]] = field(default_factory=dict)   # (dx, dy, when, at)
     stars: Starfield = field(default_factory=Starfield)
     scale_rect: pygame.Rect = field(default_factory=lambda: pygame.Rect(0, 0, 0, 0))   # [E] where the scale bar is
     nebulae: NebulaLayer = field(default_factory=NebulaLayer)   # [E] the battle's clouds of gas (ui/nebula.py)
@@ -445,7 +445,7 @@ class TacticalView:
             b = now.ships.get(sid)
             if b is None:
                 return None
-            p = self.ease(sid, lerp_pose(prev.ships.get(sid) if prev else None, b, alpha), b)
+            p = self.ease(sid, lerp_pose(prev.ships.get(sid) if prev else None, b, alpha), b, now)
             self._shown_at[sid] = (p[0], p[1])
             return p
 
@@ -501,11 +501,13 @@ class TacticalView:
         for sid in seen - self._in_sight:
             last, b = self._shown_at.get(sid), now.ships.get(sid)
             if last is not None and b is not None:
-                self._found[sid] = (last[0] - b[0], last[1] - b[1], self.clock)
+                self._found[sid] = (last[0] - b[0], last[1] - b[1], self.clock, now)
         self._in_sight = seen
 
-    def ease(self, sid: int, p: Pose, fix: Pose) -> Pose:
-        """Her pose as drawn: while she is being eased in after being found, from her old place to her fix."""
+    def ease(self, sid: int, p: Pose, fix: Pose, snap: Snapshot) -> Pose:
+        """Her pose as drawn (`p`, smoothed between sensor ticks): while she is eased in after being found, offset
+        from it by what is left of the gap. On the tick she was found `p` would still slide from her old guess, so
+        her fix stands in for it until the next tick; after that the glide rides her smooth path and ends on it."""
         e = self._found.get(sid)
         if e is None:
             return p
@@ -514,7 +516,8 @@ class TacticalView:
             del self._found[sid]
             return p
         left = 1.0 - k * k * (3.0 - 2.0 * k)
-        return fix[0] + e[0] * left, fix[1] + e[1] * left, fix[2]
+        base = fix if snap is e[3] else p
+        return base[0] + e[0] * left, base[1] + e[1] * left, base[2]
 
     def _begin_frame(self, surf: pygame.Surface, r: pygame.Rect) -> pygame.Surface:
         """This frame's lights, and the overlay cleared of what was drawn on it last frame."""

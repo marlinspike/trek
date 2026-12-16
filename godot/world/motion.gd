@@ -16,7 +16,7 @@ var _arrived := 0.0               # seconds (screen clock) when the latest tick 
 var _interval := 0.1              # seconds between ticks, as measured; starts at a tick at normal speed
 var _moving := false
 var _visible: Dictionary = {}      # contact key -> in sight in the latest picture
-var _found: Dictionary = {}        # contact key -> [Vector2 offset from her fix to where she was drawn, when found]
+var _found: Dictionary = {}        # contact key -> [Vector2 offset from her fix to where she was drawn, when, tick]
 const FOUND_EASE := 0.5           # seconds a ship found again glides from her guess to her fix (tactical.FOUND_EASE)
 
 
@@ -51,7 +51,7 @@ func _spot_found(picture: Dictionary, now: float) -> void:
 			var was: Variant = at(key, now)
 			if was != null:
 				var w: Vector3 = was
-				_found[key] = [Vector2(w.x - float(v["x"]), w.y - float(v["y"])), now]
+				_found[key] = [Vector2(w.x - float(v["x"]), w.y - float(v["y"])), now, int(picture.get("tick", -1))]
 	_visible = fresh
 
 
@@ -65,10 +65,16 @@ func at(key: String, now: float) -> Variant:
 		if k >= 1.0:
 			_found.erase(key)
 		else:
-			var fix: Vector3 = latest
+			# on the tick she was found the blend would still slide from her old guess, so her fix stands in;
+			# after that the glide rides her smooth path and ends on it
+			var base: Vector3 = latest if _tick == int(_found[key][2]) else _blend(key, latest, now)
 			var off: Vector2 = _found[key][0]
 			var left := 1.0 - k * k * (3.0 - 2.0 * k)
-			return Vector3(fix.x + off.x * left, fix.y + off.y * left, fix.z)
+			return Vector3(base.x + off.x * left, base.y + off.y * left, base.z)
+	return _blend(key, latest, now)
+
+
+func _blend(key: String, latest: Vector3, now: float) -> Vector3:
 	var before: Variant = _before.get(key)
 	if before == null or not _moving:
 		return latest

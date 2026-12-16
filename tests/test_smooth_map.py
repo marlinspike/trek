@@ -96,9 +96,13 @@ def test_a_ship_found_again_glides_from_where_her_guess_was_drawn() -> None:
     fix = (600.0, 0.0, 90.0)
     view._spot_found(lost, SimpleNamespace(ships={5: (0.0, 0.0, 90.0)}))  # type: ignore[arg-type]
     view._shown_at[5] = (0.0, 0.0)                                       # her guess, as drawn
-    view._spot_found(found, SimpleNamespace(ships={5: fix}))             # type: ignore[arg-type]
-    assert view.ease(5, fix, fix)[0] == pytest.approx(0.0)               # not on her fix at once
+    snap = SimpleNamespace(ships={5: fix})
+    view._spot_found(found, snap)                                        # type: ignore[arg-type]
+    slid = (300.0, 0.0, 90.0)                       # this tick's blend would still slide from her old guess
+    assert view.ease(5, slid, fix, snap)[0] == pytest.approx(0.0)        # not on her fix at once, no slide  # type: ignore[arg-type]
     view.clock += FOUND_EASE / 2
-    assert 100.0 < view.ease(5, fix, fix)[0] < 500.0                     # on her way
+    later = SimpleNamespace(ships={5: (620.0, 0.0, 90.0)})               # the next tick: her smooth path
+    on = (610.0, 0.0, 90.0)
+    assert 100.0 < view.ease(5, on, fix, later)[0] < 500.0               # on her way, riding that path  # type: ignore[arg-type]
     view.clock += FOUND_EASE
-    assert view.ease(5, fix, fix) == fix                                 # there
+    assert view.ease(5, on, fix, later) == on                            # and ends on it, no slip back  # type: ignore[arg-type]

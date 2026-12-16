@@ -67,7 +67,7 @@ class RenderMixin(SceneState):
             b = seen.ships.get(sid) if seen is not None else None
             if b is None:
                 return None
-            x, y, _ = self.view.ease(sid, lerp_pose(was.ships.get(sid) if was else None, b, alpha), b)
+            x, y, _ = self.view.ease(sid, lerp_pose(was.ships.get(sid) if was else None, b, alpha), b, seen)
             return x, y
 
         marks = comms_view.mood_marks(obs, self.cam, self.comms, self.map_rect, p.target if p else None, where)
