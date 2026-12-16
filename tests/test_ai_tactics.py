@@ -195,3 +195,23 @@ def test_a_feint_holds_its_tubes_then_turns_on_the_pursuer(content) -> None:  # 
     cap.last_helm = None
     cmd = cap._style_helm(obs, me, c, c.distance_to(me.x, me.y), toward)
     assert cap.style_phase == "turn" and cmd is not None and ang_dist(cmd.course, toward) < 3.0  # type: ignore[attr-defined]
+
+
+def test_a_fresh_shield_once_turned_is_held_toward_her(content) -> None:  # type: ignore[no-untyped-def]
+    """The shield facing her is nearly gone, so a fresh one is turned toward her; the next tactics turn sees a
+    healthy shield in front and must not swing the weak one back round (the helm swung to and fro)."""
+    from begin.core.angles import bearing, norm360
+
+    cap, obs, me, c = _duel(content, "federation.hc", "klingon.bc", gap=2000.0)
+    brg = bearing(c.x - me.x, c.y - me.y)
+    weak = me.shield_for_bearing(norm360(brg - me.course))
+    assert weak is not None
+    weak.effective = 5.0
+    cmd = cap._fresh_shield(obs, me, c, 2000.0, brg)
+    assert cmd is not None and cap.fresh_shield is not None and cap.fresh_shield != weak.index
+    held = next(sh for sh in me.shields if sh.index == cap.fresh_shield)
+    me.course = norm360(brg - held.facing)              # she has come round: the fresh shield faces her now
+    cap.last_helm = None
+    assert cap._fresh_shield(obs, me, c, 2000.0, brg) is not None          # held, not handed back to the weave
+    cap.fresh_until = obs.tick                           # the hold has run out
+    assert cap._fresh_shield(obs, me, c, 2000.0, brg) is None and cap.fresh_shield is None

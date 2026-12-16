@@ -3,8 +3,9 @@
 Every name on the map asks for a spot beside its ship; once every hull is drawn, the asks are placed in order
 of how much they matter: our own ship, the target and the selected ally first, then the rest, nearest to us
 first. Each name tries the places round its ship (right, left, the four corners, then a row further out) and
-takes the first that covers no other name, no other ship and none of the map's own writing. A name keeps the
-side it had last frame while that side is still clear, so names don't hop about as ships move. A name with
+takes the first that covers no other name, no other ship and none of the map's own writing. Every name whose
+place from last frame is still clear holds it before any name looks for a new one, and a name that must move
+would rather stay on the same side of its ship, so names don't hop about as ships move. A name with
 nowhere clear to go is left out (its ship is still drawn, and the contacts list has it), except the ones that
 matter most, which are pushed down a row at a time until they fit.
 
@@ -27,6 +28,7 @@ SLOT_COST = 0.02       # a little for each place further down the list, so the f
 KEEP_BONUS = 1.5       # the place a name had last frame, while it is still clear: worth a hull passing under it
 EDGE_SLACK = 40        # [E] pixels a named ship may stray past the map's edge or under a card before her name goes
 SETTLE_FRAMES = 20     # [E] a name that has just moved stays put this many frames while its place is clear
+SIDE_COST = 0.6        # [E] a name that must move would rather stay on the same side of its ship than swap sides
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +60,12 @@ class Spot:
 
     @property
     def right_side(self) -> bool:
-        return self.slot in (0, 2, 3, 6, 7, 10)
+        return _right(self.slot)
+
+
+def _right(slot: int) -> bool:
+    """Whether a place (by its number in `slots`) is on the right of its ship."""
+    return slot in (0, 2, 3, 6, 7, 10)
 
 
 def slots(a: Ask) -> list[tuple[int, float, float]]:
@@ -96,13 +103,18 @@ class Placer:
         self.frame += 1
         # [E] a name already on the map keeps its claim before a name that wasn't: in a crowded fight names came
         # and went about twice a second as ships wheeled past each other (Reuben, 2026-12-15)
-        for a in sorted(asks, key=lambda a: (not a.must, a.key not in self.last, a.rank, a.key)):
-            shown = a.key in self.last       # [E] a name on the map goes only once its ship is clearly gone
-            slack = -EDGE_SLACK if shown else 0
-            if not area.inflate(-2 * slack, -2 * slack).collidepoint(a.x, a.y):
-                continue                     # off the map: no half a name cut by its edge
-            if any(k.inflate(2 * slack, 2 * slack).collidepoint(a.x, a.y) for k in keep_out):
-                continue                     # the ship is under a card: so is her name
+        order = sorted(asks, key=lambda a: (not a.must, a.key not in self.last, a.rank, a.key))
+        order = [a for a in order if self._on_map(a, area, keep_out)]
+        # [E] then every name whose place is still clear holds it, before any name looks for a new one: else a
+        # name that had to move took the place of one that didn't, and that one moved too (a chain of hops)
+        for a in order:
+            spot = self._kept(a, area, hulls, keep_out, taken)
+            if spot is not None:
+                placed[a.key] = spot
+                taken.append(spot.rect.inflate(GAP, GAP))
+        for a in order:
+            if a.key in placed:
+                continue
             spot = self._best(a, area, hulls, keep_out, taken)
             if spot is None and a.must:
                 spot = self._pushed(a, area, taken + list(keep_out))
@@ -116,6 +128,30 @@ class Placer:
         self.last = {k: s.slot for k, s in placed.items()}
         return placed
 
+    def _on_map(self, a: Ask, area: pygame.Rect, keep_out: Sequence[pygame.Rect]) -> bool:
+        """Whether her name may show at all: her ship is on the map and not under a card. A name already on the
+        map goes only once its ship is clearly gone [E]."""
+        slack = -EDGE_SLACK if a.key in self.last else 0
+        if not area.inflate(-2 * slack, -2 * slack).collidepoint(a.x, a.y):
+            return False                     # off the map: no half a name cut by its edge
+        return not any(k.inflate(2 * slack, 2 * slack).collidepoint(a.x, a.y) for k in keep_out)
+
+    def _kept(self, a: Ask, area: pygame.Rect, hulls: list[tuple[int, float, float, float]],
+              keep_out: Sequence[pygame.Rect], taken: list[pygame.Rect]) -> Spot | None:
+        """The place her name had last frame, if it is still clear of names, cards and her own ship, with at
+        most one other hull under it (one passing ship is not worth a hop) [E]."""
+        kept = self.last.get(a.key)
+        if kept is None:
+            return None
+        slot, x, y = next(t for t in slots(a) if t[0] == kept)
+        r = _fit(pygame.Rect(int(x), int(y), a.w, a.h), area)
+        if r.collidelist(taken) >= 0 or r.collidelist(keep_out) >= 0:
+            return None
+        under = [key for key, hx, hy, hr in hulls if _hull_hit(r, hx, hy, hr)]
+        if a.key in under or len(under) > 1:
+            return None
+        return Spot(r.x, r.y, r.w, r.h, slot)
+
     def _best(self, a: Ask, area: pygame.Rect, hulls: list[tuple[int, float, float, float]],
               keep_out: Sequence[pygame.Rect], taken: list[pygame.Rect]) -> Spot | None:
         best: tuple[float, Spot] | None = None
@@ -128,6 +164,8 @@ class Placer:
             if settling and slot == kept:
                 return Spot(r.x, r.y, r.w, r.h, slot)     # it has only just moved: hold it while it is clear
             cost = i * SLOT_COST - (KEEP_BONUS if slot == kept else 0.0)
+            if kept is not None and _right(slot) != _right(kept):
+                cost += SIDE_COST
             for key, hx, hy, hr in hulls:
                 if _hull_hit(r, hx, hy, hr):
                     cost += OWN_COST if key == a.key else HULL_COST

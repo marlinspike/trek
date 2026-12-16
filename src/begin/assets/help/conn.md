@@ -36,7 +36,7 @@ An officer at the helm, whether they have the conn or just the helm station, fli
 
 ## Seeing what they are doing
 
-While an officer has the conn or the helm, or is working an objective, a panel at the top left of the map shows each of them: their job, what they are doing right now ("Evading 4 torpedoes, coming to 229 warp 6", "Salvo of 8 on a ring around Wraith") and how the job stands ("Wraith 3/6 shields out, weakest up 15%"). On the map, the helm's chosen course is a dashed arrow (amber while dodging, with the torpedoes being dodged marked in red), Seven's target is bracketed with what she is after, and her last salvo's ring of bursts fades out over a few seconds.
+While an officer has the conn or the helm, or is working an objective, a panel at the top left of the map shows each of them: their job, what they are doing right now ("Evading 4 torpedoes, coming to 229 warp 6", "Salvo of 8 on a ring around Wraith") and how the job stands ("Wraith 3/6 shields out, weakest up 15%"). On the map, the helm's chosen course is a dashed arrow (amber while dodging, with the torpedoes being dodged marked in red), Seven's target is bracketed with what she is after, and her last salvo's ring of bursts fades out over a few seconds. An officer at the helm turns the bow only when a new course is clearly better, and once a fresh shield is turned toward the enemy it is held there for a few seconds while it lasts, so the ship doesn't swing back and forth in a close fight. A torpedo in the water still gets an immediate turn.
 
 They also say what they are doing as each step starts, even with chatter off, and when the job is finished Seven sums up what it took.
 

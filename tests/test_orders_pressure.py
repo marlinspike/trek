@@ -243,8 +243,9 @@ def test_a_new_order_after_a_cease_fire_gets_the_guns_firing_again(content, stop
 
 
 def test_disabling_two_systems_finishes_both_and_spares_her(content) -> None:  # type: ignore[no-untyped-def]
-    # a seed where she fights on until both are done (in others she strikes her colours first)
-    sc, enemy = _scene(content, ["delegate helm"], seed=1)
+    # a seed where she fights on until both are done (in others she strikes her colours first, or the fight
+    # runs past the three minutes this test allows)
+    sc, enemy = _scene(content, ["delegate helm"], seed=2)
     seen = _spy(sc)
     sc.run_console("target their shields and engines")
     for _ in range(180 * 20):

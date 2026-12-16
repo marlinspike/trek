@@ -97,6 +97,7 @@ AI_STYLE_COOLDOWN = 6.0          # cycles between one run and the next
 AI_FEINT_CYCLES = 6.0            # how long a feigned retreat runs before the ship turns on its pursuer
 AI_FEINT_TURN_CYCLES = 5.0       # how long it has to land its spread once it has turned
 # fighting to the ship's strengths [E]
+AI_SHIELD_HOLD = 3.0             # [E] cycles a fresh shield, once turned toward the enemy, is held there
 AI_KITE_MARGIN = 1.3             # × an enemy's phaser range: a torpedo boat keeps at least this far out
 AI_SHIELD_BACK_OFF = 35.0        # % effective on the shield facing the enemy: below it, turn a fresh one toward it
 # [E] an ally told (through the flagship's own orders) to disable a ship, not destroy her: Federation captains always
@@ -164,6 +165,8 @@ class AICaptain:
     style_mark: int = 0        # shots fired (phaser shots + torpedoes) when the phase began
     style_ready: int = 0       # tick the next run may start
     slipped: int | None = None # tick we cloaked to slip a hive ship's tractor beam [E]
+    fresh_shield: int | None = None   # [E] the shield we turned toward the enemy, held until `fresh_until`
+    fresh_until: int = 0
 
     def obeys_flagship(self, ship: Ship) -> bool:
         """Will this captain hold back from a kill because the flagship wants the ship disabled? [E]"""
@@ -1348,13 +1351,25 @@ class AICaptain:
         """The shield facing the enemy is nearly gone: turn a fresh one toward it (Begin's own advice) [E]."""
         facing = ship.shield_for_bearing(norm360(brg - ship.course))
         reach = c.cls.banks_range if c.cls is not None else 2000.0
-        if facing is None or facing.effective >= AI_SHIELD_BACK_OFF * (1.0 + self.personality.caution) \
-                or d > reach * AI_KITE_MARGIN * 1.5:
+        low = AI_SHIELD_BACK_OFF * (1.0 + self.personality.caution)
+        if d > reach * AI_KITE_MARGIN * 1.5:
+            self.fresh_shield = None
+            return None
+        # [E] the fresh shield, once turned, is held toward her a few cycles while it lasts: else the next tactics
+        # turn, seeing a healthy shield in front, turned the ship back and showed her the weak one again, and the
+        # helm swung to and fro every few seconds in a close fight
+        held = next((sh for sh in ship.shields if sh.index == self.fresh_shield), None)
+        if held is not None and obs.tick < self.fresh_until and held.up and held.effective >= low:
+            return self._helm(obs, ship, brg - held.facing, self.combat_speed(ship, obs))
+        self.fresh_shield = None
+        if facing is None or facing.effective >= low:
             return None
         best = max((sh for sh in ship.shields if sh.up), key=lambda sh: sh.effective, default=None)
         if best is None or best.effective < facing.effective + 20.0:
             return None
         self._log(obs, f"shield {facing.effective:.0f}%: turning shield {best.index + 1} to {c.label}")
+        self.fresh_shield = best.index
+        self.fresh_until = obs.tick + int(AI_SHIELD_HOLD * obs.rules.ticks_per_cycle)
         return self._helm(obs, ship, brg - best.facing, self.combat_speed(ship, obs))
 
 
