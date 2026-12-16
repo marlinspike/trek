@@ -22,8 +22,9 @@ func _draw() -> void:
 	var speed := float(s.get("speed", 1.0))
 	var x := 10.0
 	var y := 8.0
-	button(Rect2(x, y, 70, 24), "▶ Run" if paused else "❚❚ Pause",
-		func() -> void: link.request("clock.set", {"paused": not paused}), "Space", not paused, Look.GOOD)
+	button(Rect2(x, y, 70, 24), "Run" if paused else "Pause",
+		func() -> void: link.request("clock.set", {"paused": not paused}), "Space", not paused, Look.GOOD, 12,
+		Callable(), true, "play" if paused else "pause")
 	x += 78
 	for sp: float in SPEEDS:
 		var v := sp

@@ -41,6 +41,7 @@ var preview: Array = []            # the orders the line being typed would give 
 var effects: Effects                # system hits flare where the system sits (Effects.secondary)
 var label_rects: Array = []        # where the names went this frame (taking stock keeps its words off them)
 var keep_out: Array = []            # Rect2s of the cards over the map: names keep off them (battle/render.py)
+var _aim_marks: Array = []          # this frame's aim word under the target (tactical._aim_marks)
 var _counting := {}                 # ships counting down to blowing up, this frame
 var scale_floor := -1.0             # the printout's top while it is open: the scale bar stands above it
 var lights: Callable = func() -> Array: return []   # weapon light now (Effects.lights)
@@ -233,6 +234,7 @@ func _draw() -> void:
 		_dashes(all[player]["at"], all[target]["at"], 6.0, 6.0, Look.dim(Look.HOSTILE, 0.75))   # tactical: 6 on, 6 off
 	var tag: Variant = _draw_ranges(all.get(player)) if all.has(player) else null
 	var grouped := _group(all, {target: true, player: true})
+	_aim_marks.clear()
 	for id: int in all:
 		_draw_ship(id, all[id], id == target, id == player)
 	for w: Dictionary in _blasts:            # ships blown apart: the burning pieces of her hull (tactical._fire)
@@ -241,7 +243,8 @@ func _draw() -> void:
 	var moods := Moods.marks(picture, view, motion, now, target)
 	_draw_moods(moods, all, player)
 	_draw_mission(all)
-	var named := _draw_names(all, grouped, target, player, Moods.rects(moods) + keep_out)
+	# names (and the WEAPONS OUT under one) keep off the cards, the mood marks and the aim word under the target
+	var named := _draw_names(all, grouped, target, player, Moods.rects(moods) + keep_out + _aim_marks)
 	label_rects = named
 	_draw_orders(all, player)
 	if tag != null:
@@ -852,12 +855,13 @@ func _draw_target_brackets(id: int, p: Vector2, rad: float) -> void:
 	var me: Dictionary = picture.get("own", {}).get(str(int(picture["player"])), {}) if picture.get("player") != null else {}
 	var sub: Variant = me.get("target_subsystem")
 	if sub != null and str(sub) != "":
-		var words := "⌖ %s" % sub
+		var words := "⊕ %s" % sub
 		var w := _font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		var below := b + 6.0               # under a countdown, if she has one: never over "CORE CRITICAL"
 		if _counting.has(id):
 			below = maxf(below, HiveMarks.CRITICAL_LABEL_PX + AIM_UNDER_COUNTDOWN)
 		draw_string(_font, p + Vector2(-w / 2.0, below + _font.get_ascent(11)), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+		_aim_marks.append(Rect2(p + Vector2(-w / 2.0, below), Vector2(w, _font.get_height(11))).grow_individual(2, 1, 2, 1))
 
 
 ## Some of our banks or tubes are locked on her too (split fire): small, still brackets in the colour of her

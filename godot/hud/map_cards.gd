@@ -56,6 +56,8 @@ func _init() -> void:
 
 
 const CARD_W := 360.0            # comms_view.CARD_W
+const OPENINGS := ["shaken", "wavering", "broken", "surrendered"]   # comms_view.OPENINGS: moods worth the card
+const TAKE_BACK := "click to take it back"   # officer_view.TAKE_BACK: the conn's card hands the bridge back
 const LOW_CARD_ROOM := 520.0      # render.py: a card at the map's foot goes beside the printout given this, else above
 const SHOW_CYCLES := 45.0         # a quiet channel stays on the card this long
 const COMMS_FRESH := 8.0          # cycles after the last word on a channel that the comms card has the map (stage.py)
@@ -189,10 +191,14 @@ func _activity(s: Dictionary, at: Vector2) -> Variant:
 		return null
 	var tick := int(picture.get("tick", 0))
 	var rows: Array = []                     # [text, colour, size, family, gauge or null]
+	var conn_row := -1
 	for a: Dictionary in acts:
 		var role := str(a.get("role", ""))
-		rows.append(["%s  ·  %s" % [_officer_name(str(a.get("officer_id", ""))).to_upper(), ROLE_WORDS.get(role, role)],
-			Look.TEXT if speaking() == str(a.get("officer_id", "")) else Look.CREW, 12, "ui-semibold", null])
+		var head := "%s  ·  %s" % [_officer_name(str(a.get("officer_id", ""))).to_upper(), ROLE_WORDS.get(role, role)]
+		if role == "conn":                   # who has the bridge says so on its own card, not in a banner over the map
+			head = "%s HAS THE CONN" % _officer_name(str(a.get("officer_id", ""))).to_upper()
+			conn_row = rows.size()
+		rows.append([head, Look.TEXT if speaking() == str(a.get("officer_id", "")) else Look.CREW, 12, "ui-semibold", null])
 		var fresh := tick - int(a.get("since", 0)) < 2 * 10
 		var col := Look.CAUTION if str(a.get("kind", "")) == "evade" else (Look.TEXT if fresh else Look.TEXT_DIM)
 		rows.append([str(a.get("doing", "")), col, 13, "ui", null])
@@ -218,15 +224,35 @@ func _activity(s: Dictionary, at: Vector2) -> Variant:
 		if r[4] != null:                     # a long job's progress: a bar, then what it means
 			bar(Rect2(x, y + 4, GAUGE_W, 6), float(r[4]), Look.CREW, Look.dim(Look.CREW, 0.22))
 			x += GAUGE_W + 8
-		text(_cut(str(r[0]), at.x + PANEL_W - 10 - x, int(r[2]), str(r[3])), Vector2(x, y), r[1], int(r[2]), str(r[3]))
+		var right := at.x + PANEL_W - 10
+		if i == conn_row:
+			text(TAKE_BACK, Vector2(right, y + 1), Look.TEXT_FAINT, 11, "ui", "topright")
+			right -= width_of(TAKE_BACK, 11) + 12
+		text(_cut(str(r[0]), right - x, int(r[2]), str(r[3])), Vector2(x, y), r[1], int(r[2]), str(r[3]))
 		y += int(r[2]) + 6
+	if conn_row >= 0 and _conn_on_card(picture.get("session", {})):
+		add(box, func() -> void: _say("I have the bridge"), "Take the bridge back")
 	return box
 
 
 # ------------------------------------------------------------------ banners
 
+## The officer with the conn shows on the officers' card at the top left, which says so and takes the click that
+## hands the bridge back: no banner across the map as well. The card is off while the counsel is open or the
+## captain takes stock, and then the banner carries it (render._conn_on_card).
+func _conn_on_card(s: Dictionary) -> bool:
+	if s.get("in_command") == null or stock_open or (counsel_open and not _over()):
+		return false
+	for a: Dictionary in s.get("activity", []):
+		if str(a.get("role", "")) == "conn":
+			return true
+	return false
+
+
 ## Who has the conn, when it isn't the captain (click: take the bridge back); else evasive manoeuvres.
 func _conn_banner(s: Dictionary, at_y: float) -> Variant:
+	if _conn_on_card(s):
+		return null                       # the officers' card says who has the conn, and takes the click
 	var boss: Variant = s.get("in_command")
 	if boss != null:
 		var msg := "%s HAS THE CONN  ·  say \"I have the bridge\" to take it back" % _officer_name(str(boss)).to_upper()
@@ -503,6 +529,9 @@ func _subtitle() -> Variant:
 ## below it when there is no room), and above the tactics while taking stock or an officer's check-in (render.py).
 func subtitle_area() -> Rect2:
 	var area := low_area(Rect2(Vector2.ZERO, size))      # off the printout, as the proposal is
+	if printout_box.size.x > 0.0:            # and above it: never one text over another (render.py)
+		area = area.intersection(Rect2(area.position.x, area.position.y, area.size.x,
+			maxf(0.0, printout_box.position.y - 8.0 - area.position.y)))
 	if proposal_box.size.y > 0.0:
 		var lift := proposal_box.size.y + 14.0
 		area = Rect2(area.position, Vector2(area.size.x, area.size.y - lift))
@@ -672,13 +701,26 @@ func _channel(s: Dictionary) -> Variant:
 	return null
 
 
+## The channel card opens in full when the captain brought it up, while our hail waits for an answer, and for a
+## while after a fresh line that is the captain's business: the captain was talking to her, or she is shaken
+## enough to be talked round. An unprompted taunt stays on the chip and in the log (comms_view.talking).
 func _talking(s: Dictionary) -> bool:
 	var f: Variant = _channel(s)
 	if f == null:
 		return false
 	var ch: Dictionary = f["channel"]
+	if bool(s.get("comms", {}).get("pinned", false)) or str(ch.get("status", "")) == "hailing":
+		return true
 	var quiet := (float(picture.get("tick", 0)) - float(ch.get("tick", 0))) / 10.0
-	return str(ch.get("status", "")) == "hailing" or quiet < COMMS_FRESH or bool(s.get("comms", {}).get("pinned", false))
+	if quiet >= COMMS_FRESH:
+		return false
+	if _mood(ch) in OPENINGS:
+		return true
+	var lines: Array = ch.get("lines", [])
+	for pair: Array in lines.slice(maxi(0, lines.size() - 3)):
+		if str(pair[0]) == "us":
+			return true
+	return false
 
 
 func _contact(id: int) -> Dictionary:

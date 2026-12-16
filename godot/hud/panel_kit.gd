@@ -158,8 +158,9 @@ func bar(r: Rect2, frac: float, colour: Color, bg: Color = Look.BAR_BG) -> void:
 
 ## A button (widgets.UI.button): its label shrinks a little, then is cut short, to fit; `active` fills it in
 ## the accent colour; `right` answers a right-click.
+## `icon` ("play" or "pause") is drawn as shapes before the label, so no font has to carry the symbol (widgets.button).
 func button(r: Rect2, label: String, action: Callable, tip := "", active := false, accent: Color = Look.FRIEND,
-		size := 12, right := Callable(), enabled := true) -> void:
+		size := 12, right := Callable(), enabled := true, icon := "") -> void:
 	if r.size.x <= 0.0 or r.size.y <= 0.0:
 		return                             # no room left in its row (a narrow panel): nothing to draw, as in Pygame
 	var hover := r.has_point(mouse) and enabled
@@ -177,7 +178,21 @@ func button(r: Rect2, label: String, action: Callable, tip := "", active := fals
 	var shown := label
 	while shown.length() > 1 and width_of(shown, size, family) > room:
 		shown = shown.substr(0, shown.length() - 2) + "…"
-	text(shown, r.get_center(), Look.TEXT if enabled else Look.TEXT_FAINT, size, family, "center")
+	var col := Look.TEXT if enabled else Look.TEXT_FAINT
+	if icon != "":
+		while shown.length() > 1 and width_of(shown, size, family) > room - 14:
+			shown = shown.substr(0, shown.length() - 2) + "…"
+		var lw := width_of(shown, size, family)
+		var left := roundf(r.get_center().x - (lw + 13.0) / 2.0)
+		var cy := roundf(r.get_center().y)
+		if icon == "pause":
+			draw_rect(Rect2(left, cy - 5, 3, 10), col)
+			draw_rect(Rect2(left + 5, cy - 5, 3, 10), col)
+		else:
+			draw_colored_polygon(PackedVector2Array([Vector2(left, cy - 5), Vector2(left, cy + 5), Vector2(left + 8, cy)]), col)
+		text(shown, Vector2(left + 13, cy), col, size, family, "midleft")
+	else:
+		text(shown, r.get_center(), col, size, family, "center")
 	if enabled:
 		add(r, action, tip, right)
 	elif tip != "":

@@ -212,7 +212,7 @@ func _sidebar(r: Rect2) -> void:
 	_round(sb, Look.BG_INPUT, 4)
 	_round(sb, Look.FRIEND if search != "" else Look.BORDER, 4, false)
 	if search != "":
-		text(search + ("▏" if int(_clock * 2.0) % 2 == 0 else ""), sb.position + Vector2(30, 8), Look.TEXT, 13)
+		text(search + ("|" if int(_clock * 2.0) % 2 == 0 else ""), sb.position + Vector2(30, 8), Look.TEXT, 13)
 	else:
 		text("Search the manual…", sb.position + Vector2(30, 8), Look.TEXT_FAINT, 13)
 	draw_arc(sb.position + Vector2(15, 15), 5, 0, TAU, 16, Look.TEXT_DIM, 1.0, true)
