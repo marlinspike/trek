@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Iterable
 
 from ..events import CaptainMood, Event, HailAnswered, HullHit, ShieldHit, ShipStatusChanged, SubsystemDamaged
-from ..ship import Ship, ShipStatus
+from ..ship import Mood, Ship, ShipStatus
 
 if TYPE_CHECKING:
     from ...ai.personality import Personality
@@ -60,6 +60,14 @@ PESTER_CYCLES = 20.0        # hailed again inside this, they grow irritated
 HELPLESS_FEAR = 0.2        # [E] fear a captain feels on top of the parts when her ship is dead in the water
 TREACHERY_DISTRUST = 0.45   # firing on a ship that surrendered: every witness trusts you this much less
 TREACHERY_ANGER = 0.35
+# [E] a hot-blooded navy's flaw (doctrine `rage`): stung from beyond their own reach, or taunted, they lose their heads
+STING = 0.04                # insult per hit taken from a ship standing off beyond the victim's phaser reach, × rage
+STING_REACH = 1.1           # × the victim's phaser range: hits from farther out than this sting
+TAUNT_RAGE = 0.3            # insult a taunt gives a hot-blooded captain, × rage
+INSULT_COOL = 0.01          # insult fades this much a cycle
+HEADLONG_AT = 0.5           # insult at which a hot-blooded captain goes headlong at the ship that gave it
+HEADLONG_ANGER = 0.35       # ... if angry with it too; below this anger, or once the insult fades below
+HEADLONG_COOL = 0.2         # this, they come to their senses
 
 
 def seat(ship: Ship, p: Personality) -> None:
@@ -94,6 +102,8 @@ def update_disposition(world: World, events: Iterable[Event], dt: float) -> None
                     _treachery(world, v, a, "fired on the surrendered " + v.name)
                     continue
                 _broken_terms(world, v, a)
+            if a is not None and a.side != v.side:
+                _sting(world, v, a)
             share = ev.amount / max(1.0, v.structure_max)
             _witness(world, v, min(SHOCK_HULL_CAP, SHOCK_HULL * share), a, f"{v.name}'s hull breached", self_too=True)
         elif isinstance(ev, ShieldHit):
@@ -105,6 +115,7 @@ def update_disposition(world: World, events: Iterable[Event], dt: float) -> None
                 _treachery(world, v, a, "fired on the surrendered " + v.name)
                 continue
             _broken_terms(world, v, a)
+            _sting(world, v, a)
             if ev.collapsed:
                 _witness(world, v, SHOCK_SHIELD_DOWN, a, f"{v.name}'s shields failing", self_too=True)
         elif isinstance(ev, SubsystemDamaged) and ev.destroyed:
@@ -135,6 +146,51 @@ def update_disposition(world: World, events: Iterable[Event], dt: float) -> None
             world.emit(CaptainMood(world.tick, s.id, "helpless", s.name, m.nemesis))
         m.anger = max(0.0, m.anger - COOL_PER_CYCLE * dt * tpc)
         m.fear = max(0.0, m.fear - CALM_PER_CYCLE * dt * tpc)
+        m.insult = max(0.0, m.insult - INSULT_COOL * dt * tpc)
+        _blood(world, s)
+
+
+def rage(world: World, s: Ship) -> float:
+    """How hot-blooded her navy is (doctrine `rage`): 0 for a cool one."""
+    f = world.content.factions.get(s.faction)
+    return f.doctrine.rage if f is not None and f.collective is None else 0.0
+
+
+def _sting(world: World, v: Ship, a: Ship) -> None:
+    """[E] A hot-blooded captain hit by a ship standing off beyond their own guns' reach takes it as an insult:
+    every such hit makes them angrier, and the ship that did it becomes the one they want."""
+    r = rage(world, v)
+    m = v.mood
+    if r <= 0 or not m.seated or not v.banks:
+        return
+    reach = v.cls.banks_range * STING_REACH
+    if (a.x - v.x) ** 2 + (a.y - v.y) ** 2 <= reach * reach:
+        return
+    _insult(m, STING * r)
+    m.nemesis = a.id
+    _show(world, v, f"{v.name} stung from range", a)
+    _blood(world, v)
+
+
+def _insult(m: Mood, x: float) -> None:
+    m.insult = _clamp(m.insult + x)
+    m.anger = _clamp(m.anger + x * (1.0 - m.anger))
+
+
+def _blood(world: World, s: Ship) -> None:
+    """[E] Blood up: angry enough, a hot-blooded captain goes headlong at the ship they blame, and stays so
+    until they cool, fear gets the better of them, or that ship is gone."""
+    m = s.mood
+    if rage(world, s) <= 0 or s.status != ShipStatus.ACTIVE:
+        m.headlong = False
+        return
+    nem = world.ships.get(m.nemesis) if m.nemesis is not None else None
+    gone = nem is None or not nem.alive or nem.side == s.side
+    if m.headlong:
+        if gone or m.insult < HEADLONG_COOL or m.anger < HEADLONG_ANGER or m.fear > m.anger:
+            m.headlong = False
+    elif not gone and m.insult >= HEADLONG_AT and m.anger >= HEADLONG_ANGER and m.anger >= m.fear:
+        m.headlong = True
 
 
 def _old_side(cause: str) -> int | None:
@@ -333,6 +389,10 @@ def answer(world: World, hailer: Ship, target: Ship, intent: str, persuasion: fl
         m.resolve = _clamp(m.resolve - 0.06 * persuasion * (1.0 - t))
     if intent == "taunt":
         m.anger = _clamp(m.anger + 0.12 + 0.1 * t)
+        if rage(world, target) > 0:
+            _insult(m, TAUNT_RAGE * rage(world, target))
+            m.nemesis = hailer.id          # [E] the hot-blooded take it personally
+            _blood(world, target)
 
     r = reading(world, hailer, target)
     mood = mood_word(r, target)
@@ -366,6 +426,8 @@ def answer(world: World, hailer: Ship, target: Ship, intent: str, persuasion: fl
             m.resolve = _clamp(m.resolve - 0.03 * persuasion)
     elif intent == "taunt" or (intent == "threat" and r.anger >= 0.45):
         outcome = "silence" if r.anger >= 0.85 and rng.unit() < 0.3 else "defy"
+        if intent == "taunt" and rage(world, target) > 0 and mood in ("calm", "unknown"):
+            mood = "enraged"            # [E] hot blood flares at the insult: she answers in a rage, not composed
 
     if outcome == "surrender":
         world.surrender(target)

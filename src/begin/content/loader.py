@@ -168,6 +168,7 @@ def load_content(data_dir: Path = DATA_DIR) -> ContentDB:
             self_destruct=float(v["self_destruct"]),
             prefers_disabling=bool(v["prefers_disabling"]),
             styles={kk: float(vv) for kk, vv in v.get("styles", {}).items()},
+            _rage=float(v.get("rage", 0.0)),
         )
         for k, v in doctrines_raw.items()
     }

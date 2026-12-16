@@ -702,6 +702,8 @@ They will come to you. Most Klingon captains charge: a run to point-blank range,
 - Punish the break with phasers as they turn away and show you a new shield.
 - Their point defense is trigger-happy, so **bait** it: one torpedo first, the salvo a cycle later.
 - Watching their friends die makes them angry, not afraid. Expect the survivors to come for you.
+- **Their temper is their flaw.** A Klingon hit again and again from beyond her own guns' reach takes it as an insult, and a taunt over a hail stings worse. Angry enough, her captain goes **headlong** at the ship they blame: flat out, straight in, no dodging, no fresh shield turned toward you, no breaking off to recharge. The map marks her with a flame trailing two chevrons, Worf calls it, and Take stock says *coming headlong, not dodging*. A ship on a straight line is the easiest torpedo shot there is: meet her with full spreads all the way in, and take her weapons before she arrives. She still arrives fast and angry, with every bank charged, so don't bait one you can't stop. Worf offers it as a tactic: **Goad the Gargoyle into a charge**.
+- Held off at torpedo range, a Klingon who wants you close stops weaving and runs you down flat out, so a faster ship can't simply be kept away.
 - Don't demand a surrender. Offer a way to **withdraw** with honour.
 - Keep your distance from a beaten Klingon, who may ram or blow up the ship.
 
@@ -3545,6 +3547,8 @@ Every shield you collapse, every torpedo into an ally's hull, and above all ever
 
 A shaken captain retreats sooner and yields more readily. An enraged one closes on you, refuses to listen, and may cut the channel. Anger cools with time; fear lingers.
 
+A **taunt** is a weapon against a Klingon. Klingon captains take insults hard, and hits from a ship standing off beyond their own reach harder still. Anger them enough and they go **headlong** at you: straight in, flat out, heedless of your torpedoes (see [The sword and the mind](#topic-sword-and-mind), against Klingons). A Klingon answers a taunt in kind and in a rage ("Coward? I will show you a Klingon's courage!"), and her mood on the channel says *Enraged* at once. Romulans and Orions shrug a taunt off far more easily.
+
 A **bluff** works only if their scans don't show it up: if they have scanned you and your hull is battered, they will know, and they won't like being lied to.
 
 #### Surrender, and what comes after
@@ -3585,7 +3589,7 @@ See also: [Crew morale](#topic-morale), [Transporters and boarding](#topic-trans
 A fight moves fast. When you need to get a grip on it, press **Space**. The battle stops, and the map tells you what is going on:
 
 - **The whole fight comes into view.** The map eases out until every ship of ours and every enemy within reach is on it. When you go back to the fight, you get your own view back.
-- **Every enemy that matters gets a ring and a few words.** Red marks the most dangerous ships right now and amber the next ones. The words say what she is doing: *lining up torpedoes on us*, *closing on us, phasers in reach*, *alongside*, *going for Sirius*, *closing, now 6,000*, *hull 30%, falling back*, *standing off*. In a crowded fight only the ships that matter get words.
+- **Every enemy that matters gets a ring and a few words.** Red marks the most dangerous ships right now and amber the next ones. The words say what she is doing: *lining up torpedoes on us*, *closing on us, phasers in reach*, *coming headlong, not dodging* (a Klingon whose blood is up), *alongside*, *going for Sirius*, *closing, now 6,000*, *hull 30%, falling back*, *standing off*. In a crowded fight only the ships that matter get words.
 - **One line at the top left says how it is going.** It reads something like *Winning*, *Holding our own* or *Losing ground*, and adds *outgunned* when their side is stronger. Under it is how much damage our side dealt and took in the last half minute, and how many ships each side has. The bar shows the same split: our share in blue, theirs in red.
 - **Along the foot of the map are three tactics from your officers.** These are the same plans as their [counsel](#topic-counsel), each with its whole reason. The one under the pointer is drawn on the map as arrows: who would go for whom, who would pull back, and whom we would hail. An order that names no ship, such as *fire all torpedoes*, is drawn at our target, or at the only enemy in a duel.
 
@@ -3601,10 +3605,11 @@ The tactic you choose stays on screen, in a strip at the top left of the map. It
 
 After **30 seconds** of battle the officer checks in (after 15 in a duel, which is over sooner). Time drops to a quarter of its speed and a card opens low on the map with the verdict. Your own speed setting is left alone: the battle returns to it when the card closes, and choosing a speed while the card is open ends the slowdown at once. The verdicts are:
 
-- **It is working:** the ship it was mainly after has lost a real piece of her hull or a shield, or, for a tactic that goes for nobody in particular, we are dealing far more than we take.
+- **It is working:** the ship it was mainly after has lost a real piece of her hull or a shield, or her engines or weapons went out during the stretch (ones already out when it began don't count), or, for a tactic that goes for nobody in particular, we are dealing far more than we take.
 - **Partly working:** we are reaching some of the ships it went for, but not the main one.
 - **Slow going, Captain: we haven't reached her yet:** nothing has touched her hull, and her shields have hardly worn. The card says how far off she still is.
 - **Slow going:** we are reaching her (her shields are wearing down, or her hull is a little lower), but not hurting her much yet.
+- A **goad** is judged by her temper, since she is meant to come to you: *It is working, Captain: her blood is up* once she is coming headlong, with the full spread offered next; *Not yet, Captain: she's angry, but not charging* while she isn't, with no other tactic put over it (keep at it, or goad her again).
 - **It isn't working:** our hull has dropped sharply, or we are taking more than we deal.
 - **Done:** every ship it went for has been destroyed, has surrendered or is pulling out. The officer says so as soon as it happens, without waiting out the half minute. A done tactic ends there; it is not reported again.
 
@@ -3637,7 +3642,7 @@ Every officer reads the same picture: our ship in full (shields facing by facing
 
 | Officer | Perspective | What they reach for |
 |---|---|---|
-| Worf (Sulu standing in) | **The sword** | Mass fire on the most dangerous ship, a full salvo into a Klingon's charge, baiting trigger-happy point defense, a prize when one is hurt, killing whatever hunts the ship we protect, running down a runner |
+| Worf (Sulu standing in) | **The sword** | Mass fire on the most dangerous ship, a full salvo into a Klingon's charge, goading a Klingon into a headlong charge and meeting it with torpedoes, baiting trigger-happy point defense, a prize when one is hurt, killing whatever hunts the ship we protect, running down a runner |
 | Spock (Chekov at the helm) | **Geometry and the mind** | The range where our envelope beats hers, the freshest shield toward the enemy, evasive manoeuvres, drawing a group apart, opening the range on plasma, hailing a captain who is close to giving way, putting the ship between a hunter and her prey |
 | La Forge | **Keep her alive to win** | Power, shields and repairs, the drives, saving torpedoes, Starfleet's reinforcements, pulling a hurt ally back, the cloak, lowering a shield and beaming people across |
 | Seven of Nine (Spock when she is away) | **Know, then strike precisely** | Scanning the threat, disabling exactly the system that decides the fight, finding cloaked ships, the fanned salvo against disciplined point defense, every Borg duty |

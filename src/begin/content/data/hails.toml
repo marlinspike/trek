@@ -32,6 +32,10 @@ refuse = [
     "No. We will see this through.",
     "I think not, Captain. We are far from finished.",
 ]
+taunted = [
+    "Brave words, {us}. Come closer and say them again.",
+    "You will regret those words.",
+]
 defy = [
     "You will regret that demand, {us}.",
     "Never. You will answer for what you have done here.",
@@ -97,6 +101,11 @@ withdraw = [
 refuse = [
     "A Klingon does not surrender, {us}.",
     "You will have to do better than words.",
+]
+taunted = [
+    "Coward? I will show you a Klingon's courage, {us}. Face to face!",
+    "You dare? Hold your ground, {us}. I am coming for you!",
+    "Words! Stand and fight, and we will see whose stomach fails!",
 ]
 defy = [
     "Surrender? I will cut your ship apart!",

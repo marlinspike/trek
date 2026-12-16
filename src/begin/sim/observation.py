@@ -289,7 +289,9 @@ class Observation:
             return ""
         if s.status == ShipStatus.SURRENDERED:
             return "surrendered"
-        return "withdrawing" if s.mood.terms else (disposition.shows(s) or "")
+        if s.mood.terms:
+            return "withdrawing"
+        return "headlong" if s.mood.headlong else (disposition.shows(s) or "")
 
     def read_captain(self, ship_id: int, by: int) -> Reading | None:
         """Our officers' read of an enemy captain (resolve, fear, anger), as one of our ships sees them."""

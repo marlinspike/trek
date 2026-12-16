@@ -75,7 +75,9 @@ def test_the_first_tactic_is_to_cripple_her_from_range_and_phasers_wait_until_sh
     assert sit is not None
     plans = counsel(sit, s.officers(), s.dry_run)
     first = next(p for p in plans if p.station == "tactical")
-    assert "from range" in first.title and any(st.line.startswith("elude ") for st in first.steps)
+    # against Klingons the opening may be to goad one into a charge (test_hot_blood.py): either way, at our range
+    assert first.title.startswith("Goad ") or ("from range" in first.title and any(
+        st.line.startswith("elude ") for st in first.steps))
     assert not any(p.title.startswith("Close and finish") for p in plans)
     e = min((x for x in sit.enemies if x.visible), key=lambda x: x.range)
     near = dataclasses.replace(sit, enemies=tuple(dataclasses.replace(x, range=math.inf) if x.id != e.id else

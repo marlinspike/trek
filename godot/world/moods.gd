@@ -1,11 +1,11 @@
 class_name Moods
 extends RefCounted
 ## The enemy captains' moods on the map (ui/comms_view.py): a flame when enraged, a falling chevron when shaken,
-## a wave when wavering, a white flag once surrendered, an arrow while they leave. Each mark has its own shape as
+## twin chevrons trailing the flame when one comes headlong, a wave when wavering, a white flag once surrendered, an arrow while they leave. Each mark has its own shape as
 ## well as its own colour. In a crowded fight the usual moods shrink to a small dot.
 
 const COLOURS := {
-	"enraged": Color8(238, 92, 70), "shaken": Color8(236, 176, 70), "broken": Color8(236, 150, 90),
+	"enraged": Color8(238, 92, 70), "headlong": Color8(255, 112, 64), "shaken": Color8(236, 176, 70), "broken": Color8(236, 150, 90),
 	"wavering": Color8(120, 176, 255), "calm": Color8(150, 170, 196), "surrendered": Color8(236, 240, 246),
 	"withdrawing": Color8(140, 200, 180), "unknown": Color8(120, 136, 160),
 }
@@ -25,6 +25,12 @@ static func mark(ci: CanvasItem, mood: String, at: Vector2, s: float, t: float) 
 	var x := at.x
 	var y := at.y
 	match mood:
+		"headlong":
+			for k: float in [0.0, 0.55]:
+				var ox := x - s * (1.2 + k)
+				ci.draw_polyline(PackedVector2Array([Vector2(ox - s * 0.35, y - s * 0.5), Vector2(ox, y),
+					Vector2(ox - s * 0.35, y + s * 0.5)]), col, 2.0, true)
+			mark(ci, "enraged", Vector2(x + s * 0.2, y), s * 0.85, t * 1.6)
 		"enraged":
 			var flick := 1.0 + 0.12 * sin(t * 9.0)
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(x, y - s * 1.3 * flick), Vector2(x + s * 0.8, y + s * 0.2),

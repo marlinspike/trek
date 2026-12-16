@@ -465,13 +465,58 @@ def _cripple(s: Situation) -> Move | None:
                 voice={"helm": f"Hold {the(e.name)} at {_rng(want)} and cripple her"})
 
 
+BAIT_WORDS = "You fight like a coward, Captain. Come and face us, if you have the stomach for it."
+BAIT_ROOM = 1.5             # × her phaser reach: farther out than this there is still time to work on her as she comes
+
+
+def _headlong(s: Situation) -> Move | None:
+    """[E] Her blood is up and she is coming straight in: the easiest torpedo shot there is. Every tube on her."""
+    hot = [e for e in s.fighting if e.visible and e.headlong and not e.surrendered]
+    if not hot or s.hold_fire or not s.tubes or s.torps_left <= 0:
+        return None
+    e = min(hot, key=lambda x: x.range)
+    steps = [x for x in (_target(s, e, "weapons" if e.range > e.her_phaser_range * BAIT_ROOM else ""),) if x]
+    steps.append(Step("fire all torpedoes", "a full spread on her line"))
+    close = e.range <= e.her_phaser_range * BAIT_ROOM
+    return Move("headlong", f"{the(e.name, cap=True)} is coming headlong: full spread",
+                f"{the(e.name, cap=True)}'s captain has lost all reason: straight in, flat out, not dodging and not "
+                "turning a fresh shield to us. A ship on a straight line is the easiest torpedo shot there is."
+                + (" She's nearly on us: everything now." if close else
+                   " Take her weapons as she comes, and she arrives with nothing to swing."),
+                steps, 0.99, {"tactical": 1.0, "helm": 0.3}, "target",
+                voice={"tactical": f"Full spread on {the(e.name)}: she's not dodging"})
+
+
+def _bait(s: Situation) -> Move | None:
+    """[E] A hot-blooded navy's flaw (Klingons): taunt her captain and she comes straight in, heedless. We hold
+    the range and meet her with torpedoes all the way. Offered only while there is room for it."""
+    hot = [e for e in s.fighting if e.visible and e.hot_blooded > 0 and not e.headlong and e.reading is not None
+           and not e.surrendered and not e.withdrawing and not e.weapons_out and e.her_phaser_range > 0
+           and e.range > e.her_phaser_range * BAIT_ROOM * 1.5]
+    if not hot or s.hold_fire or not s.tubes or s.torps_left <= 0 or s.torpedo is None:
+        return None
+    e = min(hot, key=lambda x: x.range)
+    steps = [x for x in (_target(s, e, "weapons"),) if x]
+    steps.append(Step(f"hail {e.handle} {BAIT_WORDS}", "goad her captain"))
+    if s.tubes_loaded >= 2 and _in_env(s, e):
+        steps.append(Step("fire all torpedoes", "torpedoes on her line"))
+    fast = e.max_warp >= s.max_warp * 0.95
+    return Move("goad", f"Goad {the(e.name)} into a charge",
+                f"{e.faction.title()} captains can't bear being hit from where they can't answer. Goad hers and she "
+                "comes straight at us, flat out: no dodging, no fresh shield, no breaking off. That straight line is "
+                "the easiest torpedo shot there is"
+                + (". She's as fast as we are, so she will reach us: hurt her before she does." if fast else "."),
+                steps, 0.98, {"tactical": 1.0, "helm": 0.5, "science": 0.3}, "target",
+                voice={"tactical": f"Goad {the(e.name)} into a charge"})
+
+
 def _sword(s: Situation) -> Iterator[Move]:
     T = {"tactical": 1.0}
     m = s.main_threat
     live = [e for e in s.fighting if e.visible]
-    crip = _cripple(s)
-    if crip is not None:
-        yield crip
+    for opening in (_headlong(s), _bait(s), _cripple(s)):
+        if opening is not None:
+            yield opening
     if m is not None and not (m.hive and m.opening):
         steps = [x for x in (_target(s, m),) if x] + _fire_now(s, m)
         if not _fire_now(s, m) and not s.hold_fire:
@@ -1008,8 +1053,8 @@ def _groups(m: Move) -> set[str]:
             out.add("target")
         if st.line.startswith(_HELM_VERBS):
             out.add("helm")
-        if st.line.startswith(("fire ", "volley")):
-            out.add("fire")
+        if st.line.startswith(("fire ", "volley", "bait ")) or st.line == "bait":
+            out.add("fire")                # a point-defense bait is a volley too: not after a full spread
         if st.line.startswith(_OBJECTIVE_VERBS):
             out |= {"target", "fire"}      # an officer's objective works the weapons herself: no captain's fire beside it
         if st.line.startswith("strike "):

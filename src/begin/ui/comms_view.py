@@ -40,6 +40,7 @@ WAVE_SECONDS = 2.4          # how long the hailing rings run after the captain s
 
 MOOD_COLOR: dict[str, theme.Color] = {
     "enraged": (238, 92, 70),
+    "headlong": (255, 112, 64),
     "shaken": (236, 176, 70),
     "broken": (236, 150, 90),
     "wavering": (120, 176, 255),
@@ -66,7 +67,12 @@ def mood_color(mood: str) -> theme.Color:
 def mood_mark(surf: pygame.Surface, mood: str, x: float, y: float, s: float = 7.0, t: float = 0.0) -> None:
     """A small mark for a captain's mood, centred on (x, y): its shape alone tells the moods apart."""
     col = mood_color(mood)
-    if mood == "enraged":            # a flame
+    if mood == "headlong":           # a flame running forward: blood up, coming straight in
+        for k in (0.0, 0.55):
+            ox = x - s * (1.2 + k)
+            gfx.draw.lines(surf, col, False, [(ox - s * 0.35, y - s * 0.5), (ox, y), (ox - s * 0.35, y + s * 0.5)], 2)
+        mood_mark(surf, "enraged", x + s * 0.2, y, s * 0.85, t * 1.6)
+    elif mood == "enraged":          # a flame
         flick = 1.0 + 0.12 * math.sin(t * 9.0)
         pts = [(x, y - s * 1.3 * flick), (x + s * 0.8, y + s * 0.2), (x + s * 0.45, y + s), (x - s * 0.45, y + s),
                (x - s * 0.8, y + s * 0.2)]

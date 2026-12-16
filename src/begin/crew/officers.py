@@ -130,6 +130,7 @@ class OfficerBrain(AICaptain):
     """The AI captain's judgement, working one station on the captain's behalf."""
 
     station: str = "helm"              # or "bridge": every station, for the officer with the conn
+    sprints: bool = False              # our officers hold the range; they don't run a kiting ship down
     title: str = ""
     officer_id: str = ""
     own_aim: str | None = None             # the subsystem this officer chose to aim at (never the captain's) [E]
