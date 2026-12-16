@@ -24,7 +24,7 @@ import pygame
 
 from . import gfx, zoom
 
-CAPTION = "Begin : Trek — tactical starship simulation"
+CAPTION = "Trek - Tactical Starship Simulation"   # the OS window title; the title screen keeps BEGIN : TREK
 RENDERERS = ("auto", "gpu", "software")
 
 
