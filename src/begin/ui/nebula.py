@@ -223,11 +223,11 @@ class NebulaLayer:
         if i1 <= i0 or j1 <= j0:
             return zoom, (left, top), serves, gfx.Surface((1, 1))
         crop = art.subsurface((i0, j0, i1 - i0, j1 - j0))
-        pic = _scaled(crop, size)
         lit = round(255 * close_light(zoom))
         if lit < 255:                   # close in the gas fills the view: dimmer, so ships and words hold on it
-            pic.fill((lit, lit, lit), special_flags=pygame.BLEND_RGB_MULT)
-        return zoom, (left, top), serves, pic
+            crop = crop.copy()          # (dimmed at the art's size, before it is scaled up: far fewer pixels)
+            crop.fill((lit, lit, lit), special_flags=pygame.BLEND_RGB_MULT)
+        return zoom, (left, top), serves, _scaled(crop, size)
 
 
 def close_light(zoom: float) -> float:
@@ -243,8 +243,9 @@ def _scaled(img: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
     s = gfx.SCALE
     if s <= 1.0:
         return pygame.transform.smoothscale(img, size)
-    phys = pygame.transform.smoothscale(img, (max(1, math.ceil(size[0] * s)), max(1, math.ceil(size[1] * s))))
-    return gfx.adopt(phys, s)
+    out = gfx.Canvas(size, img.get_flags() & pygame.SRCALPHA, s)      # the art's own format (opaque gas)
+    pygame.transform.smoothscale(img, pygame.Surface.get_size(out), out)   # straight into it: no copy afterwards
+    return out
 
 
 def _inside(view: tuple[float, float, float, float], have: tuple[float, float, float, float]) -> bool:

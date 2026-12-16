@@ -337,6 +337,30 @@ def test_a_retina_screen_stretches_the_cloud_mid_zoom_where_it_belongs() -> None
         gfx.set_scale(1.0)
 
 
+def test_a_retina_rescale_scales_straight_into_the_picture_and_matches_a_plain_smoothscale() -> None:
+    """The Mac's zoom hitch (42-49 ms): the scaled gas was copied into a Canvas after scaling. It is now scaled
+    straight into it; the pixels must be the same as a plain smoothscale's."""
+    import pygame
+
+    from begin.ui import gfx
+    from begin.ui.nebula import _scaled
+
+    pygame.init()
+    img = pygame.Surface((40, 30))
+    for x in range(40):
+        for y in range(30):
+            img.set_at((x, y), (x * 6, y * 8, 90))
+    gfx.set_scale(2.0)
+    try:
+        pic = _scaled(img, (200, 150))
+        assert isinstance(pic, gfx.Canvas) and pic.get_size() == (200, 150)
+        ref = pygame.transform.smoothscale(img, pygame.Surface.get_size(pic))
+        for p in ((0, 0), (133, 77), (399, 299)):
+            assert pygame.Surface.get_at(pic, p)[:3] == ref.get_at(p)[:3]
+    finally:
+        gfx.set_scale(1.0)
+
+
 def test_the_clouds_can_be_painted_before_the_first_frame() -> None:
     from begin.ui.nebula import NebulaLayer
 
