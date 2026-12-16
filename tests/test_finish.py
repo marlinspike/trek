@@ -167,3 +167,20 @@ def test_boarding_a_weakened_ship_always_gets_a_place_when_you_take_stock(conten
     plans.append(Plan("tactical", "worf", "Worf", "The sword", "Board her", "", (), ("prize",)))
     st = take_stock(sit, 0.0, 0.0, plans)
     assert len(st.tactics) == TACTICS and st.tactics[-1].title == "Board her"
+
+
+def test_boarding_is_offered_only_with_crew_to_spare_and_no_whole_ship_near_her(content) -> None:  # type: ignore[no-untyped-def]
+    from begin.crew.objectives import BOARD_CREW_FLOOR, safe_to_board
+
+    w, fed, kl = _pair(content)
+    for s in kl.subsystems():
+        if s.kind in (Kind.PHASER, Kind.TUBE, Kind.LAUNCHER):
+            s.damage = 100
+    obs = _scan(w, fed, kl)
+    assert safe_to_board(obs, fed, obs.contact(kl.id))
+    fed.crew = int(fed.cls.crew * BOARD_CREW_FLOOR) - 1
+    assert not safe_to_board(obs, fed, obs.contact(kl.id))             # too few of us left to send parties
+    fed.crew = fed.cls.crew
+    w.add_ship("klingon.bc", 1, kl.x + 1500, kl.y, name="Gorkon")
+    obs = _scan(w, fed, kl)
+    assert not safe_to_board(obs, fed, obs.contact(kl.id))             # a whole cruiser beside her

@@ -109,11 +109,6 @@ AI_PRIZE_RANGE = (0.25, 4.0)     # [E] limits on how much a greedy raider favour
 AI_GREED_BREAK = 0.5             # [E] hull fraction below which a greedy raider breaks off: no prize is worth dying for
 AI_STANDOFF_MARGIN = 2.0         # [E] × her phaser range: where a Starfleet torpedo ship holds an armed enemy
 AI_HOLD_OFF_MARGIN = 1.6         # [E] × her phaser range: where a Starfleet ship with an empty magazine waits
-AI_COVER_PICK = 2.5              # [E] × target score for an enemy running in on one of our other ships
-AI_COVER_REACH = 3.0             # [E] × her phaser reach: how near that shipmate she must be
-AI_COVER_CONE = 30.0             # [E] degrees: how straight at the shipmate she must be heading
-AI_LINE_SPACING = 1500.0         # [E] how far off the flagship's flank a Starfleet ship with an empty magazine keeps
-AI_LINE_SLACK = 500.0            # [E] how far from that station before she steers back to it
 AI_FINISHERS = 2                 # [E] Starfleet ships that go in close to finish one weakened enemy; the rest cover
 AI_FINISH_PICK = 3.0             # [E] × target score for a weakened enemy, to a Starfleet ship with nothing to stand off with
 AI_SPARE_VOLLEYS = 8             # [E] full volleys' worth in the magazine below which Starfleet spaces its salvos
@@ -211,9 +206,11 @@ class AICaptain:
                 continue
             spare |= s.spared
             for o in s.objectives:
-                if o.goal in ("disable", "capture"):
+                if o.goal == "capture":
+                    spare |= set(o.targets)   # [E] she's being boarded: hold fire (allies destroyed 28 of 65 first)
+                elif o.goal == "disable":
                     for t in o.targets:
-                        disable.setdefault(t, "shields" if o.goal == "capture" else o.group)
+                        disable.setdefault(t, o.group)
         return frozenset(spare - set(disable)), disable
 
     # ------------------------------------------------------------ entry
@@ -501,12 +498,6 @@ class AICaptain:
             # [E] finish what the scans show is hurt; leave a screened base for last
             if c.scan is not None:
                 score *= 1.0 + AI_HURT_BONUS * (1.0 - c.scan.structure_frac)
-            if self.personality.doctrine.standoff > 0 and c.cls is not None and c.warp > 0.5 and any(
-                    o.id != ship.id and math.hypot(o.x - c.x, o.y - c.y) < c.cls.banks_range * AI_COVER_REACH
-                    and ang_dist(c.course, bearing(o.x - c.x, o.y - c.y)) < AI_COVER_CONE for o in obs.own_ships()):
-                # [E] Starfleet covers a shipmate an enemy is running in on: with the escorts keeping their range,
-                # the Klingons all went for the Dreadnought (Mac pressure test, 2026-12-16)
-                score *= AI_COVER_PICK
             if self.personality.doctrine.standoff > 0 and ship.torps_remaining <= 0:
                 from ..crew.objectives import weakened
                 if weakened(c, obs):
@@ -1182,22 +1173,11 @@ class AICaptain:
                    and math.hypot(o.x - c.x, o.y - c.y) < o.cls.banks_range * AI_KNIFE_FIGHT_RANGE)
 
     def _hold_off(self, obs: Observation, ship: Ship, c: ContactView, d: float, brg: float) -> Command | None:
-        """[E] Out of torpedoes, she still armed: take station on the flagship's flank, or with no bigger shipmate open
-        to outside her reach and hold there across her bearing, ready to go in on whichever ship the line weakens."""
+        """[E] Out of torpedoes, she still armed: open to outside her reach, then hold there across her bearing,
+        ready to go in on whichever ship the line weakens. (Taking station on the flagship's flank instead put the
+        escorts in her knife fights: our ships lost rose from 20 to 29 in 24 fleet actions.)"""
         reach = (c.cls.banks_range if c.cls is not None else 2200.0) * AI_HOLD_OFF_MARGIN
         side = 1.0 if ship.id % 2 else -1.0
-        lead = max((o for o in obs.own_ships() if o.id != ship.id and o.cls.mass > ship.cls.mass and not o.cls.is_base),
-                   key=lambda o: o.cls.mass, default=None)
-        if lead is not None:
-            # [E] in the line beside the flagship, on her flank toward the enemy: a ship running in on her meets
-            # our phasers too, and the flagship isn't the only target in reach (Mac pressure test, 2026-12-16)
-            to_c = bearing(c.x - lead.x, c.y - lead.y)
-            at = math.radians(norm360(to_c + 90.0 * side))
-            sx, sy = lead.x + math.sin(at) * AI_LINE_SPACING, lead.y + math.cos(at) * AI_LINE_SPACING
-            gap = math.hypot(sx - ship.x, sy - ship.y)
-            if gap > AI_LINE_SLACK:
-                return self._helm(obs, ship, bearing(sx - ship.x, sy - ship.y), ship.max_attainable_warp)
-            return self._helm(obs, ship, lead.course, max(lead.warp, 1.0))
         if d < reach:
             return self._weave(obs, ship, brg + 180.0 - side * AI_STANDOFF_OPEN_ANGLE, d)
         if d < reach * 1.6:

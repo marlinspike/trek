@@ -119,7 +119,9 @@ def choices_for(obs: Observation, ship: Ship, c: ContactView, hostile: list[Cont
     her and fight on. Taking her and finishing her are the tactical officer's work once given."""
     name = _name(obs, c.id)
     out = [Choice("demand her surrender", f"hail {name} surrender")]
-    if any(not t.destroyed for t in ship.transporters):
+    from .objectives import safe_to_board
+
+    if safe_to_board(obs, ship, c):     # [E] only when no whole ship is near her and we have crew to spare
         out.append(Choice(f"board her ({ship.boarding_party()})", f"capture {name}"))
     out.append(Choice("finish her", f"destroy {name}"))
     others = [o for o in hostile if o.id != c.id]
@@ -131,21 +133,13 @@ def choices_for(obs: Observation, ship: Ship, c: ContactView, hostile: list[Cont
     return tuple(out)
 
 
-BOARD_OFFER_RANGE = 8000.0   # [E] a weakened ship further off than this is not worth breaking the line for
-
-
 def _to_board(obs: Observation, ship: Ship, hostile: list[ContactView]) -> ContactView | None:
-    """[E] The nearest weakened ship we could take (crew/objectives.weakened), when we have transporters and
-    aren't already taking or destroying her. The captain's call, so it is asked even while an officer has the conn."""
-    from .objectives import DISABLE_STOP_HULL, hull_seen, weakened
+    """[E] The nearest ship it is safe to board (crew/objectives.safe_to_board) that we aren't already dealing with.
+    The captain's call, so it is asked even while an officer has the conn."""
+    from .objectives import safe_to_board
 
-    if not any(not t.destroyed for t in ship.transporters):
-        return None
     busy = {t for o in ship.objectives for t in o.targets}     # already ours to deal with (disable, capture...)
-    ok = [c for c in hostile if c.id not in busy and not obs.is_hive(c.id) and c.cls is not None
-          and not c.cls.is_base and c.distance_to(ship.x, ship.y) < BOARD_OFFER_RANGE
-          and obs.demeanour(c.id) != "withdrawing" and weakened(c, obs) and ((h := hull_seen(c)) is None or h > DISABLE_STOP_HULL)]
-    # [E] a hull nearly gone can't be boarded: the volleys that thin her crew or open her shield would destroy her
+    ok = [c for c in hostile if c.id not in busy and safe_to_board(obs, ship, c)]
     return min(ok, key=lambda c: c.distance_to(ship.x, ship.y), default=None)
 
 
@@ -253,6 +247,7 @@ class Proposer:
     last_by: dict[str, float] = field(default_factory=dict)
     last_any: float = -1e9
     belayed: dict[str, float] = field(default_factory=dict)
+    asked_board: set[int] = field(default_factory=set)   # [E] ships Worf has asked to board: once each
 
     def next(self, obs: Observation, ship: Ship, officers: dict[str, OfficerProfile], now: float, mode: str,
              typing: bool, typing_ok: Callable[[str], bool] | None = None) -> Proposal | None:
@@ -265,6 +260,10 @@ class Proposer:
                 continue
             if now - self.belayed.get(_belay_key(p.line), -1e9) < BELAY_MEMORY:
                 continue
+            if p.line.startswith("capture ") and not p.choices:
+                if p.about in self.asked_board:
+                    continue            # [E] asked once: he asked about one ship seven times in a minute
+                self.asked_board.add(p.about)  # type: ignore[arg-type]
             decision = bool(p.choices)      # [E] a beaten ship's fate is the captain's moment: it doesn't wait its turn
             if not decision and now - self.last_by.get(p.officer, -1e9) < COOLDOWN[mode]:
                 continue

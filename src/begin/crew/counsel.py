@@ -598,9 +598,7 @@ def _sword(s: Situation) -> Iterator[Move]:
                        + ". Up close the phasers hit hardest and she has no answer.",
                        steps, 0.5 + (0.2 if low else 0.0), {**T, "helm": 0.5, "engineering": 0.5 if low else 0.1}, "helm")
     for e in live:
-        if (((e.hull is not None and e.hull < 0.35 and e.surrender_willingness >= 0.1)
-             or (e.weakened and (e.hull is None or e.hull > 0.25))) and not e.hive
-                and "capture" not in s.objectives and s.transporters > 0):
+        if e.boardable and "capture" not in s.objectives:
             yield Move("prize", f"Board {the(e.name)}",
                        f"{_weakness(e)} Open one shield, thin her crew through the gap and board her: a ship taken is "
                        "a ship that fights for us.",

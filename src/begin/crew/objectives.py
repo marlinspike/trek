@@ -68,6 +68,8 @@ DISABLE_STOP_HULL = 0.25    # [E] disabling: below this share of her hull, more 
 DISABLE_TORPEDO_HULL = 0.65  # and the same when disabling: below it (as low as we've seen it), aimed phasers only [E]:
                              # a Dreadnought's full salvo can take a third of a cruiser's hull at once
 WEAKENED_HULL = 0.5       # [E] her hull under this (as low as we've seen it) opens her up like a fallen shield
+BOARD_OFFER_RANGE = 8000.0  # [E] a weakened ship further off than this is not worth breaking the line for
+BOARD_CREW_FLOOR = 0.6    # [E] share of our complement we keep aboard: no boarding offers, and no more parties, below it
 FINISH_CLEAR = 2.0        # [E] × a healthy enemy's phaser reach: the Enterprise goes in only on a weakened ship this clear
 FINISHED_HULL = 0.3       # [E] and under this she is weakened whatever still works: close and finish her
 GAP_STANDOFF = 0.55       # × phaser range: where the helm holds us, off her open shield
@@ -128,6 +130,25 @@ def clear_to_finish(c: ContactView, obs: Observation) -> bool:
         if o.distance_to(c.x, c.y) < o.cls.banks_range * FINISH_CLEAR and not weakened(o, obs):
             return False
     return True
+
+
+def safe_to_board(obs: Observation, ship: Ship, c: ContactView) -> bool:
+    """[E] Whether taking her is worth asking about: she is weakened with no whole armed ship near her, within
+    BOARD_OFFER_RANGE, not running, her hull not so low that opening her up would destroy her, and we have
+    transporters and crew to spare (Mac pressure test, 2026-12-16: saying yes to every offer lost the Enterprise
+    in 7 of 24 fleet actions, boarding beside healthy Klingons with her crew down to a third)."""
+    if c.cls is None or c.cls.is_base or obs.is_hive(c.id) or not c.visible:
+        return False
+    if not any(not t.destroyed for t in ship.transporters):
+        return False
+    if ship.crew < ship.cls.crew * BOARD_CREW_FLOOR or c.distance_to(ship.x, ship.y) > BOARD_OFFER_RANGE:
+        return False
+    if obs.demeanour(c.id) == "withdrawing":
+        return False
+    hull = hull_seen(c)
+    if hull is not None and hull <= DISABLE_STOP_HULL:
+        return False
+    return weakened(c, obs) and clear_to_finish(c, obs)
 
 
 @dataclass
@@ -602,7 +623,7 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
         out.append(_hold_station(p, obs, ship, c, point, brain) if d < rules.beam_range * 2
                    else p._cmd(Pursue, ship, target=primary))
         own = ship.shield_for_bearing(norm360(bearing(c.x - ship.x, c.y - ship.y) - ship.course))
-        spare = ship.crew - max(6, ship.cls.crew // 3)
+        spare = ship.crew - max(6, int(ship.cls.crew * BOARD_CREW_FLOOR))   # [E] keep enough to fight the ship
         ready = obs.tick - p.last_party >= BEAM_SPACING * tpc
         if d <= rules.beam_range * 0.95 and not facing_open:
             if any(not sh.up and not sh.destroyed for sh in ship.shields):
@@ -950,5 +971,5 @@ PLANNERS: dict[str, Plan] = {"disable": plan_disable, "destroy": plan_disable, "
 __all__ = [
     "PLANNERS", "Planner", "baitable", "boarding_ready", "clear_to_finish", "disabled", "group_state", "label", "open_shields", "plan_capture", "plan_disable",
     "plan_engage", "plan_hunt", "plan_strike",
-    "progress", "summary", "weakened",
+    "progress", "safe_to_board", "summary", "weakened",
 ]
