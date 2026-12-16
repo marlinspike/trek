@@ -189,6 +189,7 @@ func _build_ui() -> void:
 	proposal.answer = _answer
 	proposal.say = func(words: String) -> void: link.request("orders.say", {"text": words})
 	proposal.keep_clear = _keep_clear
+	proposal.type_line = _type_line
 	ui.add_child(proposal)
 	mic_pill = MicPill.new()
 	ui.add_child(mic_pill)

@@ -74,6 +74,13 @@ MOMENTS: tuple[Moment, ...] = (
            note="the torpedo line's tip"),
     Moment("printout", ("P10", "P11"), ("preset", "dreadnought-duel"), 15.0, ((14.0, "status"),),
            note="a text display in the map's corner"),
+    Moment("comms", ("C4", "C9"), ("preset", "dreadnought-duel"), 14.0,
+           ((2.0, "hail wraith Lower your shields and prepare to be boarded."),),
+           note="the comms card while the channel is fresh"),
+    Moment("activity", ("C1", "C8"), ("preset", "dreadnought-duel"), 20.0,
+           ((2.0, "delegate helm"), (2.0, "evasive on")), note="the officers at work, the evasive banner"),
+    Moment("conn", ("C8",), ("preset", "dreadnought-duel"), 12.0, ((2.0, "number one, you have the conn"),),
+           note="an officer has the conn"),
 )
 
 
