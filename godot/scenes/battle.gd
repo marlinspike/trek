@@ -42,6 +42,7 @@ var ui: Control
 var side: SideColumn
 var bottom_bar: BottomBar
 var views: Views
+var _picked: Dictionary = {}      # the sound versions the captain picked (Settings.sounds)
 var corner: Views                 # the printout in the map's corner, under the officers' cards
 var stock_view: StockView         # taking stock (Space on a running fight): the fight read on the map
 var _stock_cam: Array = []        # [centre, zoom, following] to go back to after taking stock
@@ -348,7 +349,8 @@ func _on_battle(params: Dictionary) -> void:
 	link.request("settings.get", {}, func(answer: Variant, _err: Variant) -> void:
 		if answer is Dictionary:
 			keys = answer.get("keys", {})
-			side.orders.keys = keys)
+			side.orders.keys = keys
+			_hear_settings(answer))
 	motion = Motion.new()                  # a new battle: nothing to blend from
 	map.motion = motion
 	map.reset()
@@ -413,6 +415,7 @@ func _on_news(items: Array) -> void:
 				var events: Array = item.get("events", [])
 				if _skipping or events.is_empty() or int(events[0].get("tick", newest)) < newest - 5:
 					continue                       # played past (before filming, or while the screen stalled)
+				effects.player = int(link.picture.get("player")) if link.picture.get("player") != null else -1
 				effects.take(events)
 				map.take(events)
 				side.weapons.take(events)
@@ -451,6 +454,59 @@ func _refresh_printout(p: Dictionary) -> void:
 		side.printout = shown
 
 
+## Settings the screen keeps (Settings: volume, muted, hum, sounds, jolt), as the Pygame screen starts a battle with
+## them (app.start_battle).
+func _hear_settings(st: Dictionary) -> void:
+	sounds.volume = clampf(float(st.get("volume", sounds.volume)), 0.0, 1.0)
+	sounds.muted = bool(st.get("muted", sounds.muted))
+	sounds.hum_share = clampf(float(st.get("hum", sounds.hum_share)), 0.0, 1.0)
+	var picked: Variant = st.get("sounds", {})
+	if picked is Dictionary:
+		for n: String in picked:
+			sounds.choose(n, str(picked[n]))
+			_picked[n] = str(picked[n])
+	effects.jolt_on = bool(st.get("jolt", true))
+
+
+## Keep a setting the captain changed in battle for next time (Pygame saves them as it leaves the battle).
+func _keep(values: Dictionary) -> void:
+	link.request("settings.set", {"values": values})
+
+
+## `sound`, `sound off`, `sound 40`, `sound hum 20`, `sound phaser b` (battle_scene._sound).
+func _sound(val: Variant) -> void:
+	if val is Array and (val as Array).size() == 2 and str(val[0]) == "hum":
+		sounds.hum_share = 0.35 if val[1] == null else clampf(float(val[1]), 0.0, 1.0)
+		_keep({"hum": sounds.hum_share})
+		log_panel.add_line({"text": "Ship's hum: %d%% of the volume. 'sound hum off' silences it." % roundi(sounds.hum_share * 100.0)
+			if sounds.hum_share > 0.0 else "Ship's hum off. 'sound hum on' brings it back.", "tone": "dim"})
+		return
+	if val is Array and (val as Array).size() == 2:
+		var which := str(val[0])
+		var n := "launch" if which == "torpedo" else which
+		if val[1] != null:
+			sounds.choose(n, str(val[1]))
+			_picked[n] = str(val[1])
+			_keep({"sounds": _picked})
+		sounds.muted = false
+		sounds.play(n, now)                   # a sample, so the captain hears what they picked
+		log_panel.add_line({"text": "%s sound: version %s of a, b, c, d. 'sound %s b' tries another; it's kept for next time." %
+			[which.capitalize(), str(_picked.get(n, "d")), which], "tone": "dim"})
+		return
+	if val is String and str(val) == "on":
+		sounds.muted = false
+	elif val is String and str(val) == "off":
+		sounds.muted = true
+	elif val != null:
+		sounds.volume = clampf(float(val) / 100.0, 0.0, 1.0)
+		sounds.muted = false
+	if val != null:
+		voice.set_muted(sounds.muted)
+		_keep({"volume": sounds.volume, "muted": sounds.muted})
+	log_panel.add_line({"text": "Sound: %s. M mutes; 'sound <0-100>' sets the volume." %
+		("muted" if sounds.muted else "volume %d" % roundi(sounds.volume * 100.0)), "tone": "dim"})
+
+
 ## The computer's notice (the screen's toast): a subtitle in its voice, or a chip low on the map when the bridge is
 ## classic or its subtitles are off (battle_scene.update and render: the toast).
 func _notice(words: String, colour: Color, seconds: float, urgent := false) -> void:
@@ -474,6 +530,25 @@ func _request(name: String, value: Variant) -> void:
 		return
 	if name == "manual":
 		overlays.open_manual(value)
+		return
+	if name == "sound":
+		_sound(value)
+		return
+	if name == "bridge":
+		var ask := {} if not (value is Array and (value as Array).size() == 2) else {"key": str(value[0]), "value": str(value[1])}
+		link.request("display.bridge", ask, func(answer: Variant, _err: Variant) -> void:
+			if answer is Dictionary:
+				var prefs: Dictionary = answer.get("prefs", {})
+				if not bool(prefs.get("wheel", true)):
+					wheel.close()
+				_keep({"bridge": prefs})
+				log_panel.add_line({"text": str(answer.get("words", "")), "tone": "dim"}))
+		return
+	if name == "hud" and value is String and str(value).begins_with("jolt"):
+		effects.jolt_on = str(value).ends_with("on")
+		_keep({"jolt": effects.jolt_on})
+		log_panel.add_line({"text": "The map jolts when your ship takes a heavy blow." if effects.jolt_on else
+			"The map stays still when your ship is hit. 'hud jolt on' brings the jolt back.", "tone": "dim"})
 		return
 	if name == "hud" and not (value is String and str(value).begins_with("jolt")):
 		if value != null:
@@ -704,6 +779,7 @@ func _process(delta: float) -> void:
 		if not bool(session.get("paused", true)) and not _filmed():
 			link.step_now(delta)       # the game applies the captain's speed itself, as it does in real time
 	map.now = now
+	view.shake = effects.jolt()               # the map alone is thrown; the panels stay put
 	map.preview = order_line.previewed if order_line.field.has_focus() else []
 	map.keep_out = []                         # the cards over the map, as last drawn: names keep off them
 	for box: Rect2 in proposal.boxes:
@@ -867,7 +943,7 @@ func _run_script() -> void:
 		elif line == "crash":                       # the pressure test: the game is killed mid-battle
 			OS.kill(link.pid)
 			link.pid = -1                       # killed and reaped here: nothing left for the link to wait on
-		elif line.begins_with("key "):             # 'key q' presses Q, as the captain would
+		elif line.begins_with("key ") and not line.substr(4).strip_edges().contains(" "):   # 'key q' presses Q
 			var press := InputEventKey.new()
 			var key := line.substr(4).strip_edges()      # as Pygame names it: 'q', '=', 'left'
 			# 'f5' is F5 ('capitalize' would make it "F 5", no key at all); 'escape' is Escape
@@ -994,6 +1070,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_M:
 			sounds.muted = not sounds.muted
 			voice.set_muted(sounds.muted)           # M hushes the bridge with everything else
+			_keep({"muted": sounds.muted})
 		_:
 			_ship_key(k)
 

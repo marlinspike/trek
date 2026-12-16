@@ -165,7 +165,7 @@ def _stage(scene: BattleScene, args: argparse.Namespace) -> None:
         cmd = cmd.strip()
         if cmd.startswith("@"):  # '@5' lets 5 cycles of battle pass before the next command
             _run_cycles(scene, float(cmd[1:]))
-        elif cmd.startswith("key "):  # 'key q' presses Q, as the captain would
+        elif cmd.startswith("key ") and " " not in cmd[4:].strip():  # 'key q' presses Q ('key F5 warp 6' is an order)
             import pygame
 
             code = pygame.key.key_code(cmd[4:].strip())

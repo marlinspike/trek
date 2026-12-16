@@ -344,6 +344,19 @@ def _display_set(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
     return None
 
 
+def _bridge(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    """`hud bridge quiet`, `hud wheel off`...: the bridge's own settings (session/prefs.py), as the Pygame screen
+    changes them; the screen keeps them in Settings (settings.set {values: {bridge}})."""
+    _only(p, "key", "value")
+    key, value = p.get("key"), p.get("value")
+    if key is not None and (not isinstance(key, str) or not isinstance(value, str)):
+        raise ParamError("'key' and 'value' must be words, as in 'hud wheel off'")
+    prefs = s.prefs
+    changed = key is not None and prefs.setting(key, value)
+    return {"changed": changed, "prefs": prefs.to_dict(),
+            "words": prefs.describe() + " 'hud bridge full|quiet|classic' sets them all."}
+
+
 def _watch(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
     _only(p, "displays")
     v = p.get("displays")
@@ -441,6 +454,7 @@ METHODS: dict[str, Method] = {
     "channels.dismiss": Method(_dismiss, True, "{}: close the comms card"),
     "display.set": Method(_display_set, True,
                           "{chart_auto?, captain_typing?, busy_elsewhere?}: how the screen wants the bridge to behave"),
+    "display.bridge": Method(_bridge, True, "{key?, value?}: change a bridge setting ('hud wheel off'), or read them"),
     "display.watch": Method(_watch, False, "{displays}: the live printouts (Printout.live) the picture should carry"),
     "display.debrief": Method(_debrief, False, "{rows?}: the battle's debrief"),
     "display.starfleet": Method(_starfleet, False, "{}: Starfleet's assessment of the battle"),
