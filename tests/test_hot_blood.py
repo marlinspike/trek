@@ -112,3 +112,41 @@ def test_a_check_in_does_not_count_engines_that_were_out_before_it_began(content
     t = stock._measured(t, out)
     _, reached, hurt = stock._went(t, 0, next(x for x in out.enemies if x.id == e.id))
     assert not reached and not hurt
+
+
+def test_a_goads_check_in_is_judged_by_her_temper_not_by_the_range(content) -> None:  # type: ignore[no-untyped-def]
+    s = _session(content, seconds=8.0)
+    sit = s.situation()
+    assert sit is not None
+    plans = counsel(sit, s.officers(), s.dry_run)
+    goad = next(p for p in plans if p.title.startswith("Goad "))
+    assert goad.keys[0] == "goad"
+    e = min((x for x in sit.enemies if x.visible and x.hot_blooded > 0), key=lambda x: x.range)
+    t = stock._measured(stock.Tactic(goad, sit.time, sit.time + 15.0, 0.0, 0.0, sit.hull, (e.id,), ()), sit)
+    c = stock.check_in(t, sit, 0.0, 0.0, plans)
+    assert c.headline.startswith("Not yet") and c.next is None              # keep at it: she is meant to come to us
+    hot = dataclasses.replace(sit, enemies=tuple(dataclasses.replace(x, headlong=x.id == e.id) for x in sit.enemies))
+    hot_plans = counsel(hot, s.officers(), s.dry_run)
+    c = stock.check_in(t, hot, 0.0, 0.0, hot_plans)
+    assert c.headline.startswith("It is working") and c.next is not None and "headlong" in c.next.keys
+    # the full spread empties every tube: no point-defense bait after it, which would find none loaded
+    spread = next(p for p in hot_plans if "headlong" in p.keys)
+    assert not any(st.line.startswith("bait ") for st in spread.steps)
+
+
+def test_a_taunted_klingon_answers_in_kind_and_in_a_rage(content) -> None:  # type: ignore[no-untyped-def]
+    from begin.crew.hails import Comms, classify, load_lines
+
+    s = _session(content, seconds=2.0)
+    me, kl = s.world.ships[s.player_id], _klingon(s)  # type: ignore[index]
+    comms = Comms(s.world, me.side, None, lines=load_lines())
+    words = "You fight like a coward, Captain. Come and face us, if you have the stomach for it."
+    j = classify(words)
+    for _ in range(12):
+        ev = answer(s.world, me, kl, j.intent, j.persuasion)
+        if ev.outcome == "defy":
+            out = comms.answered(me, kl, ev, j)
+            assert "urrender" not in out[0].text
+            assert ev.mood == "enraged"
+            return
+    raise AssertionError("never defied")

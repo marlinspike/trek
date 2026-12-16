@@ -139,8 +139,8 @@ def _read(surf: pygame.Surface, stock: Stock, map_rect: pygame.Rect, rate: str) 
     if share is not None:
         bw, bx, by = 130, r.right - 144, r.y + 32
         ours = int(bw * share)
-        pygame.draw.rect(surf, theme.FRIEND, (bx, by, ours, 8), border_radius=2)
-        pygame.draw.rect(surf, theme.HOSTILE, (bx + ours, by, bw - ours, 8), border_radius=2)
+        gfx.draw.rect(surf, theme.FRIEND, (bx, by, ours, 8), border_radius=2)
+        gfx.draw.rect(surf, theme.HOSTILE, (bx + ours, by, bw - ours, 8), border_radius=2)
 
 
 def _chips(surf: pygame.Surface, stock: Stock, map_rect: pygame.Rect, ui: UI, pick: Callable[[int], object],
@@ -155,7 +155,7 @@ def _chips(surf: pygame.Surface, stock: Stock, map_rect: pygame.Rect, ui: UI, pi
         on = i == shown
         _panel(surf, r, theme.CAUTION if on else theme.BORDER, 242)
         if on:
-            pygame.draw.rect(surf, theme.CAUTION, r, 1, border_radius=4)
+            gfx.draw.rect(surf, theme.CAUTION, r, 1, border_radius=4)
         theme.text(surf, str(i + 1), (r.x + 12, r.y + 9), theme.CAUTION, 18)
         theme.text(surf, plan.name, (r.right - 10, r.y + 12), theme.TEXT_FAINT, 11, anchor="topright")
         y = r.y + 9
@@ -202,10 +202,10 @@ def _arrow(surf: pygame.Surface, a: tuple[float, float], b: tuple[float, float],
     for i in range(0, n, 2):
         p = (x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)
         q = (x0 + (x1 - x0) * (i + 1) / n, y0 + (y1 - y0) * (i + 1) / n)
-        pygame.draw.line(surf, col, p, q, 3)
+        gfx.draw.line(surf, col, p, q, 3)
     ang = math.atan2(y1 - y0, x1 - x0)
     for d in (2.6, -2.6):
-        pygame.draw.line(surf, col, (x1, y1), (x1 + 14 * math.cos(ang + d), y1 + 14 * math.sin(ang + d)), 3)
+        gfx.draw.line(surf, col, (x1, y1), (x1 + 14 * math.cos(ang + d), y1 + 14 * math.sin(ang + d)), 3)
 
 
 def _ring(surf: pygame.Surface, x: float, y: float, rad: int, col: theme.Color) -> None:
@@ -236,8 +236,8 @@ def _panel(surf: pygame.Surface, r: pygame.Rect, accent: theme.Color, alpha: int
     box = pygame.Surface(r.size, pygame.SRCALPHA)
     box.fill((*theme.BG_PANEL, alpha))
     surf.blit(box, r.topleft)
-    pygame.draw.rect(surf, theme.BORDER_HI, r, 1, border_radius=4)
-    pygame.draw.line(surf, accent, (r.x + 1, r.y + 1), (r.x + 70, r.y + 1), 2)
+    gfx.draw.rect(surf, theme.BORDER_HI, r, 1, border_radius=4)
+    gfx.draw.line(surf, accent, (r.x + 1, r.y + 1), (r.x + 70, r.y + 1), 2)
 
 
 def draw_strip(surf: pygame.Surface, at: tuple[int, int], width: int, t: TacticView) -> pygame.Rect:
@@ -296,8 +296,8 @@ def draw_check(surf: pygame.Surface, map_rect: pygame.Rect, c: CheckIn, ui: UI, 
         if bw < 60:
             break
         b = pygame.Rect(x, y + 6, bw, 28)
-        pygame.draw.rect(surf, theme.BG_PANEL_HI, b, border_radius=3)
-        pygame.draw.rect(surf, bcol if bcol != theme.TEXT else theme.BORDER_HI, b, 1, border_radius=3)
+        gfx.draw.rect(surf, theme.BG_PANEL_HI, b, border_radius=3)
+        gfx.draw.rect(surf, bcol if bcol != theme.TEXT else theme.BORDER_HI, b, 1, border_radius=3)
         theme.text(surf, theme.fit(words, 13, bw - 20), (b.x + 12, b.y + 6), bcol, 13)
         ui.add(b, act)
         x = b.right + 10
@@ -306,8 +306,8 @@ def draw_check(surf: pygame.Surface, map_rect: pygame.Rect, c: CheckIn, ui: UI, 
 
 
 def _bar(surf: pygame.Surface, x: int, y: int, w: int, frac: float, col: theme.Color) -> None:
-    pygame.draw.rect(surf, theme.GRID_MAJOR, (x, y, w, 6), border_radius=2)
-    pygame.draw.rect(surf, col, (x, y, int(w * max(0.0, min(1.0, frac))), 6), border_radius=2)
+    gfx.draw.rect(surf, theme.GRID_MAJOR, (x, y, w, 6), border_radius=2)
+    gfx.draw.rect(surf, col, (x, y, int(w * max(0.0, min(1.0, frac))), 6), border_radius=2)
 
 
 __all__ = ["check_rect", "chip_rects", "chips_top", "draw", "draw_check", "draw_strip", "previewed"]

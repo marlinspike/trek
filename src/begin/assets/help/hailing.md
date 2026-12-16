@@ -30,7 +30,7 @@ Every shield you collapse, every torpedo into an ally's hull, and above all ever
 
 A shaken captain retreats sooner and yields more readily. An enraged one closes on you, refuses to listen, and may cut the channel. Anger cools with time; fear lingers.
 
-A **taunt** is a weapon against a Klingon. Klingon captains take insults hard, and hits from a ship standing off beyond their own reach harder still. Anger them enough and they go **headlong** at you: straight in, flat out, heedless of your torpedoes (see [[sword-and-mind|The sword and the mind]], against Klingons). Romulans and Orions shrug a taunt off far more easily.
+A **taunt** is a weapon against a Klingon. Klingon captains take insults hard, and hits from a ship standing off beyond their own reach harder still. Anger them enough and they go **headlong** at you: straight in, flat out, heedless of your torpedoes (see [[sword-and-mind|The sword and the mind]], against Klingons). A Klingon answers a taunt in kind and in a rage ("Coward? I will show you a Klingon's courage!"), and her mood on the channel says *Enraged* at once. Romulans and Orions shrug a taunt off far more easily.
 
 A **bluff** works only if their scans don't show it up: if they have scanned you and your hull is battered, they will know, and they won't like being lied to.
 

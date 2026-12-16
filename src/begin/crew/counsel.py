@@ -501,7 +501,7 @@ def _bait(s: Situation) -> Move | None:
     if s.tubes_loaded >= 2 and _in_env(s, e):
         steps.append(Step("fire all torpedoes", "torpedoes on her line"))
     fast = e.max_warp >= s.max_warp * 0.95
-    return Move("bait", f"Bait {the(e.name)} into a charge",
+    return Move("goad", f"Goad {the(e.name)} into a charge",
                 f"{e.faction.title()} captains can't bear being hit from where they can't answer. Goad hers and she "
                 "comes straight at us, flat out: no dodging, no fresh shield, no breaking off. That straight line is "
                 "the easiest torpedo shot there is"
@@ -1053,8 +1053,8 @@ def _groups(m: Move) -> set[str]:
             out.add("target")
         if st.line.startswith(_HELM_VERBS):
             out.add("helm")
-        if st.line.startswith(("fire ", "volley")):
-            out.add("fire")
+        if st.line.startswith(("fire ", "volley", "bait ")):
+            out.add("fire")                # a point-defense bait is a volley too: not after a full spread
         if st.line.startswith(_OBJECTIVE_VERBS):
             out |= {"target", "fire"}      # an officer's objective works the weapons herself: no captain's fire beside it
         if st.line.startswith("strike "):

@@ -426,7 +426,25 @@ def check_in(t: Tactic, s: Situation, dealt: float, taken: float, plans: list[Pl
     else:
         head, tone = "Slow going, Captain.", "caution"
     nxt = next((p for p in plans if p.title != t.plan.title), None)
+    if "goad" in t.plan.keys and t.targets and gone < len(t.targets):
+        head, tone, nxt = _goaded(t, s, plans, head, tone, nxt)
     return CheckIn(t.plan.name, t.plan.title, head, tone, tuple(lines), nxt)
+
+
+def _goaded(t: Tactic, s: Situation, plans: list[Plan], head: str, tone: str,
+            nxt: Plan | None) -> tuple[str, str, Plan | None]:
+    """[E] A goad is judged by her temper, not by how far we got: she is meant to come to us. Coming headlong,
+    it worked, and the next thing is the full spread on her line; not yet, the officer keeps at it (no other
+    tactic offered over it) unless she is hurting us."""
+    e = _enemy(s, t.targets[0])
+    if e is None:
+        return head, tone, nxt
+    if e.headlong:
+        spread = next((p for p in plans if "headlong" in p.keys), nxt)
+        return "It is working, Captain: her blood is up, and she is coming headlong.", "good", spread
+    if tone == "alert":
+        return head, tone, nxt
+    return "Not yet, Captain: her blood isn't up. Give it time, or goad her again.", "caution", None
 
 
 __all__ = ["CHECK_IN", "CheckIn", "HEADING_CONE", "Mark", "Note", "Tactic", "TacticView", "DUEL_CHECK_IN", "again", "begin", "check_in", "finished", "stretch", "plan_marks", "targets_of", "view", "Stock", "TACTICS", "WINDOW", "detail", "headline", "note_for", "take_stock"]

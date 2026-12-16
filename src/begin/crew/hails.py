@@ -296,6 +296,8 @@ class Comms:
             text = j.accept or self.line(t, ev.outcome, player.name)
         elif j.refuse:
             text = j.refuse
+        elif j.intent == "taunt" and ev.outcome == "defy":     # a taunt is answered in kind, never "Surrender?"
+            text = self.line(t, "taunted", player.name) or self.line(t, ev.outcome, player.name)
         elif ev.outcome == "talk":
             text = self.line(t, f"talk_{ev.mood}", player.name) or self.line(t, "talk_calm", player.name)
         else:

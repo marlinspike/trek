@@ -426,6 +426,8 @@ def answer(world: World, hailer: Ship, target: Ship, intent: str, persuasion: fl
             m.resolve = _clamp(m.resolve - 0.03 * persuasion)
     elif intent == "taunt" or (intent == "threat" and r.anger >= 0.45):
         outcome = "silence" if r.anger >= 0.85 and rng.unit() < 0.3 else "defy"
+        if intent == "taunt" and rage(world, target) > 0 and mood in ("calm", "unknown"):
+            mood = "enraged"            # [E] hot blood flares at the insult: she answers in a rage, not composed
 
     if outcome == "surrender":
         world.surrender(target)

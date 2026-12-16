@@ -3547,7 +3547,7 @@ Every shield you collapse, every torpedo into an ally's hull, and above all ever
 
 A shaken captain retreats sooner and yields more readily. An enraged one closes on you, refuses to listen, and may cut the channel. Anger cools with time; fear lingers.
 
-A **taunt** is a weapon against a Klingon. Klingon captains take insults hard, and hits from a ship standing off beyond their own reach harder still. Anger them enough and they go **headlong** at you: straight in, flat out, heedless of your torpedoes (see [The sword and the mind](#topic-sword-and-mind), against Klingons). Romulans and Orions shrug a taunt off far more easily.
+A **taunt** is a weapon against a Klingon. Klingon captains take insults hard, and hits from a ship standing off beyond their own reach harder still. Anger them enough and they go **headlong** at you: straight in, flat out, heedless of your torpedoes (see [The sword and the mind](#topic-sword-and-mind), against Klingons). A Klingon answers a taunt in kind and in a rage ("Coward? I will show you a Klingon's courage!"), and her mood on the channel says *Enraged* at once. Romulans and Orions shrug a taunt off far more easily.
 
 A **bluff** works only if their scans don't show it up: if they have scanned you and your hull is battered, they will know, and they won't like being lied to.
 
@@ -3609,6 +3609,7 @@ After **30 seconds** of battle the officer checks in (after 15 in a duel, which 
 - **Partly working:** we are reaching some of the ships it went for, but not the main one.
 - **Slow going, Captain: we haven't reached her yet:** nothing has touched her hull, and her shields have hardly worn. The card says how far off she still is.
 - **Slow going:** we are reaching her (her shields are wearing down, or her hull is a little lower), but not hurting her much yet.
+- A **goad** is judged by her temper, since she is meant to come to you: *It is working, Captain: her blood is up* once she is coming headlong, with the full spread offered next; *Not yet, Captain: her blood isn't up* while she isn't, with no other tactic put over it (keep at it, or goad her again).
 - **It isn't working:** our hull has dropped sharply, or we are taking more than we deal.
 - **Done:** every ship it went for has been destroyed, has surrendered or is pulling out. The officer says so as soon as it happens, without waiting out the half minute. A done tactic ends there; it is not reported again.
 
