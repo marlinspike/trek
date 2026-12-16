@@ -177,13 +177,14 @@ func test_spaces_split_off_as_python_splits_them() -> void:
 
 
 func test_taking_stock_sets_its_tactics_in_an_even_row_along_the_map_foot() -> void:
-	var rects := StockView.chip_rects(Vector2(1000, 700), 3)
+	var v: StockView = auto_free(StockView.new())
+	var rects := v.chip_rects(Vector2(1000, 700), [{}, {}, {}])
 	assert_int(rects.size()).is_equal(3)
 	for r: Rect2 in rects:
 		assert_float(r.end.y).is_equal(700.0 - 10.0)
 		assert_float(r.size.x).is_equal_approx((rects[0] as Rect2).size.x, 0.01)
 	assert_float((rects[2] as Rect2).end.x).is_less_equal(1000.0 - 14.0)
-	assert_array(StockView.chip_rects(Vector2(1000, 700), 0)).is_empty()
+	assert_array(v.chip_rects(Vector2(1000, 700), [])).is_empty()
 
 
 func test_taking_stock_previews_the_tactic_under_the_pointer_else_the_chosen_one() -> void:
@@ -193,5 +194,55 @@ func test_taking_stock_previews_the_tactic_under_the_pointer_else_the_chosen_one
 	v.chosen = 1
 	v.mouse = Vector2(-1, -1)
 	assert_int(v.previewed()).is_equal(1)
-	v.mouse = (StockView.chip_rects(v.size, 3)[2] as Rect2).get_center()
+	v.mouse = (v.chip_rects(v.size, [{}, {}, {}])[2] as Rect2).get_center()
 	assert_int(v.previewed()).is_equal(2)
+
+
+func test_a_tactic_card_grows_to_hold_its_officers_whole_reason_up_to_six_lines() -> void:
+	var v: StockView = auto_free(StockView.new())
+	var short := {"title": "Take her engines", "name": "Worf", "reason": "She is faster."}
+	assert_float((v.chip_rects(Vector2(1000, 700), [short])[0] as Rect2).size.y).is_equal(StockView.CHIP_H)
+	var long := {"title": "Take her engines", "name": "Worf", "reason": " ".join(PackedStringArray(range(200).map(
+		func(i: int) -> String: return "word%d" % i)))}
+	var rects := v.chip_rects(Vector2(1000, 700), [short, long])
+	assert_float((rects[0] as Rect2).size.y).is_equal((rects[1] as Rect2).size.y)
+	assert_float((rects[1] as Rect2).size.y).is_equal(24.0 + 20.0 + 16.0 * StockView.CHIP_LINES)
+	assert_int(v._reason(str(long["reason"]), (rects[1] as Rect2).size.x).size()).is_equal(StockView.CHIP_LINES)
+
+
+func _check(next: bool) -> Dictionary:
+	return {"officer": "Worf", "title": "Meet her charge", "headline": "Partly working, Captain.", "tone": "caution",
+		"lines": ["Her shields are down by a third.", "We have taken little."],
+		"next": {"name": "Spock", "title": "Take her engines from range", "lines": []} if next else null}
+
+
+func test_a_check_in_stands_low_in_the_middle_and_spoken_lines_keep_above_it() -> void:
+	var c: MapCards = auto_free(MapCards.new())
+	c.size = Vector2(1200, 800)
+	var with_next := c.check_rect(_check(true))
+	var without := c.check_rect(_check(false))
+	assert_float(with_next.end.y).is_equal(800.0 - 24.0)
+	assert_float(with_next.get_center().x).is_equal_approx(600.0, 1.0)
+	assert_float(with_next.size.y - without.size.y).is_equal(24.0)
+	assert_float(c.subtitle_area().end.y).is_equal(800.0)
+	c.check = _check(true)
+	assert_float(c.subtitle_area().end.y).is_equal(with_next.position.y - 8.0)
+
+
+func test_taking_stock_keeps_spoken_lines_above_the_tactics() -> void:
+	var c: MapCards = auto_free(MapCards.new())
+	c.size = Vector2(1200, 800)
+	c.stock_open = true
+	c.stock_floor = 600.0
+	assert_float(c.subtitle_area().end.y).is_equal(592.0)
+
+
+func test_spoken_lines_sit_beside_the_tactic_strip_or_below_it_when_narrow() -> void:
+	var c: MapCards = auto_free(MapCards.new())
+	c.size = Vector2(1200, 800)
+	c.strip_box = Rect2(14, 36, 470, 62)
+	assert_float(c.subtitle_area().position.x).is_equal(492.0)
+	c.size = Vector2(900, 800)
+	var a := c.subtitle_area()
+	assert_float(a.position.x).is_equal(0.0)
+	assert_float(a.position.y).is_equal(104.0)

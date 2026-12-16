@@ -46,10 +46,17 @@ var stock_view: StockView         # taking stock (Space on a running fight): the
 var _stock_cam: Array = []        # [centre, zoom, following] to go back to after taking stock
 var _stock_age := 0.0
 var _stock_shown := 0.0           # seconds the read has been up (a parity still waits a second for it)
+var _check_shown := 0.0           # seconds an officer's check-in has been up (likewise)
 const STOCK_EVERY := 0.25         # seconds between re-reads while taking stock (Pygame: once a tick)
 const STOCK_REACH := 20000.0      # world units from us: an enemy further out is left off the frame (battle_scene)
 const STOCK_MAX_ZOOM := 0.12      # taking stock never frames closer than this, so a duel still shows the room round it
 const STOCK_EASE := 5.0           # how quickly the map eases out to the whole fight (per second)
+var _check_age := 0.0
+var _check_until := 0.0           # screen seconds when the check-in closes on its own and the tactic carries on
+var _check_slow := -1.0           # the captain's speed the check-in slowed (-1: it slowed nothing)
+const CHECK_EVERY := 0.5          # seconds between asking whether the chosen tactic's officer has a report
+const CHECK_SPEED := 0.25         # [E] time runs this slow while an officer reports on the chosen tactic
+const CHECK_LINGER := 8.0         # [E] seconds the report stays before the tactic simply carries on
 var overlays: Overlays            # the pages over the battle: brief, controls, menu, the end pages, the manual
 
 var args := {}
@@ -208,6 +215,7 @@ func _build_ui() -> void:
 		if lines == null:
 			proposal.counsel_open = false      # all in: the orders are given, the battle runs on at your speed
 	proposal.close_counsel = func() -> void: _toggle_counsel(false)
+	proposal.answer_check = _answer_check
 	ui.add_child(proposal)
 	stock_view = StockView.new()
 	stock_view.visible = false
@@ -610,6 +618,9 @@ func _process(delta: float) -> void:
 		stock_view.own_id = int(link.picture.get("player")) if link.picture.get("player") != null else -1
 		stock_view.rate = "paused" if bool(link.picture.get("session", {}).get("paused", false)) else \
 			"%s×" % str(link.picture.get("session", {}).get("speed", 1.0))
+	if proposal != null and stock_view != null:
+		proposal.stock_floor = stock_view.chips_top() if stock_view.visible and not stock_view.stock.is_empty() else -1.0
+		_watch_tactic(delta)
 	if proposal != null and proposal.counsel_open:
 		_counsel_age += delta
 		if _counsel_age >= COUNSEL_EVERY:
@@ -621,7 +632,8 @@ func _process(delta: float) -> void:
 			_skipping = true
 			var until := float(args.get("skip", "0"))
 			var stuck := 0             # a paused battle (or one that has ended) doesn't move: don't wait on it forever
-			while float(link.picture.get("tick", 0)) / 10.0 + 0.05 < until and link.state == "connected" and stuck < 20:
+			while float(link.picture.get("tick", 0)) / 10.0 + 0.05 < until and link.state == "connected" and stuck < 20 \
+					and not _check_due():
 				var before := float(link.picture.get("tick", 0))
 				link.step_now(minf(0.5, until - before / 10.0))
 				_run_script()
@@ -689,6 +701,9 @@ func _process(delta: float) -> void:
 	var stocked := stock_view.visible and not stock_view.stock.is_empty() and _stock_shown >= 1.0
 	if stock_view.visible and not stock_view.stock.is_empty():
 		_stock_shown += delta
+	# and one whose tactic's officer reports, once the report has been up a second
+	_check_shown = _check_shown + delta if not proposal.check.is_empty() else 0.0
+	stocked = stocked or _check_shown >= 1.0
 	if args.has("quit-after") and not _shooting and (stocked or float(p.get("tick", 0)) / 10.0 >= float(args["quit-after"])):
 		_write_report()
 		if args.has("shot"):
@@ -762,6 +777,8 @@ func _follow_ship(delta: float) -> void:
 func _run_script() -> void:
 	var t := float(link.picture.get("tick", 0)) / 10.0
 	while not _script.is_empty() and float(_script[0][0]) <= t:
+		if stock_view.visible and stock_view.stock.is_empty():
+			return                                 # the next line waits for the read it may answer (key 1)
 		var line: String = _script.pop_front()[1]
 		if line == "run":
 			link.request("clock.set", {"paused": false})
@@ -837,7 +854,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	match k.keycode:
 		KEY_SPACE:                             # [E] Space on a running fight stops it to take stock
-			if stock_view.visible:
+			if not proposal.check.is_empty():
+				_answer_check("stock")
+			elif stock_view.visible:
 				_take_stock(false)
 			elif bool(session.get("paused", false)) or link.picture.get("player") == null \
 					or bool(link.picture.get("outcome", {}).get("over", false)):
@@ -856,7 +875,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_N:
 			_answer(false, 0)
 		KEY_1, KEY_2, KEY_3, KEY_4:
-			if stock_view.visible:
+			if not proposal.check.is_empty() and k.keycode in [KEY_1, KEY_2]:
+				_answer_check("next" if k.keycode == KEY_1 else "keep")
+			elif stock_view.visible:
 				_choose_tactic(k.keycode - KEY_1)
 			elif not proposal.follow_plan(k.keycode - KEY_1):   # the counsel's plans come before a proposal's choices
 				_answer(true, k.keycode - KEY_1)
@@ -880,7 +901,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_I:
 			side.toggle_view("damage")
 		KEY_ESCAPE:
-			if stock_view.visible:
+			if not proposal.check.is_empty():
+				_answer_check("keep")
+			elif stock_view.visible:
 				_take_stock(false)
 			elif proposal.counsel_open:
 				_toggle_counsel(false)
@@ -929,6 +952,59 @@ func _ask_stock() -> void:
 			stock_view.stock = st
 		else:
 			_take_stock(false))                # nothing to read: back to the fight
+
+
+## [E] When the chosen tactic's time is up, time slows and its officer reports; the report closes on its own after
+## a few seconds and the tactic carries on (battle_scene._watch_tactic).
+func _watch_tactic(delta: float) -> void:
+	var session: Dictionary = link.picture.get("session", {})
+	if not proposal.check.is_empty():
+		proposal.check_left = maxf(0.0, _check_until - now)
+		var rate := float(session.get("speed", 1.0))
+		if _check_slow > 0.0 and is_equal_approx(rate, _check_slow):
+			rate = CHECK_SPEED                # the slow rate shows from the start, as the clock catches up
+		proposal.check_rate = "%s×" % String.num(rate, 2)
+		if bool(link.picture.get("outcome", {}).get("over", false)) or \
+				(now >= _check_until and not bool(session.get("paused", false))):
+			_answer_check("keep")
+		return
+	if stock_view.visible or bool(session.get("paused", false)) or not session.get("tactic") is Dictionary:
+		_check_age = 0.0
+		return
+	_check_age += delta
+	if _check_age < CHECK_EVERY:
+		return
+	_check_age = 0.0
+	link.request("crew.tactic_check", {}, func(c: Variant, _e: Variant) -> void:
+		if not c is Dictionary or not proposal.check.is_empty():
+			return
+		proposal.check = c
+		_check_until = now + CHECK_LINGER
+		proposal.check_left = CHECK_LINGER
+		var speed := float(link.picture.get("session", {}).get("speed", 1.0))
+		_check_slow = -1.0
+		if speed > CHECK_SPEED:            # the captain's own speed is put back when the report closes
+			_check_slow = speed
+			link.request("clock.set", {"speed": CHECK_SPEED}))
+
+
+## The chosen tactic's time is up: skipping ahead stops there, so its officer's report is seen.
+func _check_due() -> bool:
+	var t: Variant = link.picture.get("session", {}).get("tactic")
+	return t is Dictionary and float(t.get("left", 1.0)) <= 0.0
+
+
+## The captain's answer to a check-in: "next" (the officer's suggestion), "keep", or "stock" (keep, and take stock).
+func _answer_check(how: String) -> void:
+	if proposal.check.is_empty():
+		return
+	proposal.check = {}
+	link.request("crew.answer_check", {"how": how})
+	if _check_slow > 0.0 and is_equal_approx(float(link.picture.get("session", {}).get("speed", 1.0)), CHECK_SPEED):
+		link.request("clock.set", {"speed": _check_slow})   # unless the captain chose a speed meanwhile
+	_check_slow = -1.0
+	if how == "stock":
+		_take_stock(true)
 
 
 ## Keys 1 to 3, or a click, while taking stock: run that officer's tactic, and back to the fight.

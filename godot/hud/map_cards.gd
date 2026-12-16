@@ -28,6 +28,13 @@ var follow: Callable              # (plan: int, lines: Variant) -> void: run a p
 var close_counsel: Callable       # () -> void
 var counsel_box := Rect2()
 var stock_open := false           # taking stock: its read sits where the officers' panel would; comms fold to a chip
+var stock_floor := -1.0           # [E] taking stock: the top of the tactic row; spoken lines keep above it
+var check: Dictionary = {}        # [E] the officer's check-in on the chosen tactic (crew.tactic_check), while it shows
+var check_left := 0.0             # seconds before it closes on its own and the tactic carries on
+var check_rate := ""              # the battle's slow rate while it shows
+var answer_check: Callable        # (how: String) -> void: "next", "keep" or "stock"
+var check_box := Rect2()
+var strip_box := Rect2()
 var _ran := {}                    # steps run from the panel: line -> when, for a moment's tick
 var mission_marks := []           # [screen point, word, colour] of the mission's ships, for the map to ring
 var _news: Variant = null         # the mission's (or lesson's) news as last seen (stage.news_key)
@@ -56,6 +63,8 @@ const DEMANDS := [
 	["Demand surrender", "Lower your shields and prepare to be boarded. Your crew will be treated as prisoners of war."],
 	["Order them off", "Leave this sector now and we will hold our fire."]]
 const COUNSEL_W := 470.0          # counsel_view.PANEL_W
+const STRIP_W := 470.0            # stock_view.STRIP_W: the chosen tactic's strip
+const CHECK_W := 620.0            # stock_view.CHECK_W: an officer's check-in
 const STATION_ACCENT := {"tactical": Color8(222, 128, 104), "helm": Color8(112, 168, 250),
 	"engineering": Color8(230, 186, 96), "science": Color8(110, 214, 184)}
 const MISSION_W := 360.0          # counsel_view.MISSION_W
@@ -79,6 +88,7 @@ func _draw() -> void:
 	spots.clear()
 	boxes.clear()
 	proposal_box = Rect2()
+	strip_box = Rect2()
 	if picture.is_empty():
 		return
 	var s: Dictionary = picture.get("session", {})
@@ -100,6 +110,11 @@ func _draw() -> void:
 			bool(s.get("paused", false)))
 		boxes.append(counsel_box)
 	else:
+		var tv: Variant = s.get("tactic") if not stock_open else null
+		if tv is Dictionary:               # [E] the chosen tactic, above the officers' card
+			strip_box = _strip(tv, at, PANEL_W)
+			boxes.append(strip_box)
+			at.y = strip_box.end.y + 6.0
 		var panel: Variant = _activity(s, at) if not stock_open else null
 		if panel is Rect2:
 			boxes.append(panel)
@@ -146,6 +161,10 @@ func _draw() -> void:
 		var sub: Variant = _subtitle()
 		if sub is Rect2:
 			boxes.append(sub)
+	check_box = Rect2()
+	if not check.is_empty():
+		check_box = _check_card(check, check_left, check_rate)
+		boxes.append(check_box)
 
 
 func _over() -> bool:
@@ -443,18 +462,19 @@ func _subtitle() -> Variant:
 	var name_w := width_of(name, 11, "ui-semibold") + 14.0 if name != "" else 0.0
 	var station: Variant = sub["station"]
 	var mark_w := 20.0 if station != null and str(station) != "" else 0.0
-	var max_w := minf(760.0, floorf(size.x * 0.72))
+	var area := subtitle_area()
+	var max_w := minf(760.0, floorf(area.size.x * 0.72))
 	var lines := _two_lines(str(sub["text"]), px, max_w - name_w - mark_w - 32.0)
 	var w := 0.0
 	for line in lines:
 		w = maxf(w, width_of(line, px))
 	w += name_w + mark_w + 32.0
 	var h := 18.0 + 21.0 * lines.size()
-	var box := Rect2(roundf(size.x / 2.0 - w / 2.0), size.y - 18.0 - h, w, h)
+	var box := Rect2(roundf(area.get_center().x - w / 2.0), area.end.y - 18.0 - h, w, h)
 	if keep_clear.is_valid():
 		for pt: Vector2 in keep_clear.call():
 			if box.grow(12).has_point(pt):
-				box.position.y = 84.0
+				box.position.y = area.position.y + 84.0
 				break
 	if alpha > 0.6:
 		_shadow(box)
@@ -474,6 +494,130 @@ func _subtitle() -> Variant:
 	for i in lines.size():
 		text(lines[i], Vector2(x, box.position.y + 9 + i * 21), Look.BG.lerp(body, alpha), px)
 	return box
+
+
+## Where spoken lines go: the open part of the map, beside the counsel, clear of the tactic's strip (beside it, or
+## below it when there is no room), and above the tactics while taking stock or an officer's check-in (render.py).
+func subtitle_area() -> Rect2:
+	var area := Rect2(Vector2.ZERO, size)
+	if proposal_box.size.y > 0.0:
+		var lift := proposal_box.size.y + 14.0
+		area = Rect2(area.position, Vector2(area.size.x, area.size.y - lift))
+	if counsel_box.size.x > 0.0:
+		area = area.intersection(Rect2(counsel_box.end.x + 8, area.position.y, area.end.x - counsel_box.end.x - 8,
+			area.size.y))
+	if strip_box.size.x > 0.0:
+		var beside := Rect2(strip_box.end.x + 8, area.position.y, area.end.x - strip_box.end.x - 8, area.size.y)
+		area = area.intersection(beside if beside.size.x >= 520.0 else
+			Rect2(area.position.x, strip_box.end.y + 6, area.size.x, area.end.y - strip_box.end.y - 6))
+	var floor_y := stock_floor if stock_open and stock_floor >= 0.0 else \
+		(check_rect(check).position.y if not check.is_empty() else -1.0)
+	if floor_y >= 0.0:
+		area = area.intersection(Rect2(area.position.x, area.position.y, area.size.x,
+			maxf(0.0, floor_y - 8.0 - area.position.y)))
+	return area
+
+
+static func _tone_colour(t: String) -> Color:
+	return {"good": Look.GOOD, "caution": Look.CAUTION, "alert": Look.ALERT}.get(t, Look.TEXT_DIM)
+
+
+func _strip_panel(r: Rect2, accent: Color, alpha := 238) -> void:
+	draw_rect(r, Color(Look.BG_PANEL, alpha / 255.0))
+	_round(r, Look.BORDER_HI, 4, false)
+	draw_line(r.position + Vector2(1, 1), r.position + Vector2(70, 1), accent, 2.0)
+
+
+func _thin_bar(at: Vector2, w: float, frac: float, col: Color) -> void:
+	_round(Rect2(at, Vector2(w, 6)), Look.GRID_MAJOR, 2)
+	var fw := floorf(w * clampf(frac, 0.0, 1.0))
+	if fw > 0.0:
+		_round(Rect2(at, Vector2(fw, 6)), col, 2)
+
+
+## [E] The chosen tactic, at the top left of the map: its title, how it is going, and the time to its check-in
+## (stock_view.draw_strip).
+func _strip(t: Dictionary, at: Vector2, width: float) -> Rect2:
+	var r := Rect2(at, Vector2(minf(STRIP_W, width), 62))
+	_strip_panel(r, Look.CAUTION)
+	text("TACTIC", r.position + Vector2(14, 8), Look.TEXT_DIM, 11, "display")
+	text(str(t.get("officer", "")), r.position + Vector2(72, 7), Look.TEXT_FAINT, 11)
+	var right := 150.0
+	var fraction: Variant = t.get("fraction")
+	text(_cut(str(t.get("title", "")), r.size.x - 28 - right, 15), r.position + Vector2(14, 24), Look.TEXT, 15)
+	text(_cut(str(t.get("words", "")), r.size.x - 28 - right, 11), r.position + Vector2(14, 44),
+		Look.GOOD if fraction != null and float(fraction) > 0.0 else Look.TEXT_DIM, 11)
+	var bx := r.end.x - right
+	var bw := right - 14
+	var left := float(t.get("left", 0.0))
+	var span := maxf(0.001, float(t.get("span", 1.0)))
+	text("check-in %d s" % roundi(left), Vector2(bx, r.position.y + 8), Look.TEXT_DIM, 11)
+	_thin_bar(Vector2(bx, r.position.y + 26), bw, 1.0 - left / span, Look.TEXT_DIM)
+	if fraction != null:
+		text("progress", Vector2(bx, r.position.y + 36), Look.TEXT_FAINT, 10)
+		_thin_bar(Vector2(bx, r.position.y + 50), bw, float(fraction), Look.GOOD)
+	return r
+
+
+func _check_lines(c: Dictionary, w: float) -> PackedStringArray:
+	var out := PackedStringArray()
+	for line: Variant in c.get("lines", []):
+		out.append_array(wrap_lines(str(line), 13, w - 32))
+	return out
+
+
+## [E] Where the officer's report stands: low in the middle of the map (stock_view.check_rect).
+func check_rect(c: Dictionary) -> Rect2:
+	var w := minf(CHECK_W, size.x - 40)
+	var h := 76.0 + 20.0 * _check_lines(c, w).size() + (24.0 if c.get("next") is Dictionary else 0.0) + 52.0
+	return Rect2(roundf(size.x / 2.0 - w / 2.0), size.y - 24.0 - h, w, h)
+
+
+## [E] The officer's report on the tactic, while time runs slow: is it working, the numbers, and what they would
+## do next; 1 takes the suggestion, 2 keeps at it, Space takes stock (stock_view.draw_check).
+func _check_card(c: Dictionary, left: float, rate: String) -> Rect2:
+	var r := check_rect(c)
+	var w := r.size.x
+	var col := _tone_colour(str(c.get("tone", "")))
+	if str(c.get("tone", "")) == "dim" or not str(c.get("tone", "")) in ["good", "caution", "alert"]:
+		col = Look.TEXT
+	_shadow(r)
+	_strip_panel(r, col, 246)
+	var head := "%s · %s" % [str(c.get("officer", "")).to_upper(), _cut(str(c.get("title", "")).to_upper(), w - 220, 11)]
+	text(head, r.position + Vector2(16, 10), Look.TEXT_DIM, 11, "display")
+	text(rate, Vector2(r.end.x - 14, r.position.y + 9), Look.CAUTION, 11, "ui", "topright")
+	text(str(c.get("headline", "")), r.position + Vector2(16, 30), col, 18)
+	var y := r.position.y + 60
+	for ln in _check_lines(c, w):
+		text(ln, Vector2(r.position.x + 16, y), Look.TEXT, 13)
+		y += 20
+	var nxt: Variant = c.get("next")
+	if nxt is Dictionary:
+		text("%s suggests next:" % str(nxt.get("name", "")), Vector2(r.position.x + 16, y + 4), Look.TEXT_DIM, 12)
+		y += 24
+	var x := r.position.x + 16
+	var buttons: Array = []
+	if nxt is Dictionary:
+		buttons.append(["1  " + str(nxt.get("title", "")), "next", Look.GOOD])
+	buttons.append(["2  Keep at it", "keep", Look.TEXT])
+	buttons.append(["Space  Take stock", "stock", Look.TEXT])
+	for b: Array in buttons:
+		var words: String = b[0]
+		var bw := minf(width_of(words, 13) + 26, r.end.x - 16 - x)
+		if bw < 60:
+			break
+		var br := Rect2(x, y + 6, bw, 28)
+		var bcol: Color = b[2]
+		_round(br, Look.BG_PANEL_HI, 3)
+		_round(br, bcol if bcol != Look.TEXT else Look.BORDER_HI, 3, false)
+		text(_cut(words, bw - 20, 13), br.position + Vector2(12, 6), bcol, 13)
+		var how: String = b[1]
+		add(br, func() -> void:
+			if answer_check.is_valid():
+				answer_check.call(how))
+		x = br.end.x + 10
+	text("carries on as it is in %d s" % roundi(left), Vector2(r.position.x + 16, r.end.y - 16), Look.TEXT_FAINT, 10)
+	return r
 
 
 ## At most two lines; the second ends with an ellipsis if the words run on (subtitles.wrap).

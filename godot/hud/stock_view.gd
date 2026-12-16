@@ -9,7 +9,9 @@ extends PanelKit
 
 const RING := {"high": 30.0, "mid": 24.0}   # pixels: the ring round a ship that matters
 const READ_W := 470.0
-const CHIP_H := 72.0
+const CHIP_H := 72.0              # the least a tactic card stands; it grows to hold its officer's whole reason
+const CHIP_LINES := 6             # the most reason lines a card holds
+const REASON_SIZE := 11
 const FEW := 4                    # up to this many enemies, even the quiet ones get words
 const VEIL := 70                  # how much the map dims while the captain takes stock
 
@@ -36,22 +38,57 @@ static func level_colour(l: String) -> Color:
 	return {"high": Look.ALERT, "mid": Look.CAUTION}.get(l, Look.TEXT_DIM)
 
 
-## Where the tactics sit: an even row along the map's foot.
-static func chip_rects(area: Vector2, n: int) -> Array:
+static func _chip_w(area: Vector2, n: int) -> float:
+	return floorf((area.x - 28 - 8 * (n - 1)) / maxi(1, n))
+
+
+func _reason(words: String, w: float) -> PackedStringArray:
+	var lines := wrap_lines(words, REASON_SIZE, w - 48)
+	if lines.size() > CHIP_LINES:
+		var rest := " ".join(lines.slice(CHIP_LINES - 1))
+		lines = lines.slice(0, CHIP_LINES - 1)
+		lines.append(_cut(rest, w - 48, REASON_SIZE))
+	return lines
+
+
+func _title(plan: Dictionary, w: float) -> PackedStringArray:
+	var title := str(plan.get("title", ""))
+	var lines := wrap_lines(title, 14, w - 56 - width_of(str(plan.get("name", "")), 11))
+	if lines.size() <= 2:
+		return lines
+	return PackedStringArray([lines[0], _cut(" ".join(lines.slice(1)), w - 56, 14)])
+
+
+func _chip_h(plan: Dictionary, w: float) -> float:
+	return 24.0 + 20.0 * _title(plan, w).size() + 16.0 * _reason(str(plan.get("reason", "")), w).size()
+
+
+## Where the tactics sit: an even row along the map's foot, all as tall as the longest reason needs.
+func chip_rects(area: Vector2, plans: Array) -> Array:
 	var out: Array = []
+	var n := plans.size()
 	if n <= 0:
 		return out
 	var gap := 8.0
 	var pad := 14.0
-	var w := floorf((area.x - 2 * pad - gap * (n - 1)) / n)
-	var y := area.y - CHIP_H - 10
+	var w := _chip_w(area, n)
+	var h := CHIP_H
+	for p: Variant in plans:
+		h = maxf(h, _chip_h(p if p is Dictionary else {}, w))
+	var y := area.y - h - 10
 	for i in n:
-		out.append(Rect2(pad + i * (w + gap), y, w, CHIP_H))
+		out.append(Rect2(pad + i * (w + gap), y, w, h))
 	return out
 
 
+## The top of the tactic row, so other words on the map can keep above it.
+func chips_top() -> float:
+	var rects := chip_rects(size, stock.get("tactics", []))
+	return (rects[0] as Rect2).position.y if not rects.is_empty() else size.y - 54.0
+
+
 func previewed() -> int:
-	var rects := chip_rects(size, stock.get("tactics", []).size())
+	var rects := chip_rects(size, stock.get("tactics", []))
 	for i in rects.size():
 		if (rects[i] as Rect2).has_point(mouse):
 			return i
@@ -73,7 +110,7 @@ func body(_y: float) -> void:
 		_preview(previews[shown])
 	var taken: Array = busy.duplicate()
 	taken.append(read_rect())
-	taken.append_array(chip_rects(size, tactics.size()))
+	taken.append_array(chip_rects(size, tactics))
 	var notes: Array = stock.get("notes", [])
 	var quiet := notes.size() > FEW        # a crowded fight: only the ships that matter get words
 	var order := notes.duplicate()
@@ -121,7 +158,7 @@ func _read() -> void:
 
 
 func _chips(tactics: Array, shown: int) -> void:
-	var rects := chip_rects(size, tactics.size())
+	var rects := chip_rects(size, tactics)
 	if rects.is_empty():
 		var r := Rect2(14, size.y - 44, 420, 32)
 		_panel(r, Look.BORDER)
@@ -131,19 +168,20 @@ func _chips(tactics: Array, shown: int) -> void:
 		var plan: Dictionary = tactics[i]
 		var r: Rect2 = rects[i]
 		var on := i == shown
+		var ink := Look.TEXT if on else Look.TEXT_DIM
 		_panel(r, Look.CAUTION if on else Look.BORDER, 242)
 		if on:
 			_round(r, Look.CAUTION, 4, false)
 		text(str(i + 1), r.position + Vector2(12, 9), Look.CAUTION, 18)
-		var who := str(plan.get("name", ""))
-		var who_w := width_of(who, 11) + 8
-		text(who, Vector2(r.end.x - 10, r.position.y + 12), Look.TEXT_FAINT, 11, "ui", "topright")
-		text(_cut(str(plan.get("title", "")), r.size.x - 48 - who_w, 14), r.position + Vector2(36, 9),
-			Look.TEXT if on else Look.TEXT_DIM, 14)
-		var lines := wrap_lines(str(plan.get("reason", "")), 11, r.size.x - 48)
-		for j in mini(2, lines.size()):
-			var ln := lines[j] if j == 0 or lines.size() <= 2 else _cut(lines[j] + " …", r.size.x - 48, 11)
-			text(ln, r.position + Vector2(36, 33 + j * 16), Look.TEXT_DIM, 11)
+		text(str(plan.get("name", "")), Vector2(r.end.x - 10, r.position.y + 12), Look.TEXT_FAINT, 11, "ui", "topright")
+		var y := r.position.y + 9
+		for ln in _title(plan, r.size.x):
+			text(ln, Vector2(r.position.x + 36, y), ink, 14)
+			y += 20
+		y += 4
+		for ln in _reason(str(plan.get("reason", "")), r.size.x):
+			text(ln, Vector2(r.position.x + 36, y), ink, REASON_SIZE)
+			y += 16
 		var k := i
 		add(r, func() -> void:
 			if pick.is_valid():
