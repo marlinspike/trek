@@ -151,9 +151,7 @@ def update_sensors(world: World) -> None:
                 c.visible = False
                 world.emit(ContactChanged(world.tick, side, s.id, False))
                 if side == world.player_side and not _glimpse_ended(world, s, side):
-                    cloud = world.terrain.cloud_at(s.x, s.y) if world.terrain else None
-                    what = "cloaked" if s.cloaked else (f"lost in the {cloud.name}" if cloud is not None
-                                                        else "out of sensor range")
+                    what = "cloaked" if s.cloaked else _lost_why(world, side, s)
                     world.emit(Message(world.tick, f"Lost contact with {world.label(side, s.id)} ({what}).",
                                        Tone.CAUTION, visible_to=frozenset({side})))
 
@@ -229,6 +227,23 @@ def _roll_glimpses(world: World, ships: list[Ship]) -> None:
             if o.side == world.player_side:
                 world.emit(Message(world.tick, f"Science: a glimpse of {world.label(o.side, s.id)} in the gas!",
                                    Tone.CAUTION, visible_to=frozenset({o.side})))
+
+
+def _lost_why(world: World, side: int, s: Ship) -> str:
+    """[E] Why a contact dropped off our sensors, as the computer says it: in the gas, behind it (our own ships deep
+    in a cloud see nothing outside it), or simply out of range."""
+    if not world.terrain:
+        return "out of sensor range"
+    cloud = world.terrain.cloud_at(s.x, s.y)
+    if cloud is not None:
+        return f"lost in the {cloud.name}"
+    ours = [o for o in world.ships.values() if o.side == side and o.alive]
+    if ours:
+        o = min(ours, key=lambda o: math.hypot(o.x - s.x, o.y - s.y))
+        here = world.terrain.cloud_at(o.x, o.y)
+        if here is not None and world.terrain.opacity(o.x, o.y, s.x, s.y) > 0.0:
+            return f"the {here.name} hides her"
+    return "out of sensor range"
 
 
 def _through_gas(world: World, s: Ship, platforms: list[tuple[float, float, float]],
@@ -383,6 +398,9 @@ def _haze_offset(world: World, side: int, ship_id: int) -> tuple[float, float]:
     return ax + (bx - ax) * f, ay + (by - ay) * f
 
 
+GAS_RECKON = 5.0            # [E] cycles a contact lost in the gas is reckoned on, at no more than the gas's speed
+
+
 def apparent_position(world: World, side: int, ship_id: int) -> tuple[float, float] | None:
     s = world.ships.get(ship_id)
     if s is None or not s.exists:
@@ -399,7 +417,15 @@ def apparent_position(world: World, side: int, ship_id: int) -> tuple[float, flo
         return c.x, c.y
     if intel.dead_reckoning:
         age = min(15.0, (world.tick - c.last_tick) * world.rules.dt)
-        return c.x + c.vx * age, c.y + c.vy * age
+        px, py = c.x + c.vx * age, c.y + c.vy * age
+        if world.terrain and (world.terrain.gas(c.x, c.y) > 0.0 or world.terrain.gas(px, py) > 0.0):
+            # [E] lost in (or into) the gas: she slows to impulse there, and may have turned or stopped. Reckon a
+            # little way at the gas's speed, not a full 15 cycles at her old one (which drew ships chasing us right
+            # on top of us when we dived in)
+            v = math.hypot(c.vx, c.vy)
+            k = min(GAS_RECKON, age) * (min(1.0, GAS_WARP * world.rules.units_per_warp / v) if v > 1e-6 else 0.0)
+            return c.x + c.vx * k, c.y + c.vy * k
+        return px, py
     return c.x, c.y
 
 
