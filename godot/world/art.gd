@@ -8,7 +8,9 @@ extends RefCounted
 
 const BAKED := 12
 const MIN_HULL_PX := 30.0          # ships never shrink below this many pixels on the map (hulls.py)
-const SHOWPIECE := "federation.hc" # the hand-built heavy cruiser art (showpiece.py)
+## The classes drawn with the hand-built heavy cruiser art (showpiece.py, fleet_art.HAND_BUILT): the heavy cruiser,
+## and the dreadnought the Enterprise is, scaled to her length.
+const SHOWPIECES: Array[String] = ["federation.hc", "federation.dn"]
 const SHOWPIECE_PX := 7.0          # its sprite pixels per hull unit
 const SHOWPIECE_CENTRE_Y := -1.0   # hull-unit y at its sprite's centre
 
@@ -39,7 +41,7 @@ static func sprite(cls: String, course: float) -> Texture2D:
 		return _sprites[key]
 	var heading := i * 360 / BAKED
 	var ships := Look.assets_dir().path_join("ships")
-	var path := ships.path_join("heavy-cruiser-%03d.png" % heading) if cls == SHOWPIECE \
+	var path := ships.path_join("heavy-cruiser-%03d.png" % heading) if cls in SHOWPIECES \
 		else ships.path_join("fleet").path_join("%s-%03d.png" % [cls.replace(".", "-"), heading])
 	var tex: Texture2D = null
 	if FileAccess.file_exists(path):
@@ -53,12 +55,12 @@ static func sprite(cls: String, course: float) -> Texture2D:
 
 ## The scale to draw a sprite of class `cls` at, for `k` screen pixels per hull unit.
 static func sprite_scale(cls: String, length: float, k: float) -> float:
-	return k / (SHOWPIECE_PX if cls == SHOWPIECE else art_px(length))
+	return k / (SHOWPIECE_PX if cls in SHOWPIECES else art_px(length))
 
 
 ## Hull units from the hull origin to the sprite's centre, along her bow.
 static func sprite_offset(cls: String) -> float:
-	return SHOWPIECE_CENTRE_Y if cls == SHOWPIECE else 0.0
+	return SHOWPIECE_CENTRE_Y if cls in SHOWPIECES else 0.0
 
 
 ## A soft round texture: white in the middle falling to nothing at the edge (`core` sets how fast).

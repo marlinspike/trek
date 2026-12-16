@@ -18,12 +18,12 @@ helm a chevron, tactical a diamond, engineering a hexagon, science a ring.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import pygame
 
-from . import theme
-from . import gfx
+from . import card_place, gfx, theme
 
 STATION_COLOR: dict[str, theme.Color] = {
     "helm": theme.ALLY, "tactical": theme.PHASER, "engineering": theme.GOOD, "science": theme.CREW,
@@ -93,7 +93,9 @@ class Subtitles:
         """The officer whose line is showing (their id), if any."""
         return self.current.officer if self.current is not None else None
 
-    def draw(self, surf: pygame.Surface, area: pygame.Rect, keep_clear: list[tuple[float, float]]) -> pygame.Rect | None:
+    def draw(self, surf: pygame.Surface, area: pygame.Rect, keep_clear: list[tuple[float, float]],
+             ships: Sequence[tuple[float, float]] = (), avoid: Sequence[pygame.Rect] = ()) -> pygame.Rect | None:
+        """The line being spoken, on a card: low on the map, or wherever it covers no ship (card_place)."""
         s = self.current
         if s is None:
             return None
@@ -111,10 +113,7 @@ class Subtitles:
         lines = wrap(s.text, size, max_w - name_w - mark_w - 32)
         h = 18 + 21 * len(lines)
         w = max(theme.text_width(t, size) for t in lines) + name_w + mark_w + 32
-        box = pygame.Rect(0, 0, w, h)
-        box.midbottom = (area.centerx, area.bottom - 18)
-        if any(box.inflate(24, 24).collidepoint(p) for p in keep_clear):
-            box.midtop = (area.centerx, area.y + 84)
+        box = card_place.place((w, h), area, keep_clear, ships, avoid)
         if alpha > 0.6:
             theme.shadow(surf, box, 6)
         glass = gfx.Surface(box.size, pygame.SRCALPHA)

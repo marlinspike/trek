@@ -239,9 +239,9 @@ func _draw() -> void:
 		ShipBlast.draw_pieces(self, w["b"], _blast_at(w), _blast_scale(w))
 	_draw_countdowns()
 	var moods := Moods.marks(picture, view, motion, now, target)
-	_draw_moods(moods, all, player)
+	var waves := _draw_moods(moods, all, player)
 	_draw_mission(all)
-	var named := _draw_names(all, grouped, target, player, Moods.rects(moods) + keep_out)
+	var named := _draw_names(all, grouped, target, player, Moods.rects(moods) + waves + keep_out)
 	label_rects = named
 	_draw_orders(all, player)
 	if tag != null:
@@ -478,19 +478,22 @@ func _draw_orders(all: Dictionary, player: int) -> void:
 
 
 ## The enemy captains' moods, and the rings of a channel being opened (comms_view.draw_map).
-func _draw_moods(moods: Array, all: Dictionary, player: int) -> void:
+func _draw_moods(moods: Array, all: Dictionary, player: int) -> Array:
 	var comms: Variant = picture.get("session", {}).get("comms")
 	var focus := int(comms["focus"]) if comms is Dictionary and comms.get("focus") != null else -1
 	if focus != int(_hail[0]):
 		_hail = [focus, now]                 # a channel's rings start when it first appears in the picture
 	var hailing := false
+	var ours := true                     # who made the call: the wave runs from the one who spoke
 	if comms is Dictionary:
 		for ch: Dictionary in comms.get("channels", []):
 			if int(ch.get("channel", {}).get("ship_id", -2)) == focus:
 				hailing = str(ch["channel"].get("status", "")) == "hailing"
+				var said: Array = ch["channel"].get("lines", [])
+				ours = hailing or (not said.is_empty() and str(said[-1][0]) == "us")
 	var them: Variant = all[focus]["at"] if all.has(focus) and bool(all[focus]["seen"]) else null
 	var me: Variant = all[player]["at"] if all.has(player) else null
-	Moods.draw(self, moods, now, me if focus >= 0 else null, them, float(_hail[1]), hailing)
+	return Moods.draw(self, moods, now, me if focus >= 0 else null, them, float(_hail[1]), hailing, ours)
 
 
 ## A ship about to go up: how far the blast will reach (tactical._countdowns).
@@ -556,7 +559,7 @@ func _draw_range_tag(at: Vector2, named: Array) -> void:
 	for r: Rect2 in named:
 		if r.intersects(box):
 			return
-	draw_string(font, at + Vector2(0, font.get_ascent(10)), "phaser", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.dim(Look.FRIEND, 0.6))
+	draw_string(font, at + Vector2(0, font.get_ascent(10)), "phaser", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.dim(Look.FRIEND, 0.85))
 
 
 ## A ring of short dashes, every other segment drawn (tactical._dashed_circle).
@@ -658,7 +661,7 @@ func _draw_own_lines(s: Dictionary, at: Vector2, selected: bool) -> void:
 ## The map's colour for a tone of the lines under our ships' names (tactical._own_tone).
 static func _own_tone(tone: String) -> Color:
 	match tone:
-		"dim": return Look.TEXT_DIM
+		"dim": return Color8(164, 177, 199)      # MAP_DIM: quiet, still clear on the gas
 		"cloak": return Stealth.CLOAK
 		"exhaust": return Look.EXHAUST
 		"faint": return Look.TEXT_FAINT

@@ -24,7 +24,7 @@ from ..content.schema import ShipClass
 from ..tour.model import TourDef
 from . import theme
 from .hulls import ellipse_points, transform
-from .fleet_art import art_px, fleet_image, has_art
+from .fleet_art import HAND_BUILT, art_px, fleet_image, has_art
 from .showpiece import ship_image
 from . import gfx
 
@@ -273,7 +273,7 @@ def _ship_art(cls_id: str, length: int, heading: int, scorch: int, seed: int) ->
     engine = ENGINE_GLOW.get(cls.faction, (160, 200, 255))
     img: pygame.Surface | None = None
     art = cls.hull.class_id                       # a class built on another's hull wears its art
-    if art == "federation.hc":
+    if art in HAND_BUILT:
         img = ship_image(round(heading / 2) * 2 % 360, round(length * HC_SPRITE_SCALE, 3))
     elif has_art(art):
         img = fleet_image(art, heading, round(length * ART_TRIM / (100.0 * art_px(cls.hull.length)), 3))

@@ -11,7 +11,7 @@ def test_the_most_urgent_line_wins() -> None:
     assert w.contact_note(12.4, True, True, 0, None, 0, hobbled) == w.Note("FIRING SOLUTION · 12s", "solution",
                                                                            "semibold")
     assert w.contact_note(0, True, False, 9, None, 0, hobbled).words == "EXHAUST · rough fix"
-    assert w.contact_note(0, False, False, 8.2, None, 0, hobbled) == w.Note("lost 8s", "faint", "regular")
+    assert w.contact_note(0, False, False, 8.2, None, 0, hobbled) == w.Note("lost 8s", "lost", "regular")
     assert w.contact_note(0, False, True, 0, None, 0, hobbled) is hobbled
     assert w.contact_note(0, False, True, 0, None, 0, None) is None
 

@@ -182,6 +182,7 @@ READS: dict[str, str] = {
     "sim.observation.Observation.rules": "catalogue:Catalogue.rules",
     "sim.observation.Observation.side": "picture:Picture.side",
     "sim.observation.Observation.surrendered": "picture:Picture.surrendered",
+    "sim.observation.Observation.terrain": "later:nebulae (the nebula plan, phase 4: the clouds' blobs sent once with the picture, drawn by a shader)",
     "sim.observation.Observation.tick": "picture:Picture.tick",
     "sim.observation.Observation.time": "picture:Picture.time",
     "sim.observation.Observation.venting": "picture:Picture.venting",

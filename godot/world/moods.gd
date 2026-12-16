@@ -12,7 +12,12 @@ const COLOURS := {
 const QUIET := ["enraged", "wavering", "calm"]   # a fight's usual moods: in a crowd, only a small dot
 const CROWD_MARKS := 3
 const MARK_HALO := 15.0
-const WAVE_SECONDS := 2.4          # how long the hailing rings run after the channel opens
+const WAVE_SECONDS := 2.4          # how long a caller's waves show after a channel opens
+const WAVE_ARCS := 3               # arcs beside the caller, like a wifi sign
+const WAVE_SPREAD := 0.6           # half the angle of each arc (radians)
+const WAVE_GAP := 6.0              # pixels between the arcs
+const WAVE_CLEAR := 32.0           # the first arc sits this far from the caller, clear of her art and shield ring
+const WAVE_BEAT := 1.2             # seconds for the arcs to light up, inner to outer, once
 
 
 static func colour(mood: String) -> Color:
@@ -107,8 +112,9 @@ static func rects(marks_: Array) -> Array:
 	return out
 
 
-## The marks, and the rings of a channel being opened running from our ship to theirs (comms_view.draw_map).
-static func draw(ci: CanvasItem, marks_: Array, now: float, me: Variant, them: Variant, opened: float, hailing: bool) -> void:
+## The marks, and a call going out: wifi waves beside whoever is calling, facing who they call; ours keep sending
+## while we wait on an answer (comms_view.draw_map, hail_marks). `ours`: we made the call.
+static func draw(ci: CanvasItem, marks_: Array, now: float, me: Variant, them: Variant, opened: float, hailing: bool, ours: bool = true) -> Array:
 	for m: Array in marks_:
 		var p: Vector2 = m[0]
 		var mood: String = m[1]
@@ -119,18 +125,26 @@ static func draw(ci: CanvasItem, marks_: Array, now: float, me: Variant, them: V
 		ci.draw_arc(p, 13.0, 0.0, TAU, 32, Look.wash(colour(mood), 110.0 / 255.0), 1.0, true)
 		mark(ci, mood, p, 6.0, now)
 	if me == null or them == null or not (hailing or now - opened < WAVE_SECONDS):
-		return
-	var a: Vector2 = me
-	var b: Vector2 = them
-	var col := Look.HAIL
-	var d := a.distance_to(b)
-	if d > 1.0:
-		for i in 4:
-			var f := fmod(now * 0.7 + i / 4.0, 1.0)
-			ci.draw_arc(a.lerp(b, f), 5.0 + 6.0 * f, 0.0, TAU, 24, Look.wash(col, 170.0 * sin(PI * f) / 255.0), 2.0, true)
-		var n := int(d / 14.0)
-		for k in range(0, n, 2):
-			ci.draw_line(a.lerp(b, float(k) / n), a.lerp(b, float(k + 1) / n), Look.wash(col, 60.0 / 255.0), 1.0)
-	for i in 3:
-		var f := fmod(now * 0.8 + i / 3.0, 1.0)
-		ci.draw_arc(b, 14.0 + 34.0 * f, 0.0, TAU, 32, Look.wash(col, 150.0 * (1.0 - f) / 255.0), 2.0, true)
+		return []
+	var a: Vector2 = me if ours or hailing else them
+	var b: Vector2 = them if ours or hailing else me
+	var ang := (b - a).angle()
+	for arc: Array in wave_arcs(now - opened):
+		ci.draw_arc(a, float(arc[0]), ang - WAVE_SPREAD, ang + WAVE_SPREAD, 9, Look.HAIL.lerp(Color.WHITE, 0.2 * float(arc[1])).lerp(Look.BG, 1.0 - float(arc[1])), 2.0, true)
+	# the room the waves take, so ships' names keep off them (comms_view.wave_room)
+	var room := Rect2(a, Vector2.ZERO)
+	for r: float in [WAVE_CLEAR, WAVE_CLEAR + (WAVE_ARCS - 1) * WAVE_GAP]:
+		for j in 9:
+			room = room.expand(a + Vector2.from_angle(ang + WAVE_SPREAD * (j / 4.0 - 1.0)) * r)
+	return [room.grow(4.0)]
+
+
+## The caller's waves `age` seconds into the call: [radius, light 0-1] of each arc, inner first; they light up
+## one after another from the ship outward, over and over (comms_view.wave_arcs).
+static func wave_arcs(age: float) -> Array:
+	var out: Array = []
+	var beat := fmod(age, WAVE_BEAT) / WAVE_BEAT
+	for k in WAVE_ARCS:
+		var since := fposmod(beat - float(k) / (WAVE_ARCS + 1), 1.0)
+		out.append([WAVE_CLEAR + k * WAVE_GAP, 0.4 + 0.6 * maxf(0.0, 1.0 - since * 2.2)])
+	return out

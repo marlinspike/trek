@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from ..events import CloakFlash, ContactChanged, Message, ScanCompleted, Tone
 from ..ship import Kind, Ship
+from ..terrain import HIDDEN_AT, PROBE_SIGHT
 
 if TYPE_CHECKING:
     from ..ordnance import Probe, Torpedo
@@ -80,6 +81,7 @@ def update_sensors(world: World) -> None:
     ships = list(world.ships.values())
     for side, intel in world.intel.items():
         platforms: list[tuple[float, float, float]] = []
+        probes_at: list[tuple[float, float]] = []      # [E] sensor probes: the only eyes that work in nebula gas
         best_soph = 0.0
         for s in ships:
             if s.side == side and s.alive:
@@ -90,6 +92,7 @@ def update_sensors(world: World) -> None:
         for p in world.probes:
             if p.side == side and p.spec.scan_range > 0:
                 platforms.append((p.x, p.y, p.spec.scan_range))
+                probes_at.append((p.x, p.y))
         intel.dead_reckoning = best_soph >= 0.75
 
         for s in ships:
@@ -104,6 +107,8 @@ def update_sensors(world: World) -> None:
             hidden = s.cloaked and s.reveal_time <= 0
             true_ratio = min((math.hypot(s.x - px, s.y - py) / r for px, py, r in platforms), default=math.inf)
             ratio = math.inf if hidden else true_ratio
+            if world.terrain and not hidden:
+                ratio = _through_gas(world, s, platforms, probes_at, ratio)   # [E] nebulae (sim/terrain.py)
             if s.solution > 0 and s.solution_side == side:
                 hidden, ratio = False, min(true_ratio, 1.0)   # [E] a seeker's hit: her exact fix, whatever the range
             sweeping = any(o.side == side and o.sweep > 0 for o in ships)
@@ -137,7 +142,9 @@ def update_sensors(world: World) -> None:
                 c.visible = False
                 world.emit(ContactChanged(world.tick, side, s.id, False))
                 if side == world.player_side:
-                    what = "cloaked" if s.cloaked else "out of sensor range"
+                    cloud = world.terrain.cloud_at(s.x, s.y) if world.terrain else None
+                    what = "cloaked" if s.cloaked else (f"lost in the {cloud.name}" if cloud is not None
+                                                        else "out of sensor range")
                     world.emit(Message(world.tick, f"Lost contact with {world.label(side, s.id)} ({what}).",
                                        Tone.CAUTION, visible_to=frozenset({side})))
 
@@ -147,12 +154,42 @@ def update_sensors(world: World) -> None:
             if o.side == side:
                 vis.add(o.id)
                 continue
+            if world.terrain and world.gas(o.x, o.y) >= HIDDEN_AT:   # [E] a round in the gas: only a probe sees it
+                if any((o.x - px) ** 2 + (o.y - py) ** 2 <= PROBE_SIGHT * PROBE_SIGHT for px, py in probes_at):
+                    vis.add(o.id)
+                continue
             for px, py, r in platforms:
                 reach = r * rules.probe_reflect
                 if (o.x - px) ** 2 + (o.y - py) ** 2 <= reach * reach:
                     vis.add(o.id)
                     break
         intel.visible_ordnance = vis
+
+
+def _through_gas(world: World, s: Ship, platforms: list[tuple[float, float, float]],
+                 probes_at: list[tuple[float, float]], ratio: float) -> float:
+    """[E] The sensor ratio for ship `s` once nebula gas has had its say (sim/terrain.py): a tachyon burst shows
+    her outright, a sensor probe within `PROBE_SIGHT` sees her exactly, and otherwise each platform's return is
+    blurred into the haze band, or lost, by the gas round her and on the line to her. inf: not seen."""
+    if s.gas_lit > 0:
+        return ratio                     # lit by a tachyon burst: the gas hides nothing, for as far as sensors reach
+    terrain = world.terrain
+    here = terrain.gas(s.x, s.y)
+    for px, py in probes_at:
+        if (s.x - px) ** 2 + (s.y - py) ** 2 <= PROBE_SIGHT * PROBE_SIGHT:
+            return min(ratio, 1.0)
+    limit = world.rules.sensor_haze_limit
+    best = math.inf
+    for px, py, r in platforms:
+        raw = math.hypot(s.x - px, s.y - py) / r
+        if raw > limit or raw >= best:
+            continue
+        c = terrain.concealment(px, py, s.x, s.y, here)
+        if c >= 1.0:
+            continue
+        seen = raw if c <= 0.0 else max(raw, 1.0 + 1e-6 + c * (limit - 1.0 - 1e-6))   # into the haze: not identified
+        best = min(best, seen)
+    return best
 
 
 TRAIL_ERROR = 700.0          # how far off a fix from a plasma trail may be [E]
@@ -255,13 +292,29 @@ def _rated_range(platforms: list[tuple[float, float, float]]) -> float:
     return max((r for _, _, r in platforms), default=0.0)
 
 
-def _haze_offset(world: World, side: int, ship_id: int) -> tuple[float, float]:
-    """A unit-scale position error for a hazy contact, redrawn once a cycle (deterministic per battle)."""
-    cycle = world.tick // world.rules.ticks_per_cycle
-    rng = random.Random(((world.seed * 1_000_003 + side) * 7_919 + ship_id) * 104_729 + cycle)
+HAZE_DRIFT_CYCLES = 10     # [E] cycles a hazy contact's error takes to drift from one value to the next
+
+
+def _haze_draw(world: World, side: int, ship_id: int, n: int) -> tuple[float, float]:
+    """The n-th of a contact's errors, unit scale (deterministic per battle)."""
+    rng = random.Random(((world.seed * 1_000_003 + side) * 7_919 + ship_id) * 104_729 + n)
     a = rng.uniform(0.0, 2.0 * math.pi)
     m = math.sqrt(rng.random())
     return math.sin(a) * m, math.cos(a) * m
+
+
+def _haze_offset(world: World, side: int, ship_id: int) -> tuple[float, float]:
+    """A unit-scale position error for a hazy contact. It drifts smoothly from one random value to the next over
+    HAZE_DRIFT_CYCLES, so her reported position wanders as the fix is lost and found [E]: redrawn outright every
+    cycle, she jumped hundreds of units at once (Reuben 2026-12-16, "movements jerky", in the gas where almost
+    every ship is hazy)."""
+    span = world.rules.ticks_per_cycle * HAZE_DRIFT_CYCLES
+    n, into = divmod(world.tick, span)
+    f = into / span
+    f = f * f * (3.0 - 2.0 * f)                         # ease out of one value and into the next
+    ax, ay = _haze_draw(world, side, ship_id, n)
+    bx, by = _haze_draw(world, side, ship_id, n + 1)
+    return ax + (bx - ax) * f, ay + (by - ay) * f
 
 
 def apparent_position(world: World, side: int, ship_id: int) -> tuple[float, float] | None:

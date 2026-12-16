@@ -4,9 +4,9 @@ category: Weapons
 order: 3
 aliases: probe, probes, launchers, launcher, detonate, det, codes, control code
 summary: Slow, steerable warheads that home in. Controlled by code after launch.
-see: fire, loading, weapons-guide
+see: fire, loading, weapons-guide, nebula
 ---
-Probes are slow but smart. Most home in on a target, they can be steered or re-targeted after launch, and their warheads are large. A ship slower than the probe cannot outrun it. Data probes carry little or no warhead but extend your sensors.
+Probes are slow but smart. Most home in on a target, they can be steered or re-targeted after launch, and their warheads are large. A ship slower than the probe cannot outrun it. Data probes carry little or no warhead but extend your sensors. They are also the one eye that works in a [[nebula]]: a data probe sees any ship within 4,000 units of it, even in the gas, and a Data-2, having no warhead, flies on past the ships it finds instead of stopping at the first.
 
 {{probe_table}}
 

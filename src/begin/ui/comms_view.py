@@ -34,9 +34,16 @@ if TYPE_CHECKING:
     from ..sim.observation import Observation
     from .widgets import UI
 
+Where = Callable[[int], 'tuple[float, float] | None']   # a ship's position as drawn this frame
+
 CARD_W = 360
 SHOW_CYCLES = 45.0          # a quiet channel stays on the card this long
-WAVE_SECONDS = 2.4          # how long the hailing rings run after the captain speaks
+WAVE_SECONDS = 2.4          # how long a caller's waves show after a channel opens
+WAVE_ARCS = 3               # arcs beside the caller, like a wifi sign
+WAVE_SPREAD = 0.6           # half the angle of each arc (radians)
+WAVE_GAP = 6.0              # pixels between the arcs
+WAVE_CLEAR = 32.0           # the first arc sits this far from the caller, clear of her art and shield ring
+WAVE_BEAT = 1.2             # seconds for the arcs to light up, inner to outer, once
 
 MOOD_COLOR: dict[str, theme.Color] = {
     "enraged": (238, 92, 70),
@@ -103,7 +110,7 @@ MARK_HALO = 15              # pixels: half the size of a full mark's halo
 
 
 def mood_marks(obs: Observation, cam: Camera, comms: Comms, clip: pygame.Rect,
-               target_id: int | None = None) -> list[tuple[float, float, str, bool]]:
+               target_id: int | None = None, where: Where | None = None) -> list[tuple[float, float, str, bool]]:
     """Where the mood marks go: (x, y, mood, full). In a crowded fight the usual moods (rage, wavering, calm) shrink
     to a small dot, except on the target and the captain on the channel; a mood the captain can act on (shaken,
     broken, withdrawing, surrendered) always shows in full."""
@@ -117,7 +124,7 @@ def mood_marks(obs: Observation, cam: Camera, comms: Comms, clip: pygame.Rect,
         mood = obs.demeanour(c.id) or (ch.mood if ch is not None else "")
         if not mood or mood in ("captured", "destroyed", "gone", "adrift", "unknown"):
             continue
-        sx, sy = cam.to_screen(c.x, c.y)
+        sx, sy = cam.to_screen(*_at(c.id, (c.x, c.y), where))
         if not clip.collidepoint(sx, sy):
             continue
         r = 18 + max(0.0, 40 * cam.zoom * 2.0)
@@ -125,6 +132,12 @@ def mood_marks(obs: Observation, cam: Camera, comms: Comms, clip: pygame.Rect,
     crowd = len(found) > CROWD_MARKS
     return [(x, y, mood, not crowd or mood not in QUIET_MOODS or sid in (target_id, comms.focus))
             for x, y, mood, sid in found]
+
+
+def _at(sid: int, latest: tuple[float, float], where: Where | None) -> tuple[float, float]:
+    """Where a ship is drawn this frame (between sensor ticks), so a mark by her stays by her; else her latest."""
+    p = where(sid) if where is not None else None
+    return p if p is not None else latest
 
 
 def mark_rects(marks: list[tuple[float, float, str, bool]]) -> list[pygame.Rect]:
@@ -139,11 +152,11 @@ def mark_rects(marks: list[tuple[float, float, str, bool]]) -> list[pygame.Rect]
 
 
 def draw_map(surf: pygame.Surface, cam: Camera, obs: Observation, player_id: int | None, comms: Comms,
-             now: float, clip: pygame.Rect, target_id: int | None = None) -> None:
+             now: float, clip: pygame.Rect, target_id: int | None = None, where: Where | None = None) -> None:
     """Mood marks by the enemy ships we have heard from, and the rings of a channel being opened."""
     old = surf.get_clip()
     surf.set_clip(clip)
-    for mx, my, mood, full in mood_marks(obs, cam, comms, clip, target_id):
+    for mx, my, mood, full in mood_marks(obs, cam, comms, clip, target_id, where):
         if not full:
             gfx.draw.circle(surf, theme.dim(mood_color(mood), 0.8), (int(mx + 8), int(my + 8)), 3)
             continue
@@ -152,36 +165,70 @@ def draw_map(surf: pygame.Surface, cam: Camera, obs: Observation, player_id: int
         gfx.draw.circle(halo, (*mood_color(mood), 110), (15, 15), 13, 1)
         surf.blit(halo, (mx - 15, my - 15))
         mood_mark(surf, mood, mx, my, 6.0, now)
-    # the channel being opened: rings run from our ship to theirs, and pulse around them while they answer
+    # a call going out: wifi waves beside whoever is calling, facing who they call; ours keep sending while we
+    # wait on an answer
+    call = _call(obs, cam, player_id, comms, now, where)
+    if call is not None:
+        hail_marks(surf, *call)
+    surf.set_clip(old)
+
+
+def _call(obs: Observation, cam: Camera, player_id: int | None, comms: Comms, now: float,
+          where: Where | None) -> tuple[tuple[float, float], tuple[float, float], float] | None:
+    """The call being made, if one shows on the map: (caller on screen, the ship called, seconds since it began)."""
     me = obs.own(player_id) if player_id is not None else None
     focus = comms.channels.get(comms.focus) if comms.focus is not None else None
-    if me is not None and focus is not None:
-        t = obs.contact(focus.ship_id)
-        pos = (t.x, t.y) if t is not None and t.visible else None
-        age = now - comms.opened_at
-        if pos is not None and (focus.status == "hailing" or age < WAVE_SECONDS):
-            ax, ay = cam.to_screen(me.x, me.y)
-            bx, by = cam.to_screen(*pos)
-            overlay = gfx.Surface(clip.size, pygame.SRCALPHA)
-            ox, oy = clip.x, clip.y
-            col = theme.HAIL
-            d = math.hypot(bx - ax, by - ay)
-            if d > 1:
-                for i in range(4):
-                    f = ((now * 0.7 + i / 4) % 1.0)
-                    px, py = ax + (bx - ax) * f, ay + (by - ay) * f
-                    alpha = int(170 * math.sin(math.pi * f))
-                    gfx.draw.circle(overlay, (*col, alpha), (int(px - ox), int(py - oy)), int(5 + 6 * f), 2)
-                n = int(d // 14)
-                for k in range(0, n, 2):
-                    p0 = (ax + (bx - ax) * k / n - ox, ay + (by - ay) * k / n - oy)
-                    p1 = (ax + (bx - ax) * (k + 1) / n - ox, ay + (by - ay) * (k + 1) / n - oy)
-                    gfx.draw.line(overlay, (*col, 60), p0, p1, 1)
-            for i in range(3):
-                f = (now * 0.8 + i / 3) % 1.0
-                gfx.draw.circle(overlay, (*col, int(150 * (1 - f))), (int(bx - ox), int(by - oy)), int(14 + 34 * f), 2)
-            surf.blit(overlay, clip.topleft)
-    surf.set_clip(old)
+    if me is None or focus is None:
+        return None
+    t = obs.contact(focus.ship_id)
+    if t is None or not t.visible:
+        return None
+    age = now - comms.opened_at
+    waiting = focus.status == "hailing"
+    if not (waiting or age < WAVE_SECONDS):
+        return None
+    ours = waiting or (bool(focus.lines) and focus.lines[-1][0] == "us")
+    a = cam.to_screen(*_at(me.id, (me.x, me.y), where))
+    b = cam.to_screen(*_at(focus.ship_id, (t.x, t.y), where))
+    return (a, b, age) if ours else (b, a, age)
+
+
+def wave_room(obs: Observation, cam: Camera, player_id: int | None, comms: Comms, now: float,
+              where: Where | None = None) -> list[pygame.Rect]:
+    """The room a call's waves take, so ships' names keep off them."""
+    call = _call(obs, cam, player_id, comms, now, where)
+    if call is None:
+        return []
+    pts = _arc_points(call[0], call[1], WAVE_CLEAR + (WAVE_ARCS - 1) * WAVE_GAP)
+    pts += _arc_points(call[0], call[1], WAVE_CLEAR)
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return [pygame.Rect(int(min(xs)) - 4, int(min(ys)) - 4, int(max(xs) - min(xs)) + 9, int(max(ys) - min(ys)) + 9)]
+
+
+def _arc_points(caller: tuple[float, float], toward: tuple[float, float], r: float) -> list[tuple[float, float]]:
+    ang = math.atan2(toward[1] - caller[1], toward[0] - caller[0])
+    return [(caller[0] + r * math.cos(ang + WAVE_SPREAD * (j / 4 - 1)),
+             caller[1] + r * math.sin(ang + WAVE_SPREAD * (j / 4 - 1))) for j in range(9)]
+
+
+def wave_arcs(age: float) -> list[tuple[float, float]]:
+    """The caller's waves `age` seconds into the call: (radius, light 0-1) of each arc, inner first. They light up
+    one after another from the ship outward and fade, over and over, like a wifi sign sending."""
+    out: list[tuple[float, float]] = []
+    beat = (age % WAVE_BEAT) / WAVE_BEAT
+    for k in range(WAVE_ARCS):
+        since = (beat - k / (WAVE_ARCS + 1)) % 1.0             # time since this arc last lit, as a share of a beat
+        out.append((WAVE_CLEAR + k * WAVE_GAP, 0.4 + 0.6 * max(0.0, 1.0 - since * 2.2)))
+    return out
+
+
+def hail_marks(surf: pygame.Surface, caller: tuple[float, float], toward: tuple[float, float], age: float) -> None:
+    """A call going out: wifi waves just beside the ship sending it, facing the ship she is calling. Nothing is
+    drawn across the map, and nothing that moves like a round in flight."""
+    col = theme.HAIL
+    for r, light in wave_arcs(age):
+        pts = _arc_points(caller, toward, r)
+        gfx.draw.lines(surf, theme.mix(theme.BG, theme.mix(col, (255, 255, 255), 0.2 * light), light), False, pts, 2)
 
 
 # ------------------------------------------------------------------ the card

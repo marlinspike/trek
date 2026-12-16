@@ -400,6 +400,7 @@ class Ship:
 
     cloaked: bool = False
     reveal_time: float = 0.0           # cycles the ship stays visible after firing/being hit
+    gas_lit: float = 0.0               # [E] cycles a tachyon burst shows her through nebula gas (sim/terrain.py)
     tractor_target: int | None = None
     docked_to: int | None = None
     boarders: int = 0

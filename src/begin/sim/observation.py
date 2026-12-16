@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from .collective import Insight, Mind, Survey
     from .mission import Mission
     from .systems.disposition import Reading
+    from .terrain import Terrain
     from .world import Outcome, PendingScan, World
 
 
@@ -411,6 +412,14 @@ class Observation:
 
         s = self.own(ship_id)
         return s is not None and sensors.leaking(s)
+
+    def terrain(self) -> Terrain:
+        """[E] The nebulae on the field: where they are is public, what hides in them is not (sim/terrain.py)."""
+        return self._w.terrain
+
+    def gas(self, x: float, y: float) -> float:
+        """[E] Density of nebula gas at a point, 0 (open space) to 1 (a cloud's core)."""
+        return self._w.gas(x, y)
 
     def noticed(self) -> set[int]:
         """Small craft our hive has noticed (the Borg ignore the rest)."""

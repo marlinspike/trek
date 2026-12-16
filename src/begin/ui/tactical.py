@@ -32,10 +32,13 @@ from .camera import Camera
 from .blast import SHIELD as SHIELD_GLOW, Blast, HullHit as HitFlash, ShieldFlare
 from .effects import Effects, Light, Spark
 from .torpedo_art import draw_round, round_size
-from .fleet_art import art_px, fleet_image, has_art
+from .fleet_art import HAND_BUILT, art_px, fleet_image, has_art
 from .showpiece import SPRITE_CENTRE_Y, SPRITE_PX, ship_image, ship_lights
 from .hulls import MIN_HULL_PX, draw_hull, hull_pixel_scale, transform
 from .starfield import Starfield
+from . import nebula
+from .nebula import NebulaLayer
+from ..sim.terrain import HIDDEN_AT, Terrain
 from . import gfx, stealth
 from .hive_marks import CRITICAL_LABEL_PX, HiveMark, adaptation_rings, critical_ring, dormant_veil, hive_mark
 from .labels import Ask, Placer, Spot, fade as name_fade
@@ -52,11 +55,17 @@ WRECK_MIN_K = 0.6          # [E] pixels per hull unit from which her wrecked sys
 WRECK_DAMAGE = 50.0        # [E] a system at least this hurt (as we know it) is marked on her art
 WRECK_CHAR = (34, 26, 24)
 WRECK_EMBER = (255, 136, 60)
-SPRITE_MIN_K = 0.9         # pixels per hull unit at which a ship is drawn with her baked art
+# pixels per hull unit from which a ship wears her baked art: every zoom, as hulls never shrink below 30 px [E]
+SPRITE_MIN_K = 0.3
 HULL_LIGHT_MAX = 0.8       # the most a hull is lit by weapon light (1 would wash her out)
 LIT_CACHE = 96             # lit copies of ship art kept, keyed by the art and the light's colour step
 _LIT: dict[tuple[pygame.Surface, tuple[int, ...]], pygame.Surface] = {}
-SHOWPIECE = frozenset({"federation.hc"})     # the hand-built art (showpiece.py); the rest is fleet_art.py
+LOST_NOTE = (186, 176, 200)                  # [E] "lost 12s" under a lost contact
+NEBULA_NOTE = (200, 186, 226)                # [E] the line under our ship in a nebula: pale lavender, clear on the gas
+FOUND_EASE = 0.5                              # [E] seconds a ship found again glides from her guess to her fix
+MAP_DIM = (164, 177, 199)                     # [E] quiet words under our ships, still clear on the gas
+LOST_PALE = (226, 216, 238)                  # [E] a lost contact's colour is paled toward this: clear on the gas
+SHOWPIECE = HAND_BUILT                       # the hand-built art (showpiece.py); the rest is fleet_art.py
 TORP_TRAIL = 1.4          # cycles of exhaust a torpedo leaves behind it
 TORP_TRAIL_POINT = 0.05   # cycles between the points of a torpedo trail
 SEEKER_TRAIL = 4.0        # × a torpedo's trail: a plasma-seeker's winding path lingers [E]
@@ -141,7 +150,7 @@ class Snapshot:
 
 def _own_tone(tone: str) -> theme.Color:
     """The map's colour for a tone of the lines under our ships' names."""
-    return {"dim": theme.TEXT_DIM, "cloak": theme.CLOAK, "exhaust": theme.EXHAUST, "faint": theme.TEXT_FAINT,
+    return {"dim": MAP_DIM, "cloak": theme.CLOAK, "exhaust": theme.EXHAUST, "faint": theme.TEXT_FAINT,
             "alert": theme.ALERT, "hive": theme.HIVE}.get(tone, theme.TEXT)
 
 
@@ -157,7 +166,7 @@ def note_color(tone: str) -> theme.Color:
     """The map's colour for a tone of core/map_words.py."""
     return {
         "solution": theme.mix(theme.EXHAUST, (255, 255, 255), 0.45), "exhaust": theme.EXHAUST, "hive": theme.HIVE,
-        "hive-dim": theme.dim(theme.HIVE, 0.85), "faint": theme.TEXT_FAINT, "crew": theme.CREW,
+        "hive-dim": theme.dim(theme.HIVE, 0.85), "faint": theme.TEXT_FAINT, "nebula": NEBULA_NOTE, "lost": LOST_NOTE, "crew": theme.CREW,
         "alert": theme.dim(theme.ALERT, 0.9), "caution": theme.dim(theme.CAUTION, 0.9),
     }.get(tone, theme.TEXT)
 
@@ -182,7 +191,13 @@ class TacticalView:
     _burning: list[tuple[float, float, float]] = field(default_factory=list)   # (x, y, hull fraction) seen damaged this frame
     trails: dict[int, list[tuple[float, float, float]]] = field(default_factory=dict)   # ship -> [(x, y, time)]
     _cloaked: dict[int, bool] = field(default_factory=dict)     # how each ship looked last frame, to see it vanish
+    _in_sight: set[int] = field(default_factory=set)           # contacts in sight last frame
+    _shown_at: dict[int, tuple[float, float]] = field(default_factory=dict)   # where each ship was last drawn
+    _found: dict[int, tuple[float, float, float, Snapshot]] = field(default_factory=dict)   # (dx, dy, when, at)
     stars: Starfield = field(default_factory=Starfield)
+    scale_rect: pygame.Rect = field(default_factory=lambda: pygame.Rect(0, 0, 0, 0))   # [E] where the scale bar is
+    nebulae: NebulaLayer = field(default_factory=NebulaLayer)   # [E] the battle's clouds of gas (ui/nebula.py)
+    _terrain: Terrain | None = None                              # [E] and where they are, as last drawn
     _sounds: list[tuple[str, float, float]] = field(default_factory=list)   # (sound, x, y) seen this frame
     show_arcs: bool = False
     hover_world: tuple[float, float] | None = None
@@ -428,11 +443,15 @@ class TacticalView:
         clip = surf.get_clip()
         surf.set_clip(r)
 
+        self._spot_found(obs, now)
+
         def pose(sid: int) -> Pose | None:
             b = now.ships.get(sid)
             if b is None:
                 return None
-            return lerp_pose(prev.ships.get(sid) if prev else None, b, alpha)
+            p = self.ease(sid, lerp_pose(prev.ships.get(sid) if prev else None, b, alpha), b, now)
+            self._shown_at[sid] = (p[0], p[1])
+            return p
 
         me = obs.own(player_id) if player_id is not None else None
         if me is not None and cam.follow == me.id:
@@ -443,6 +462,10 @@ class TacticalView:
         self.stars.backdrop(surf, r, cam.cx, cam.cy, theme.BG)
         self._starfield(surf)
         self._grid(surf)
+        terrain = self._terrain = obs.terrain()
+        if terrain:
+            self.nebulae.draw(surf, cam, terrain)      # [E] the gas, under everything else on the map
+            self.keep_out = [*self.keep_out, *nebula.draw_names(surf, cam, terrain)]   # ships' names keep off it
         self._trails(overlay, obs, pose)
         self._plasma(overlay, obs, pose)
         if me is not None and me.exists:
@@ -474,6 +497,31 @@ class TacticalView:
         self._scale_bar(surf)
         gfx.draw.rect(surf, theme.border(), r, 1)
         surf.set_clip(clip)
+
+    def _spot_found(self, obs: Observation, now: Snapshot) -> None:
+        """A ship found again after she was lost: from where we last drew her guess to her new fix she is eased over
+        FOUND_EASE seconds, not slid across the map in one tick (Mac check 2026-12-16: 400-600 point leaps)."""
+        seen = {c.id for c in obs.contacts().values() if c.visible}
+        for sid in seen - self._in_sight:
+            last, b = self._shown_at.get(sid), now.ships.get(sid)
+            if last is not None and b is not None:
+                self._found[sid] = (last[0] - b[0], last[1] - b[1], self.clock, now)
+        self._in_sight = seen
+
+    def ease(self, sid: int, p: Pose, fix: Pose, snap: Snapshot) -> Pose:
+        """Her pose as drawn (`p`, smoothed between sensor ticks): while she is eased in after being found, offset
+        from it by what is left of the gap. On the tick she was found `p` would still slide from her old guess, so
+        her fix stands in for it until the next tick; after that the glide rides her smooth path and ends on it."""
+        e = self._found.get(sid)
+        if e is None:
+            return p
+        k = (self.clock - e[2]) / FOUND_EASE
+        if k >= 1.0:
+            del self._found[sid]
+            return p
+        left = 1.0 - k * k * (3.0 - 2.0 * k)
+        base = fix if snap is e[3] else p
+        return base[0] + e[0] * left, base[1] + e[1] * left, base[2]
 
     def _begin_frame(self, surf: pygame.Surface, r: pygame.Rect) -> pygame.Surface:
         """This frame's lights, and the overlay cleared of what was drawn on it last frame."""
@@ -564,8 +612,9 @@ class TacticalView:
     def _place_names(self) -> None:
         """Every name asked for this frame, placed in order of how much it matters, then drawn (see `labels`)."""
         asks = [a for a, _ in self._asks]
-        # [E] names (and the WEAPONS OUT under one) keep off the aim word under the target's brackets too
-        spots = self.labels.place(asks, self.cam.rect, self._hulls, [*self.keep_out, *self._aim_marks])
+        # [E] names (and the WEAPONS OUT under one) keep off the aim word under the target's brackets, and the scale
+        keep = [*self.keep_out, *self._aim_marks] + ([self.scale_rect.inflate(8, 8)] if self.scale_rect.w else [])
+        spots = self.labels.place(asks, self.cam.rect, self._hulls, keep)
         self._label_rects = [sp.rect for sp in spots.values()]
         n = len(asks)
         glide: dict[int, tuple[float, float]] = {}
@@ -838,6 +887,8 @@ class TacticalView:
         gfx.draw.line(surf, theme.TEXT_DIM, (x, y - 4), (x, y + 2))
         gfx.draw.line(surf, theme.TEXT_DIM, (x + px, y - 4), (x + px, y + 2))
         theme.text(surf, f"{units:,}", (x + px + 6, y - 7), theme.TEXT_DIM, 11, "mono")
+        w = theme.text_width(f"{units:,}", 11, "mono")
+        self.scale_rect = pygame.Rect(int(x), int(y) - 8, int(px + 6 + w), 14)   # [E] the cards keep off it
 
     def _later(self, draw: Callable[..., object], *args: object, **kw: object) -> None:
         """A ship's name (or a line under it), drawn once every hull is down, so a neighbour's hull never covers it."""
@@ -850,7 +901,11 @@ class TacticalView:
         x, y = self._range_tag
         box = pygame.Rect(int(x), int(y), theme.text_width("phaser", 10), 14)
         if box.collidelist(self._label_rects) < 0:
-            theme.text(surf, "phaser", (x, y), theme.dim(theme.FRIEND, 0.6), 10)
+            theme.text(surf, "phaser", (x, y), theme.dim(theme.FRIEND, 0.85), 10)     # readable on the gas
+
+    def _gas_at(self, p: Pose) -> float:
+        terrain = self._terrain
+        return terrain.gas(p[0], p[1]) if terrain else 0.0
 
     def _ranges(self, surf: pygame.Surface, overlay: pygame.Surface, me: Ship, p: Pose) -> None:
         cam = self.cam
@@ -860,8 +915,8 @@ class TacticalView:
             self._dashed_circle(surf, theme.dim(theme.FRIEND, 0.45), (sx, sy), rr)
             self._range_tag = (sx + rr * 0.707 + 4, sy - rr * 0.707 - 6)   # named after the ships: see `_range_label`
         sr = me.sensor_range() * cam.zoom
-        if 12 < sr < 6000:
-            gfx.draw.circle(surf, theme.dim(theme.FRIEND, 0.22), (int(sx), int(sy)), int(sr), 1)
+        if 12 < sr < 6000 and self._gas_at(p) < HIDDEN_AT:     # [E] deep in a nebula the ring would mean nothing
+            gfx.draw.circle(surf, theme.dim(theme.FRIEND, 0.22), (sx, sy), int(sr), 1)
         if self.show_arcs:
             for b in me.banks:
                 c = b.mount.arc_center + p[2]
@@ -894,7 +949,7 @@ class TacticalView:
                 if not up:
                     continue
                 col = theme.mix(theme.ALERT, theme.SHIELD, st / 100.0)
-                col = theme.dim(col, 0.55)
+                col = theme.dim(col, 0.9)          # as bright as her own-ship picture: she must stand out on the gas
             elif hit is not None and len(hit) > 4:
                 col = theme.mix(theme.ALERT, theme.SHIELD, max(0.0, min(100.0, hit[4])) / 100.0)  # as weak as she is
             else:
@@ -903,8 +958,8 @@ class TacticalView:
                 col = theme.mix((255, 255, 255), col, fl / SHIELD_FLASH)
             a0 = math.radians(90 - (course + facing + 26))
             a1 = math.radians(90 - (course + facing - 26))
-            rect = pygame.Rect(0, 0, rad * 2, rad * 2)
-            rect.center = (int(sx), int(sy))
+            rect = pygame.FRect(0, 0, rad * 2, rad * 2)
+            rect.center = (sx, sy)                 # to the device pixel, with the ship
             gfx.draw.arc(surf, col, rect, a0, a1, 2 if fl is None else 3)
 
     @staticmethod
@@ -918,8 +973,8 @@ class TacticalView:
         for k in range(3):
             r = rad + 2 + (k * 3 + 6 * t) * (1.0 + 0.4 * k)
             half = 14 + 12 * t + 4 * k
-            rect = pygame.Rect(0, 0, int(r * 2), int(r * 2))
-            rect.center = (int(sx), int(sy))
+            rect = pygame.FRect(0, 0, r * 2, r * 2)
+            rect.center = (sx, sy)
             a0, a1 = math.radians(90 - (facing + half)), math.radians(90 - (facing - half))
             alpha = int(150 * fade / (1 + k))
             if alpha > 4:
@@ -989,7 +1044,7 @@ class TacticalView:
         if placed is None:
             return None
         img, rect, cx, cy = placed
-        surf.blit(img, rect)
+        surf.blit(img, (cx - rect.w / 2, cy - rect.h / 2))     # to the device pixel: a slow ship glides, not steps
         if cls.hull.class_id in SHOWPIECE:
             ship_lights(surf, cx, cy, round(course) % 360, round(k / SPRITE_PX, 2), pygame.time.get_ticks() / 1000.0)
         return img, rect
@@ -1197,8 +1252,8 @@ class TacticalView:
         else:
             self._last.pop(c.id, None)
         color = theme.HOSTILE if c.identified else theme.UNKNOWN
-        if not c.visible:
-            color = theme.dim(color, 0.45)
+        if not c.visible:                          # lost: a paler, greyer tone that still reads on the gas
+            color = theme.mix(color, LOST_PALE, 0.55)
         art, rad = self._contact_art(surf, c, p, sx, sy, color, overlay)
         if c.visible:
             self._hulls.append((c.id, sx, sy, rad))
@@ -1391,8 +1446,8 @@ class TacticalView:
                     tags.append(box)                       # two salvos side by side: one count, never one over another
         else:
             col = f.torpedo_color if f is not None else theme.PROBE
-            gfx.draw.circle(surf, col, (int(sx), int(sy)), 4, 1)
-            gfx.draw.circle(surf, col, (int(sx), int(sy)), 1)
+            gfx.draw.circle(surf, col, (sx, sy), 4, 1)
+            gfx.draw.circle(surf, col, (sx, sy), 1)
             if o.code:
                 theme.text(surf, o.code, (sx + 7, sy - 6), theme.dim(col, 0.9), 10, "mono")
 

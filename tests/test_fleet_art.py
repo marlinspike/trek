@@ -41,3 +41,17 @@ def test_tactical_and_tour_screens_draw_the_art() -> None:
     assert tactical.TacticalView._sprite(surf, rom, 200, 200, 30.0, 2.0)
     art = ship_art(content.classes["orion.ar"], 120, 30.0, hull=0.5, seed=3)
     assert art.get_width() > 120
+
+
+def test_the_enterprise_wears_the_title_screens_art_scaled_to_her_length() -> None:
+    """The Dreadnought she is draws as the hand-built heavy cruiser, longer by her length; her outline matches."""
+    pygame.init()
+    content = default_content()
+    dn, hc = content.classes["federation.dn"], content.classes["federation.hc"]
+    assert dn.hull.class_id in HAND_BUILT
+    k = 2.0
+    big = tactical._art(dn.hull.class_id, dn.hull.length, 0.0, k)
+    ref = tactical._art(hc.hull.class_id, hc.hull.length, 0.0, k)
+    assert big is not None and ref is not None and big.get_size() == ref.get_size()   # same pixels per hull unit
+    assert [s.role for s in dn.hull.shapes].count("nacelle") == 2                      # two nacelles, as drawn
+    assert [(s.kind, s.role) for s in dn.hull.shapes] == [(s.kind, s.role) for s in hc.hull.shapes]

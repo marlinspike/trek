@@ -14,6 +14,7 @@ import pygame
 from ...console import debrief_words
 from ...sim.ship import Kind
 from .. import comms_view, counsel_view, lesson_view, officer_view, order_marks, stock_view, theme
+from ..tactical import lerp_pose
 from ..hud import TABS_MIN_HEIGHT, Panel, TargetPanel, WeaponsPanel, diagram_legend, hull_diagram
 from ...session.news import ALERT_TONE
 from .common import (TONE_COLOR, CONTROLS, RED_ALERT_FLOOR, RED_ALERT_PERIOD, RED_ALERT_PULSE, RED_ALERT_SETTLE, SPEEDS,
@@ -48,6 +49,28 @@ def _log_rows(text: str, family: str, width: int) -> tuple[str, ...]:
 
 
 class RenderMixin(SceneState):
+    def _drawn_at(self: BattleScene, alpha: float) -> comms_view.Where:
+        """Where the map draws each ship this frame (blended between ticks, eased when found again)."""
+        was, seen = self.prev, self.now
+
+        def where(sid: int) -> tuple[float, float] | None:
+            b = seen.ships.get(sid) if seen is not None else None
+            if b is None:
+                return None
+            x, y, _ = self.view.ease(sid, lerp_pose(was.ships.get(sid) if was else None, b, alpha), b, seen)
+            return x, y
+        return where
+
+    def _keep_names_off(self: BattleScene, where: comms_view.Where) -> None:
+        """Ships' names keep off the cards, the mood marks, a call's waves and a printout."""
+        p = self.player
+        marks = comms_view.mood_marks(self.obs, self.cam, self.comms, self.map_rect, p.target if p else None, where)
+        pr = self.printout_rect()
+        self.view.keep_out = (self.stage.cards + comms_view.mark_rects(marks) + ([pr] if pr else [])
+                              + comms_view.wave_room(self.obs, self.cam, self.player_id, self.comms, time.monotonic(),
+                                                     where))
+        self.view.scale_floor = pr.top if pr else None       # the scale bar stands above the printout, not under it
+
     def draw(self: BattleScene, surf: pygame.Surface) -> None:
         self.ui.begin_frame()
         m, W, H = self.map_rect, surf.get_width(), surf.get_height()
@@ -63,10 +86,8 @@ class RenderMixin(SceneState):
         alpha = 1.0 if self.paused else max(0.0, min(1.0, self.acc / tick_len))
         obs = self.obs
         p = self.player
-        marks = comms_view.mood_marks(obs, self.cam, self.comms, self.map_rect, p.target if p else None)
-        pr = self.printout_rect()
-        self.view.keep_out = self.stage.cards + comms_view.mark_rects(marks) + ([pr] if pr else [])   # names keep off
-        self.view.scale_floor = pr.top if pr else None       # the scale bar stands above the printout, not under it
+        where = self._drawn_at(alpha)
+        self._keep_names_off(where)
         self.view.draw(surf, obs, self.prev, self.now, alpha, self.player_id,
                        p.target if p else None, p.target_subsystem if p else None, self.selected_ally)
         self.ui.add(self.map_rect, lambda: None)
@@ -76,7 +97,7 @@ class RenderMixin(SceneState):
             order_marks.draw_orders(surf, self.cam, obs, p)
         self._draw_preview(surf)
         comms_view.draw_map(surf, self.cam, self.obs, self.player_id, self.comms, time.monotonic(),
-                            self.map_rect, p.target if p else None)
+                            self.map_rect, p.target if p else None, where)
         mission = self.crew.mission()
         if mission is not None:
             counsel_view.draw_marks(surf, self.cam, mission, self.now.ships, self.map_rect, time.monotonic())
@@ -133,7 +154,7 @@ class RenderMixin(SceneState):
         if floor is not None:            # [E] spoken lines keep above the tactics or the officer's report
             area = area.clip(pygame.Rect(area.x, area.y, area.width, max(0, floor - 8 - area.y)))
         if self.stage.subtitle:          # one card at a time: otherwise the line waits in the log
-            cards.append(self.subs.draw(surf, area, self._keep_clear(p)))
+            cards.append(self.subs.draw(surf, area, self._keep_clear(p), self._other_ships(p), [self.view.scale_rect]))
         cards.append(self._draw_proposal(surf))
         self.stage.cards = [c for c in cards if c is not None]
         if self.check is not None:
@@ -187,6 +208,18 @@ class RenderMixin(SceneState):
             if pose is not None:
                 pts.append(self.cam.to_screen(pose[0], pose[1]))
         return pts
+
+    def _other_ships(self: BattleScene, p: object) -> list[tuple[float, float]]:
+        """[E] Screen points of every other ship we know of on the map: a card covers them only if it must."""
+        keep = {self.player_id, getattr(p, "target", None)}
+        r = self.map_rect
+        out = []
+        for sid, pose in self.now.ships.items():
+            if sid not in keep:
+                pt = self.cam.to_screen(pose[0], pose[1])
+                if r.collidepoint(pt):
+                    out.append(pt)
+        return out
 
     def _hear_channels(self: BattleScene, now: float) -> None:
         """A hail channel opening or closing gets its whistle."""
