@@ -38,6 +38,7 @@ var show_arcs := false
 var selected_ally := -1
 var preview: Array = []            # the orders the line being typed would give (orders.preview), drawn as a ghost            # the ally whose standing order is drawn brighter (the fleet panel's pick)             # Q: each bank's firing arc, filled green when charged (tactical.show_arcs)
 var effects: Effects                # system hits flare where the system sits (Effects.secondary)
+var label_rects: Array = []        # where the names went this frame (taking stock keeps its words off them)
 var keep_out: Array = []            # Rect2s of the cards over the map: names keep off them (battle/render.py)
 var lights: Callable = func() -> Array: return []   # weapon light now (Effects.lights)
 var _lights: Array = []
@@ -238,6 +239,7 @@ func _draw() -> void:
 	_draw_moods(moods, all, player)
 	_draw_mission(all)
 	var named := _draw_names(all, grouped, target, player, Moods.rects(moods) + keep_out)
+	label_rects = named
 	_draw_orders(all, player)
 	if tag != null:
 		_draw_range_tag(tag, named)

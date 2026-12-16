@@ -7,7 +7,7 @@ catalogue for the Godot screen, so both list the same controls.
 from __future__ import annotations
 
 CONTROLS: list[tuple[str, str]] = [
-    ("Space", "Pause / resume"),
+    ("Space", "Take stock while running / run while paused"),
     ("[  ]", "Slower / faster (0.25× – 4×)"),
     ("W  S", "Warp up / down"),
     ("A  D", "Turn 15° port / starboard (Shift: 5°)"),

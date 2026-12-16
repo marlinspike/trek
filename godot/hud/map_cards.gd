@@ -27,6 +27,7 @@ var plans: Array = []             # the counsel last sent (crew.counsel)
 var follow: Callable              # (plan: int, lines: Variant) -> void: run a plan, or some of its steps
 var close_counsel: Callable       # () -> void
 var counsel_box := Rect2()
+var stock_open := false           # taking stock: its read sits where the officers' panel would; comms fold to a chip
 var _ran := {}                    # steps run from the panel: line -> when, for a moment's tick
 var mission_marks := []           # [screen point, word, colour] of the mission's ships, for the map to ring
 var _news: Variant = null         # the mission's (or lesson's) news as last seen (stage.news_key)
@@ -99,7 +100,7 @@ func _draw() -> void:
 			bool(s.get("paused", false)))
 		boxes.append(counsel_box)
 	else:
-		var panel: Variant = _activity(s, at)
+		var panel: Variant = _activity(s, at) if not stock_open else null
 		if panel is Rect2:
 			boxes.append(panel)
 	var card: Variant = _proposal(s)
@@ -137,7 +138,7 @@ func _draw() -> void:
 		_mission_box = first
 		boxes.append(first)
 		corner_y = (first as Rect2).end.y
-	var comms: Variant = _comms_card(s, Vector2(size.x - 14.0, corner_y + 4.0)) if shown == "comms" \
+	var comms: Variant = _comms_card(s, Vector2(size.x - 14.0, corner_y + 4.0)) if shown == "comms" and not stock_open \
 		else _comms_chip(s, Vector2(size.x - 14.0, corner_y + 4.0))
 	if comms is Rect2:
 		boxes.append(comms)

@@ -174,3 +174,24 @@ func test_the_manual_lays_a_table_within_its_width_and_keeps_links_and_examples(
 func test_spaces_split_off_as_python_splits_them() -> void:
 	assert_array(ManualView.Page._split_spaces("fire  all\ttubes")).is_equal(["fire", "  ", "all", "\t", "tubes"])
 	assert_array(ManualView.Page._split_spaces(" a")).is_equal([" ", "a"])
+
+
+func test_taking_stock_sets_its_tactics_in_an_even_row_along_the_map_foot() -> void:
+	var rects := StockView.chip_rects(Vector2(1000, 700), 3)
+	assert_int(rects.size()).is_equal(3)
+	for r: Rect2 in rects:
+		assert_float(r.end.y).is_equal(700.0 - 10.0)
+		assert_float(r.size.x).is_equal_approx((rects[0] as Rect2).size.x, 0.01)
+	assert_float((rects[2] as Rect2).end.x).is_less_equal(1000.0 - 14.0)
+	assert_array(StockView.chip_rects(Vector2(1000, 700), 0)).is_empty()
+
+
+func test_taking_stock_previews_the_tactic_under_the_pointer_else_the_chosen_one() -> void:
+	var v: StockView = auto_free(StockView.new())
+	v.size = Vector2(1000, 700)
+	v.stock = {"tactics": [{}, {}, {}]}
+	v.chosen = 1
+	v.mouse = Vector2(-1, -1)
+	assert_int(v.previewed()).is_equal(1)
+	v.mouse = (StockView.chip_rects(v.size, 3)[2] as Rect2).get_center()
+	assert_int(v.previewed()).is_equal(2)

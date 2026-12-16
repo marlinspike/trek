@@ -3,6 +3,7 @@ extends Control
 ## The words across the top of the map: the battle's clock (in cycles) and speed at the left, the battle's name
 ## and the map's range at the right, and in the middle a quiet banner while the battle is paused.
 
+var stock_open := false          # taking stock says itself; no paused banner over it
 var picture: Dictionary = {}
 var view: View
 var typing := false
@@ -70,7 +71,7 @@ func _draw() -> void:
 	_right(title, right, 13, Look.TEXT_DIM)
 	_right("range %s  ·  F1 controls" % _thousands(int(view.display_range())), right + Vector2(0, 18), 11,
 		Look.TEXT_FAINT)
-	if paused:
+	if paused and not stock_open:
 		var words := "PAUSED  ·  press Space to run"
 		var w := _bold.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		var box := Rect2(view.rect.get_center().x - w / 2.0 - 16, view.rect.position.y + 10, w + 32, 30)

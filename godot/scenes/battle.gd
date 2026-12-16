@@ -42,6 +42,14 @@ var ui: Control
 var side: SideColumn
 var bottom_bar: BottomBar
 var views: Views
+var stock_view: StockView         # taking stock (Space on a running fight): the fight read on the map
+var _stock_cam: Array = []        # [centre, zoom, following] to go back to after taking stock
+var _stock_age := 0.0
+var _stock_shown := 0.0           # seconds the read has been up (a parity still waits a second for it)
+const STOCK_EVERY := 0.25         # seconds between re-reads while taking stock (Pygame: once a tick)
+const STOCK_REACH := 20000.0      # world units from us: an enemy further out is left off the frame (battle_scene)
+const STOCK_MAX_ZOOM := 0.12      # taking stock never frames closer than this, so a duel still shows the room round it
+const STOCK_EASE := 5.0           # how quickly the map eases out to the whole fight (per second)
 var overlays: Overlays            # the pages over the battle: brief, controls, menu, the end pages, the manual
 
 var args := {}
@@ -201,6 +209,14 @@ func _build_ui() -> void:
 			proposal.counsel_open = false      # all in: the orders are given, the battle runs on at your speed
 	proposal.close_counsel = func() -> void: _toggle_counsel(false)
 	ui.add_child(proposal)
+	stock_view = StockView.new()
+	stock_view.visible = false
+	stock_view.link = link
+	stock_view.pick = _choose_tactic
+	stock_view.place = func(id: int) -> Variant:
+		var at: Variant = _ship(id)
+		return view.to_screen((at as Vector3).x, (at as Vector3).y) - view.rect.position if at != null else null
+	ui.add_child(stock_view)
 	mic_pill = MicPill.new()
 	ui.add_child(mic_pill)
 	side = SideColumn.new()
@@ -268,6 +284,8 @@ func _layout() -> void:
 	log_panel.size = Vector2(bottom.size.x - 20, log_h)
 	proposal.position = view.rect.position
 	proposal.size = view.rect.size
+	stock_view.position = view.rect.position
+	stock_view.size = view.rect.size
 	proposal.console = Rect2(order_line.position - view.rect.position, order_line.size)
 	mic_pill.size = mic_pill.custom_minimum_size
 	mic_pill.position = Vector2(view.rect.end.x - 6 - mic_pill.size.x, log_panel.position.y - 4 - mic_pill.size.y)
@@ -580,6 +598,18 @@ func _process(delta: float) -> void:
 			_slow.append([snappedf(now, 0.01), link.picture.get("tick", 0), snappedf(ms, 0.1)])
 	_last_frame_usec = usec
 	now += delta
+	if stock_view != null and stock_view.visible:
+		_stock_age += delta
+		if _stock_age >= STOCK_EVERY:
+			_ask_stock()
+		var busy: Array = []
+		for r: Rect2 in map.label_rects:
+			busy.append(Rect2(r.position - view.rect.position, r.size))
+		busy.append_array(proposal.boxes)
+		stock_view.busy = busy
+		stock_view.own_id = int(link.picture.get("player")) if link.picture.get("player") != null else -1
+		stock_view.rate = "paused" if bool(link.picture.get("session", {}).get("paused", false)) else \
+			"%s×" % str(link.picture.get("session", {}).get("speed", 1.0))
 	if proposal != null and proposal.counsel_open:
 		_counsel_age += delta
 		if _counsel_age >= COUNSEL_EVERY:
@@ -655,7 +685,11 @@ func _process(delta: float) -> void:
 		_write_report()
 		_quit()
 		return
-	if args.has("quit-after") and not _shooting and float(p.get("tick", 0)) / 10.0 >= float(args["quit-after"]):
+	# a script that takes stock stops the battle short of its moment: film it once the read has been up a second
+	var stocked := stock_view.visible and not stock_view.stock.is_empty() and _stock_shown >= 1.0
+	if stock_view.visible and not stock_view.stock.is_empty():
+		_stock_shown += delta
+	if args.has("quit-after") and not _shooting and (stocked or float(p.get("tick", 0)) / 10.0 >= float(args["quit-after"])):
 		_write_report()
 		if args.has("shot"):
 			_take_shot(str(args["shot"]))
@@ -719,6 +753,9 @@ func _follow_ship(delta: float) -> void:
 	var cover := 0.0                       # the officer's card at the foot of the map (battle_scene._bottom_cover)
 	if proposal != null and proposal.proposal_box.size.y > 0.0:
 		cover = minf(proposal.proposal_box.size.y + 18.0, view.rect.size.y * 0.45)
+	if stock_view.visible:
+		_frame_fight(delta)
+		return
 	view.follow(me, _foes(), _foes(true), delta, cover)
 
 
@@ -799,8 +836,14 @@ func _unhandled_input(ev: InputEvent) -> void:
 		_answer(k.keycode == KEY_Y, 0)
 		return
 	match k.keycode:
-		KEY_SPACE:
-			link.request("clock.set", {"paused": not bool(session.get("paused", false))})
+		KEY_SPACE:                             # [E] Space on a running fight stops it to take stock
+			if stock_view.visible:
+				_take_stock(false)
+			elif bool(session.get("paused", false)) or link.picture.get("player") == null \
+					or bool(link.picture.get("outcome", {}).get("over", false)):
+				link.request("clock.set", {"paused": not bool(session.get("paused", false))})
+			else:
+				_take_stock(true)
 		KEY_BRACKETLEFT, KEY_BRACKETRIGHT:
 			var i := SPEEDS.find(float(session.get("speed", 1.0)))
 			i = clampi((i if i >= 0 else 2) + (1 if k.keycode == KEY_BRACKETRIGHT else -1), 0, SPEEDS.size() - 1)
@@ -813,7 +856,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_N:
 			_answer(false, 0)
 		KEY_1, KEY_2, KEY_3, KEY_4:
-			if not proposal.follow_plan(k.keycode - KEY_1):   # the counsel's plans come before a proposal's choices
+			if stock_view.visible:
+				_choose_tactic(k.keycode - KEY_1)
+			elif not proposal.follow_plan(k.keycode - KEY_1):   # the counsel's plans come before a proposal's choices
 				_answer(true, k.keycode - KEY_1)
 		KEY_O:
 			_toggle_counsel(null)
@@ -835,7 +880,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_I:
 			side.toggle_view("damage")
 		KEY_ESCAPE:
-			if proposal.counsel_open:
+			if stock_view.visible:
+				_take_stock(false)
+			elif proposal.counsel_open:
 				_toggle_counsel(false)
 			elif side.view != "":
 				side.view = ""
@@ -846,6 +893,88 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_M:
 			sounds.muted = not sounds.muted
 			voice.set_muted(sounds.muted)           # M hushes the bridge with everything else
+
+
+## Space on a running fight: stop it and read it on the map, or go back to it with the view the captain had.
+func _take_stock(on: bool) -> void:
+	if on == stock_view.visible:
+		return
+	if on:
+		link.request("clock.set", {"paused": true})
+		_stock_cam = [view.centre, view.zoom, view.following]
+		proposal.counsel_open = false
+		if overlays.mode == "brief":
+			overlays.show_page("")
+		stock_view.stock = {}
+		stock_view.chosen = 0
+		_ask_stock()
+	else:
+		link.request("clock.set", {"paused": false})
+		if not _stock_cam.is_empty():
+			view.centre = _stock_cam[0]
+			view.zoom = _stock_cam[1]
+			view.following = _stock_cam[2]
+			_stock_cam = []
+	stock_view.visible = on
+	proposal.stock_open = on
+	status.stock_open = on
+
+
+func _ask_stock() -> void:
+	_stock_age = 0.0
+	link.request("crew.stock", {}, func(st: Variant, _e: Variant) -> void:
+		if not stock_view.visible:
+			return
+		if st is Dictionary:
+			stock_view.stock = st
+		else:
+			_take_stock(false))                # nothing to read: back to the fight
+
+
+## Keys 1 to 3, or a click, while taking stock: run that officer's tactic, and back to the fight.
+func _choose_tactic(i: int) -> void:
+	if not stock_view.visible or i < 0 or i >= stock_view.stock.get("tactics", []).size():
+		return
+	link.request("crew.tactic", {"tactic": i})
+	_take_stock(false)
+
+
+## Taking stock: ease the map out to show the whole fight, every ship of ours and every enemy in it within reach,
+## clear of the read at the top and the tactics along the foot (battle_scene._frame_fight).
+func _frame_fight(delta: float) -> void:
+	var pts: Array = []
+	for id: String in link.picture.get("own", {}):
+		var at: Variant = motion.at("own:" + id, now)
+		if at != null:
+			pts.append(Vector2((at as Vector3).x, (at as Vector3).y))
+	var me: Variant = pts[0] if not pts.is_empty() else null
+	var player: Variant = link.picture.get("player")
+	if player != null:
+		var at: Variant = motion.at("own:" + str(int(player)), now)
+		if at != null:
+			me = Vector2((at as Vector3).x, (at as Vector3).y)
+	for p: Vector2 in _foes(true):
+		if me == null or p.distance_to(me) < STOCK_REACH:
+			pts.append(p)
+	if pts.is_empty():
+		return
+	var r := view.rect
+	var top := 116.0
+	var foot := StockView.CHIP_H + 30.0
+	var lo: Vector2 = pts[0]
+	var hi: Vector2 = pts[0]
+	for p: Vector2 in pts:
+		lo = lo.min(p)
+		hi = hi.max(p)
+	var zoom := minf((r.size.x - 160) / maxf(hi.x - lo.x, 1.0), (r.size.y - top - foot - 80) / maxf(hi.y - lo.y, 1.0))
+	zoom = maxf(View.MIN_ZOOM, minf(zoom, minf(float(_stock_cam[1]) if not _stock_cam.is_empty() else zoom, STOCK_MAX_ZOOM)))
+	# the fight's middle in the middle of the clear part (the map's y runs up, the screen's down)
+	var c := Vector2((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0 - ((foot - top) / 2.0) / zoom)
+	var k := minf(1.0, delta * STOCK_EASE)
+	view.following = false
+	view.lift = 0.0
+	view.centre += (c - view.centre) * k
+	view.zoom *= pow(zoom / view.zoom, k)
 
 
 ## O, or 'counsel': each officer's way forward over the left of the map. Opening asks for fresh plans;

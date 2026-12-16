@@ -48,6 +48,7 @@ class Desk:
     behind: bool = False                     # a picture was skipped: send one as soon as the screen catches up
     completer: Completer = field(default_factory=Completer)
     plans: list[Any] = field(default_factory=list)    # the counsel last sent, so `crew.follow` can name one
+    tactics: list[Any] = field(default_factory=list)  # the tactics taking stock last sent, so `crew.tactic` can name one
 
 
 Handler = Callable[[Session, Desk, dict[str, Any]], JSON]
@@ -248,6 +249,26 @@ def _follow(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
     return None
 
 
+def _stock(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    """Taking stock (crew/stock.py): the fight read at a glance, with the officers' first tactics; null when there
+    is nothing to read (no fight, or it is over)."""
+    _only(p)
+    st = s.stock()
+    d.tactics = list(st.tactics) if st is not None else []
+    if st is None:
+        return None
+    return plain(st) | {"share": st.share, "tactics": [plain(x) | {"lines": x.lines} for x in st.tactics]}
+
+
+def _tactic(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    _only(p, "tactic")
+    i = _get(p, "tactic", int)
+    if not 0 <= i < len(d.tactics):
+        raise ParamError("'tactic' must be the number of one of the tactics crew.stock last sent")
+    s.follow(d.tactics[i], None)
+    return None
+
+
 def _counsel_order(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
     _only(p, "words")
     s.counsel_order(_get(p, "words", str, None))
@@ -382,6 +403,8 @@ METHODS: dict[str, Method] = {
     "orders.complete": Method(_complete, False, "{line}: the line after one press of Tab, and the options"),
     "crew.counsel": Method(_counsel, True, "{force?}: each officer's plan from here"),
     "crew.follow": Method(_follow, True, "{plan, lines?}: run a plan (by its number in the last counsel)"),
+    "crew.stock": Method(_stock, False, "{}: taking stock: the fight read at a glance and three tactics, or null"),
+    "crew.tactic": Method(_tactic, True, "{tactic}: run a tactic (by its number in the last crew.stock)"),
     "crew.counsel_order": Method(_counsel_order, True, "{words}: tell the officers what to plan for, or null"),
     "channels.hail": Method(_hail, True, "{target, words}: hail a ship (null: everyone)"),
     "channels.open": Method(_open_channel, True, "{ship}: open a channel to a ship"),
@@ -430,7 +453,7 @@ UNSERVED: dict[str, str] = {
     "take_command": "orders.take_command", "accept_proposal": "orders.accept_proposal",
     "belay_proposal": "orders.belay_proposal", "style_check": "orders.style_check", "preview": "orders.preview",
     "understood": "orders.understood", "counsel": "crew.counsel", "follow": "crew.follow",
-    "counsel_order": "crew.counsel_order", "hail": "channels.hail", "open_channel": "channels.open",
+    "counsel_order": "crew.counsel_order", "stock": "crew.stock", "hail": "channels.hail", "open_channel": "channels.open",
     "ally_report": "channels.ally_report",
 }
 

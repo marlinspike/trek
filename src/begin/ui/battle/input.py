@@ -150,6 +150,8 @@ class InputMixin(SceneState):
             return          # an officer's proposal: Y makes it so
         if k == pygame.K_n and self.belay_proposal():
             return
+        if self.stock_open and pygame.K_1 <= k <= pygame.K_3 and self.choose_tactic(k - pygame.K_1):
+            return          # taking stock: 1 to 3 choose an officer's tactic
         if self.counsel_open and pygame.K_1 <= k <= pygame.K_4 and self.follow_plan(k - pygame.K_1):
             return          # counsel open: 1 to 4 go all in on that officer's plan
         if pygame.K_1 <= k <= pygame.K_4 and self._choice_open() and self.accept_proposal(k - pygame.K_1):
@@ -170,7 +172,9 @@ class InputMixin(SceneState):
 
     def _escape(self: BattleScene) -> None:
         """Esc closes the printout, then the overlay; with nothing open it brings up the battle menu."""
-        if self.overlay is None and self.counsel_open:
+        if self.overlay is None and self.stock_open:
+            self.take_stock(False)
+        elif self.overlay is None and self.counsel_open:
             self.counsel_open = False
         elif self.overlay is None and self.printout is not None:
             self.printout = None
@@ -271,7 +275,7 @@ def _mute(s: BattleScene, k: int, shift: bool) -> None:
 
 
 def _pause(s: BattleScene, k: int, shift: bool) -> None:
-    s.paused = not s.paused
+    s.take_stock()          # [E] Space stops the fight to take stock (plain pause when there is nothing to read)
 
 
 def _faster(s: BattleScene, k: int, shift: bool) -> None:

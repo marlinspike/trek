@@ -78,6 +78,8 @@ These need a battle under way. Those marked \* change the game, so they go in th
 | `crew.counsel` \* | `{force?}` | each officer's plan from here |
 | `crew.counsel_order` \* | `{words}` | tell the officers what to plan for, or null |
 | `crew.follow` \* | `{plan, lines?}` | run a plan (by its number in the last counsel) |
+| `crew.stock` | `{}` | taking stock: the fight read at a glance and three tactics, or null |
+| `crew.tactic` \* | `{tactic}` | run a tactic (by its number in the last crew.stock) |
 | `display.debrief` | `{rows?}` | the battle's debrief |
 | `display.set` \* | `{chart_auto?, captain_typing?, busy_elsewhere?}` | how the screen wants the bridge to behave |
 | `display.starfleet` | `{}` | Starfleet's assessment of the battle |

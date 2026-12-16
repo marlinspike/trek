@@ -30,6 +30,7 @@ Begin's commands all work as written. On top of them:
 - [[patrol|Patrols]] and [[tour|tours of duty]]: a fresh mission each time, or battles linked into a campaign.
 - [[hailing|Hailing enemy captains]], who can be talked into surrendering or leaving.
 - [[missions|Missions]] with a goal beyond holding the field: rescue a stricken ship's people, get a convoy through, stop a runner.
+- [[taking-stock|Taking stock]]: press **Space** and the map shows the whole fight, what each enemy is doing, and three tactics to choose from.
 - [[counsel|Counsel from the bridge]]: press **O** and each officer lays out a plan from the live fight, or toward a goal you name.
 - [[display|Sharp drawing on Retina and 4K screens]], with weapon light on the hulls.
 - [[plain-english|Orders in plain English]] with a language model; exact commands and short forms like `tor al` always run at once.
