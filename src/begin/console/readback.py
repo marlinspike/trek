@@ -21,7 +21,7 @@ from ..sim.objectives import STRIKE_GROUPS
 from ..sim.commands import (
     AllyOrder, CeaseFire, Command, ConfigureAutoload, DelegateStation, DeflectorPulse, Dock, EngineBoost, EndObjective, Evasive,
     FireBait, FirePhasers, FireTorpedoes, LaunchProbe, LoadTubes, LockWeapons, ManageRepairs, OpenFire, Pursue,
-    ReinforceShield, Scan, SelectTarget, SetBanks, SetCloak, SetHelm, SetObjective, SetPhaserSpread, SetPointDefense,
+    ReinforceShield, RunSilent, Hide, Scan, SelectTarget, SetBanks, SetCloak, SetHelm, SetObjective, SetPhaserSpread, SetPointDefense,
     SetRepairPriority, SetShields, SplitFire, StandDown, StartProject, TakeConn, Tractor, Transport, TurnMounts,
 )
 
@@ -105,6 +105,10 @@ def _fire_torpedoes(cmd: FireTorpedoes, name_of: NameOf) -> str:
 
 
 def _launch_probe(cmd: LaunchProbe, name_of: NameOf) -> str:
+    if cmd.points:
+        k = len(cmd.points)
+        return f"Sending {k} sensor probe{'s' if k > 1 else ''} to stop and listen." if k > 1 or cmd.target is None \
+            else f"A sensor probe to where we lost the {name_of(cmd.target)}."
     where = f" on course {_course(cmd.course)}" if cmd.course is not None else _at(cmd.target, name_of)
     n = f"{cmd.count} probes" if cmd.count > 1 else "a probe"
     return f"Launching {n}{where}."
@@ -228,6 +232,8 @@ _PHRASES: tuple[tuple[type[Command], Callable[[Any, NameOf], str]], ...] = (
     (SetHelm, _set_helm),
     (Pursue, _pursue),
     (Evasive, _evasive),
+    (RunSilent, lambda cmd, name_of: "Rigging for silent running." if cmd.on else "Ending silent running."),
+    (Hide, lambda cmd, name_of: "Taking us into the nebula."),
     (Dock, _dock),
     (FirePhasers, _fire_phasers),
     (FireBait, _fire_bait),

@@ -34,6 +34,10 @@ SILENT_SIGHT = 2000.0       # ... or within this, if she is running silent
 PROBE_LISTEN = 120.0        # seconds a sensor probe listens where it stops, then goes dark
 PROBE_NOTICE = 1500.0       # an enemy ship notices a stopped (listening) probe only this close
 SILENT_WARP = 1.0           # the fastest a ship running silent goes
+GLIMPSE_RANGE = 8000.0      # a crew may catch a fleeting fix on a ship hidden in the gas only this close
+GLIMPSE_RATE = 0.06         # chance a cycle of a glimpse at point-blank, by the best crew, of a ship at speed
+GLIMPSE_CYCLES = 3.0        # how long a glimpse holds: long enough to launch a spread at it
+GLIMPSE_SILENT = 0.08       # a silent ship is this much harder to glimpse: next to impossible
 BLOCKING_CHORD = 4000.0     # a sensor line through this much dense gas sees nothing beyond it
 
 
@@ -225,4 +229,4 @@ def cloud_defs(items: Sequence[dict[str, Any]] | None) -> tuple[CloudDef, ...]:
 
 
 __all__ = ["BLOCKING_CHORD", "Blob", "Cloud", "CloudDef", "GAS_WARP", "HIDDEN_AT", "KINDS", "PROBE_LISTEN", "PROBE_NOTICE",
-           "PROBE_SIGHT", "SILENT_SIGHT", "SILENT_WARP", "Terrain", "cloud_defs", "lay_out"]
+           "PROBE_SIGHT", "SILENT_SIGHT", "GLIMPSE_RANGE", "GLIMPSE_RATE", "GLIMPSE_CYCLES", "GLIMPSE_SILENT", "SILENT_WARP", "Terrain", "cloud_defs", "lay_out"]

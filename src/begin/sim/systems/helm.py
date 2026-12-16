@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from ..world import World
 
 
+HIDE_ARRIVED = 1500.0   # [E] 'hide': this close to the deep point counts as there
 KEEP_BAND = 0.15     # [E] pursue/elude "at" a range: the share either side of it the helm lets the range drift
 
 
@@ -42,6 +43,9 @@ def update_helm(world: World, ship: Ship, dt: float) -> None:
                         else right
             else:
                 ship.desired_course = b if ship.helm_mode == HelmMode.PURSUE else norm360(b + 180.0)
+
+    if ship.hide_at is not None:
+        _run_to_cover(world, ship)
 
     # desired warp clamp [R]: [-1, max attainable]
     maxw = ship.max_attainable_warp
@@ -74,6 +78,18 @@ def update_helm(world: World, ship: Ship, dt: float) -> None:
             ship.course = norm360(ship.desired_course)
         else:
             ship.course = norm360(ship.course + math.copysign(rate, d))
+
+
+def _run_to_cover(world: World, ship: Ship) -> None:
+    """[E] 'hide': steer for the deep point; once there (or deep enough on the way), slow to warp 1 and stop steering."""
+    hx, hy = ship.hide_at  # type: ignore[misc]
+    deep = world.gas(ship.x, ship.y) >= 1.0
+    if deep and (math.hypot(hx - ship.x, hy - ship.y) < HIDE_ARRIVED or world.gas(hx, hy) <= world.gas(ship.x, ship.y)):
+        ship.hide_at = None
+        ship.desired_warp = min(ship.desired_warp, SILENT_WARP)
+        world.say(ship, "We're in deep gas, Captain. Slowing to warp 1.", "info", speaker="Helm")
+        return
+    ship.desired_course = bearing(hx - ship.x, hy - ship.y)
 
 
 def move_ship(world: World, ship: Ship, dt: float) -> None:

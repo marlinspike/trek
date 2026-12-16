@@ -40,10 +40,11 @@ from typing import TYPE_CHECKING
 from ..core.angles import bearing, norm360
 from ..sim.commands import (
     Authority, Command, DeflectorPulse, EndObjective, FireAtPoint, FireBait, FirePhasers, FireSeeker, FireSpecialRound,
-    FireTorpedoes, Pursue, Scan, SelectTarget, SetHelm, SetShields, SplitFire, StartProject, Sweep, Transport,
+    FireTorpedoes, LaunchProbe, Pursue, Scan, SelectTarget, SetHelm, SetShields, SplitFire, StartProject, Sweep, Transport,
 )
 from ..sim.factory import SHIELD_FACINGS
 from ..sim.objectives import Objective, baitable
+from ..sim.probing import MIN_FAN_GAS, at_bearing
 from ..sim.observation import ContactView, Observation
 from ..sim.condition import picture
 from ..sim.ship import TARGETABLE_GROUPS, Ship
@@ -883,6 +884,23 @@ def _strike(p: Planner, obs: Observation, ship: Ship, c: ContactView, aim: str |
     else:
         p.note(obs, "range", f"{name} in sight at {d:,.0f}: waiting for a shot at her {aim or 'hull'}")
     return out
+def _probe_the_gas(p: Planner, obs: Observation, ship: Ship, c: ContactView, name: str) -> list[Command]:
+    """[E] She was lost in a nebula, where only a probe (or a tachyon burst) sees her: sensor probes to her last fix
+    and out to each side of her track, each to stop and listen. While ours are out there, wait on them."""
+    near = [o for o in obs.ordnance() if o.kind == "probe" and o.owner == ship.id and o.stop is not None
+            and math.hypot(o.stop[0] - c.x, o.stop[1] - c.y) < HUNT_PROBE_SPREAD * 1.5]
+    if near:
+        p.note(obs, "hunt", f"Probes listening for {name} in the gas")
+        return []
+    if not any(lch.loaded is not None for lch in ship.launchers):
+        p.note(obs, "hunt", f"Reloading probes to search the gas for {name}")
+        return []
+    sides = [at_bearing(c.x, c.y, c.course + a, HUNT_PROBE_SPREAD) for a in (90.0, -90.0)]
+    pts = ((c.x, c.y), *(q for q in sides if obs.gas(*q) >= MIN_FAN_GAS))
+    p.note(obs, "hunt", f"Sensor probes into the gas where we lost {name}")
+    return [p._cmd(LaunchProbe, ship, points=pts, sensor=True, target=c.id)]
+
+
 def plan_hunt(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: OfficerBrain | None) -> list[Command]:
     """Find a ship we have lost, most often one that cloaked [E]: "Seven, find the Talon".
 
@@ -904,6 +922,9 @@ def plan_hunt(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: Off
             out.append(p._cmd(SelectTarget, ship, target=t))
         out.append(p._cmd(EndObjective, ship, group=o.group, outcome="done"))
         return out
+    if obs.gas(c.x, c.y) >= MIN_FAN_GAS:
+        return _probe_the_gas(p, obs, ship, c, name) + (brain._collaborate(obs, ship, target=t, anyone=True)
+                                                        if brain is not None else [])
     if c.cls is not None and not c.cls.can_cloak:
         return [p._cmd(EndObjective, ship, group=o.group, outcome="impossible",
                        reason=f"{name} can't cloak, so she is out of sensor range. Close on her last fix to find her")]
@@ -922,6 +943,7 @@ def plan_hunt(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: Off
     return out
 
 
+HUNT_PROBE_SPREAD = 6000.0  # [E] hunting in the gas: probes this far either side of a lost ship's track
 ENGAGE_SETTLE = 2.0       # cycles a new division of the weapons must hold before the officer re-divides them [E]
 ENGAGE_SALVO_GAP = 2.0    # cycles between salvos at the same ship
 

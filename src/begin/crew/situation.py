@@ -21,6 +21,7 @@ from ..core.angles import bearing, norm360
 from ..sim.condition import picture
 from .objectives import clear_to_finish, safe_to_board, weakened
 from ..sim.observation import ContactView, Observation
+from ..sim.probing import MIN_FAN_GAS, deep_point
 from ..sim.ship import Ship
 from ..sim.systems.disposition import Reading
 from ..help.coach import HelpContext, Tip, tips as coach_tips
@@ -90,6 +91,7 @@ class EnemyView:
     hot_blooded: float = 0.0      # her navy's temper (doctrine `rage`): a sting from range or a taunt brings her in [E]
     patient: bool = False         # her navy waits under the cloak for an opening before striking [E]
     headlong: bool = False        # her blood is up: coming straight at the ship she blames, not dodging [E]
+    in_gas: bool = False          # her last fix is deep in nebula gas: only probes, bursts or a glimpse find her [E]
 
     @property
     def handle(self) -> str:
@@ -200,6 +202,14 @@ class Situation:
     tips: tuple[Tip, ...] = ()    # the tactical coach's reading of the same picture (help/coach.py)
     focus: tuple[int, ...] = ()   # the ships a captain's goal is about: the officers plan around these first
     notes: dict[str, float] = field(default_factory=dict)
+    gas: float = 0.0              # [E] nebula gas where we are (0 open space .. 1 the core)
+    cover: float = math.inf       # [E] how far to the nearest deep gas we could hide in (0: we're in it)
+    probes_out: int = 0           # [E] our sensor probes out searching (coasting to a point, or listening there)
+
+    @property
+    def lost_in_gas(self) -> list[EnemyView]:
+        """[E] Enemies we have lost in nebula gas, nearest first."""
+        return [e for e in self.enemies if e.in_gas and not e.visible and not e.surrendered]
 
     # ------------------------------------------------------------- reading it
 
@@ -333,6 +343,7 @@ def _enemy(obs: Observation, s: Ship, c: ContactView, torp: TorpedoDef | None, h
         hot_blooded=doc.rage if doc is not None and c.identified and not hive else 0.0,
         headlong=demeanour == "headlong",
         patient=doc is not None and doc.patience > 0 and not hive,
+        in_gas=obs.gas(c.x, c.y) >= MIN_FAN_GAS,
     )
 
 
@@ -457,6 +468,7 @@ def build(obs: Observation, ship: Ship, calls_left: int = 0, eta: float = 0.0) -
     ours = sum(strength(o.cls.banks, o.cls.banks_range, o.cls.tubes) * max(0.0, o.structure) / max(1.0, o.structure_max)
                for o in obs.own_ships() if not o.ward and not o.cls.craft)
     theirs = sum(e.threat for e in live)
+    neb = _nebula(obs, s)
     return Situation(
         time=obs.time, ship=s, name=s.name, faction=s.faction,
         hull=max(0.0, s.structure) / max(1.0, s.structure_max), crew=s.crew, morale=s.morale,
@@ -484,7 +496,19 @@ def build(obs: Observation, ship: Ship, calls_left: int = 0, eta: float = 0.0) -
         calls_left=calls_left, eta=eta, ours=ours, theirs=theirs,
         damaged=tuple((x.label, x.health) for x in s.subsystems() if x.health < 1.0),
         tips=tuple(coach_tips(HelpContext(content, obs, s))),
+        gas=neb[0], cover=neb[1], probes_out=neb[2],
     )
+
+
+def _nebula(obs: Observation, s: Ship) -> tuple[float, float, int]:
+    """[E] Where the gas is, for the officers: how thick it is here, how far to cover, and our probes out in it."""
+    terrain = obs.terrain()
+    if not terrain:
+        return 0.0, math.inf, 0
+    at = deep_point(terrain, s.x, s.y)
+    out = [o for o in obs.ordnance() if o.kind == "probe" and o.owner == s.id and o.stop is not None]
+    cover = math.hypot(at[0] - s.x, at[1] - s.y) if at is not None else math.inf
+    return obs.gas(s.x, s.y), cover, len(out)
 
 
 def _is_plasma(content: object, faction: str, plasma_ids: set[str]) -> bool:

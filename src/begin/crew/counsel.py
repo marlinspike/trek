@@ -183,7 +183,7 @@ def moves(s: Situation, goal: Goal | None = None) -> list[Move]:
     if goal is not None and goal.targets:
         s = replace(s, focus=goal.live(s))
     out: list[Move] = []
-    for gen in (_sword, _geometry, _keep, _knowledge, _mission_moves, _coach):
+    for gen in (_sword, _geometry, _keep, _knowledge, _nebula, _mission_moves, _coach):
         out.extend(m for m in gen(s) if m.steps and m.score > 0.0)
     if goal is not None and not goal.achieved(s):
         for m in out:
@@ -911,6 +911,37 @@ def _knowledge(s: Situation) -> Iterator[Move]:
                        [Step("remodulate", "new frequency"), Step("duty phasers", "keep them changing")], 0.8,
                        {**S, "tactical": 0.6}, "borg-phasers")
         break
+
+
+def _nebula(s: Situation) -> Iterator[Move]:
+    """[E] The gas: run into it when outgunned, go quiet once inside, probe it for ships lost in it, and strike the
+    moment a probe or a glimpse puts one of them on the screen."""
+    near = [e for e in s.fighting if e.visible and e.range < 15000]
+    pressed = s.outgunned or s.hull < 0.5
+    if 0 < s.cover < 25000 and pressed and near:
+        yield Move("nebula", "Into the nebula",
+                   f"Deep gas lies {_rng(s.cover)} away. In it no ship's sensors can see us, only a probe close by, "
+                   "and they must come in blind to find us.", [Step("hide", "into the deep gas, then warp 1")],
+                   0.8 if s.hull < 0.6 else 0.6, {"helm": 1.0, "engineering": 0.7, "science": 0.3}, "nebula")
+    if s.cover == 0 and not s.ship.silent and pressed and any(e.range < 12000 for e in s.enemies):
+        yield Move("silent", "Rig for silent running",
+                   "We're in the gas. Silent, a probe must come within 2,000 to find us and their crews will "
+                   "hardly ever glimpse us.", [Step("silent", "silent running")], 0.6,
+                   {"helm": 0.8, "engineering": 0.6, "science": 0.4}, "nebula")
+    lost = s.lost_in_gas
+    if lost and s.launchers_loaded and s.probes_out == 0 and lost[0].range < 50000:
+        e = lost[0]
+        yield Move("probe-nebula", "Probe the nebula",
+                   f"We lost {the(e.name)} in the gas {_rng(e.range)} away. Sensor probes there stop and listen: "
+                   "any ship within 4,000 of one is ours to see.", [Step("probe nebula", "sensor probes into the gas")],
+                   0.8, {"science": 1.0, "tactical": 0.4}, "hunt")
+    fixed = [e for e in s.fighting if e.visible and e.in_gas and e.our_env is not None and e.range <= e.our_env[1]]
+    if fixed and s.tubes_loaded >= 2 and not s.hold_fire:
+        e = min(fixed, key=lambda e: e.range)
+        yield Move("fresh-fix", f"Strike {the(e.name)} before she fades",
+                   f"We have her in the gas at {_rng(e.range)}, and only for a moment. A spread now, before she's "
+                   "gone again.", [x for x in (_target(s, e),) if x] + [Step("fire all torpedoes spread 10", "a spread at the fix")],
+                   0.9, {"tactical": 1.0, "science": 0.5}, "torpedoes")
 
 
 def _mission_moves(s: Situation) -> Iterator[Move]:

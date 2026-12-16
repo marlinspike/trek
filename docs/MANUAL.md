@@ -2122,7 +2122,7 @@ See also: [Fire](#topic-fire), [Bridge officers](#topic-crew), [Named tactical o
 
 *Slow, steerable warheads that home in. Controlled by code after launch.*
 
-Probes are slow but smart. Most home in on a target, they can be steered or re-targeted after launch, and their warheads are large. A ship slower than the probe cannot outrun it. Data probes carry little or no warhead but extend your sensors. They are also the one eye that works in a [Nebulae](#topic-nebula): a data probe sees any ship within 4,000 units of it, even in the gas, and a Data-2, having no warhead, flies on past the ships it finds instead of stopping at the first.
+Probes are slow but smart. Most home in on a target, they can be steered or re-targeted after launch, and their warheads are large. A ship slower than the probe cannot outrun it. Data probes carry little or no warhead but extend your sensors. They are also the one eye that works in a [Nebulae](#topic-nebula): a data probe sees any ship within 4,000 units of it, even in the gas, and a Data-2, having no warhead, flies on past the ships it finds instead of stopping at the first. Sent to a place (`probe neb`, `probe 62 12000`, `picket`), a sensor probe stops there and listens for two minutes, quiet enough that an enemy notices it only within 1,500 units.
 
 | Probe | Id | Warp | Warhead | Arms after | Time fuse | Reach | Max prox | Sensor | Carried by |
 |---|---|---|---|---|---|---|---|---|---|
@@ -2694,24 +2694,45 @@ The rule holds for both sides. When you vanish into the gas, the enemy has only 
 
 #### What does see into the gas
 
-- **A sensor probe close by.** A Data-2 probe sees any ship within 4,000 units of it, gas or no gas, and every ship on your side sees what it sees. Load them with `load launchers pxd2` and fire them into the cloud on a course (`fire probes 1 course 80`) or at a lost contact's last fix (`fire probes 1 at gorkon`). A Data-2 has no warhead, so it doesn't stop at the first ship it passes: it flies on, watching, until its 30 cycles run out.
+- **A sensor probe close by.** A Data-2 probe sees any ship within 4,000 units of it, gas or no gas, and every ship on your side sees what it sees. A ship running silent shows to it only within 2,000.
 - **A tachyon burst.** A [Tachyon detector torpedo](#topic-tachyon) detector round lights every ship within 6,000 units of its burst, cloaked or in the gas, for 30 cycles. Your torpedoes can home on her while she shows.
+- **A glimpse.** A sharp science crew close in (within 8,000) now and then catches a fleeting fix on a ship moving through the gas: a rough, unidentified contact for about three seconds, long enough to launch a spread. The better your sensors and your crew's spirits, the nearer you are and the faster she moves, the likelier it is. Against a ship running silent it is next to impossible. The enemy's crews glimpse you the same way, by their own skill.
 
 Torpedoes fired into the gas fly to the last position your side knows. Point defense in the gas can only see incoming rounds through a probe, so torpedoes are deadlier there, for both sides.
+
+#### Sensor probes that stop and listen
+
+A sensor probe sent to a place coasts there, stops, and listens for two minutes before it goes dark. A stopped probe is quiet: an enemy ship notices it only within 1,500 units. You don't need to load Data-2 probes first; the launcher swaps one in.
+
+| Order | Short | What it does |
+| --- | --- | --- |
+| Seven, probe the nebula | `probe neb` | Three probes into the nearest gas, 7,000 apart: first to where you lost ships in it, then to the thick gas nearest you. |
+| Probe the Gorkon | `probe gor` | One probe to where you lost her, if that was in the gas. (Out of the gas, `probe gor` still fires a probe at her.) |
+| Probe bearing 62, range 12,000 | `probe 62 12000` | One probe to that point. |
+| Drop a picket | `picket` | One probe parked 1,500 off your port beam, to hear what you can't. |
+| Find the Gorkon | `hunt gor` | Seven sends probes to her last fix and out to each side of her track, waits on them, and bursts a tachyon round if one is built. |
+
+#### Hiding
+
+| Order | Short | What it does |
+| --- | --- | --- |
+| Take us into the nebula | `hide` | The helm runs at best speed for the nearest deep gas, then slows to warp 1. Any other helm order calls it off. |
+| Rig for silent running | `silent` | Warp 1 at most, active scans off: a probe must come within 2,000 to see you, and glimpses all but stop. A helm order faster than warp 1 ends it, as does `silent off`. |
 
 #### Using it
 
 ```text
-course 80
-warp 6
-load launchers pxd2
-fire probes 1 course 80
-tachyon 80 20000
+hide
+silent
+probe neb
+picket
+hunt gorkon
 ```
 
-- **Break contact.** Outgunned, run for the gas. Once you are deep in, they lose you, and you can patch the ship while nothing is shooting at you.
-- **See them before they see you.** A probe ahead of you in the gas gives you her position without giving away yours.
-- **Strike from outside.** With a probe or a burst lighting her, fire torpedoes from beyond the cloud at her engines and weapons, then go in at impulse to finish her.
+- **Break contact.** Outgunned, run for the gas (`hide`). Once you are deep in, they lose you, and you can patch the ship while nothing is shooting at you. Go silent and only a probe that all but touches you will find you.
+- **See them before they see you.** Probes stopped in the gas give you her position without giving away yours.
+- **Strike on the fix.** The moment a probe or a glimpse shows her, Worf will urge a spread: she may be gone again in seconds. Then go in at impulse to finish her.
+- **The counsel knows the gas.** Your officers propose running for it when you're outgunned, going silent once inside, probing for ships you lost there, and striking a fresh fix.
 
 The **Shroud** battle puts four Klingon battle cruisers against the Enterprise beside the Devron nebula.
 
@@ -4731,6 +4752,7 @@ Type `coach` or press **H** and pick **Coach**: this page then reads your actual
 | `hail` | `hailing`, `channel` | [Hailing enemy captains](#topic-hailing) |
 | `helm` | `h`, `course`, `c` | [Course and speed](#topic-helm) |
 | `help` | `?`, `man`, `manual`, `commands` | [Welcome aboard](#topic-index) |
+| `hide` | `conceal` | [Nebulae](#topic-nebula) |
 | `hold` | `holdfire` | [Cease fire](#topic-ceasefire) |
 | `hud` | `detail` | [Keyboard and mouse](#topic-controls) |
 | `hunt` | `find`, `locate`, `search`, `seek` | [Cloaking device](#topic-cloak) |
@@ -4746,6 +4768,7 @@ Type `coach` or press **H** and pick **Coach**: this page then reads your actual
 | `pause` | `p` | [Time, pause and quitting](#topic-time) |
 | `pd` | `pointdefense`, `point-defense`, `defense` | [Fire control and point defense](#topic-firecontrol) |
 | `phaser` | `phasers` | [Phasers](#topic-phasers) |
+| `picket` | `sentry` | [Nebulae](#topic-nebula) |
 | `prisoners` | `brig` | [Hailing enemy captains](#topic-hailing) |
 | `probe` | `probes`, `pr` | [Probes](#topic-probes) |
 | `pulse` | `deflector` | [Deflector tachyon pulse](#topic-deflector) |
@@ -4767,6 +4790,7 @@ Type `coach` or press **H** and pick **Coach**: this page then reads your actual
 | `scan` | `sc` | [Scan](#topic-scan) |
 | `seeker` | `seekers` | [Cloaking device](#topic-cloak) |
 | `shields` | `shield` | [Shields](#topic-shields) |
+| `silent` | `quiet`, `silence` | [Nebulae](#topic-nebula) |
 | `sound` | `volume`, `audio`, `mute` | [Sound](#topic-sound) |
 | `speak` | `aloud`, `spoken` | [Officers' voices](#topic-speech) |
 | `split` | `divide`, `unsplit` | [Split fire: two ships at once](#topic-split-fire) |
@@ -4926,6 +4950,7 @@ Damage per bank for a Dreadnought (charge 10, range 2,000) before shields:
 | `hail` | `hailing`, `channel` | [Hailing enemy captains](#topic-hailing) |
 | `helm` | `h`, `course`, `c` | [Course and speed](#topic-helm) |
 | `help` | `?`, `man`, `manual`, `commands` | [Welcome aboard](#topic-index) |
+| `hide` | `conceal` | [Nebulae](#topic-nebula) |
 | `hold` | `holdfire` | [Cease fire](#topic-ceasefire) |
 | `hud` | `detail` | [Keyboard and mouse](#topic-controls) |
 | `hunt` | `find`, `locate`, `search`, `seek` | [Cloaking device](#topic-cloak) |
@@ -4941,6 +4966,7 @@ Damage per bank for a Dreadnought (charge 10, range 2,000) before shields:
 | `pause` | `p` | [Time, pause and quitting](#topic-time) |
 | `pd` | `pointdefense`, `point-defense`, `defense` | [Fire control and point defense](#topic-firecontrol) |
 | `phaser` | `phasers` | [Phasers](#topic-phasers) |
+| `picket` | `sentry` | [Nebulae](#topic-nebula) |
 | `prisoners` | `brig` | [Hailing enemy captains](#topic-hailing) |
 | `probe` | `probes`, `pr` | [Probes](#topic-probes) |
 | `pulse` | `deflector` | [Deflector tachyon pulse](#topic-deflector) |
@@ -4962,6 +4988,7 @@ Damage per bank for a Dreadnought (charge 10, range 2,000) before shields:
 | `scan` | `sc` | [Scan](#topic-scan) |
 | `seeker` | `seekers` | [Cloaking device](#topic-cloak) |
 | `shields` | `shield` | [Shields](#topic-shields) |
+| `silent` | `quiet`, `silence` | [Nebulae](#topic-nebula) |
 | `sound` | `volume`, `audio`, `mute` | [Sound](#topic-sound) |
 | `speak` | `aloud`, `spoken` | [Officers' voices](#topic-speech) |
 | `split` | `divide`, `unsplit` | [Split fire: two ships at once](#topic-split-fire) |

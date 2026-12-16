@@ -69,6 +69,8 @@ def _end_evasive(world: World, ship: Ship, cmd: Command) -> None:
     """Any navigation order from the captain ends evasive manoeuvres, and silent running unless it keeps her at
     warp 1 or less [E]."""
     quiet = isinstance(cmd, SetHelm) and (cmd.warp is None or cmd.warp <= SILENT_WARP)
+    if cmd.issuer >= Authority.CAPTAIN and not isinstance(cmd, (RunSilent, Hide)):
+        ship.hide_at = None
     if ship.silent and cmd.issuer >= Authority.CAPTAIN and not quiet:
         ship.silent = False
         world.say(ship, "Silent running ended.", "dim", speaker="Helm")
@@ -163,3 +165,41 @@ class RunSilent(Command):
 
     def describe(self) -> str:
         return "silent running" if self.on else "end silent running"
+
+
+@dataclass(kw_only=True)
+class Hide(Command):
+    """[E] Run for the nearest deep gas at best speed, then slow to warp 1 (where only probes can find her)."""
+    name: ClassVar[str] = "hide"
+
+    def channels(self) -> tuple[str, ...]:
+        return ("helm",)
+
+    def validate(self, world: World, ship: Ship) -> None:
+        from ..probing import deep_point
+
+        if ship.cls.is_base:
+            raise Rejected(f"{ship.cls.name}s are immobile.")
+        if not world.terrain or deep_point(world.terrain, ship.x, ship.y) is None:
+            raise Rejected("There's no nebula to hide in, Captain.")
+
+    def apply(self, world: World, ship: Ship) -> None:
+        from ..probing import deep_point
+
+        at = deep_point(world.terrain, ship.x, ship.y)
+        if at is None:
+            return
+        _end_evasive(world, ship, self)
+        ship.helm_mode = HelmMode.COURSE
+        ship.helm_target = None
+        if at == (ship.x, ship.y):
+            ship.desired_warp = min(ship.desired_warp, SILENT_WARP)
+            world.say(ship, "We're in deep gas already. Holding at warp 1.", "info", speaker="Helm")
+            return
+        ship.hide_at = at
+        if not ship.silent:
+            ship.desired_warp = ship.cls.max_warp
+        world.say(ship, "Into the nebula.", "info", speaker="Helm")
+
+    def describe(self) -> str:
+        return "hide in the nebula"

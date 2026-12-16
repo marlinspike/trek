@@ -84,6 +84,18 @@ _REWRITES: tuple[tuple[re.Pattern[str], str], ...] = _HIVE_REWRITES + (
 ) + (
     # [E] the bridge's everyday words, understood with no language model connected
     (re.compile(r"^(red|yellow|green)\s+alert\W*$"), r"alert \1"),
+    # [E] the nebula: sensor probes to stop and listen, a picket, hiding and silent running
+    (re.compile(r"^(?:launch|send|drop|fire|spread)\s+(?:a\s+|some\s+|the\s+|our\s+|\w+\s+)?(?:sensor\s+)?probes?\s+"
+                r"(?:into|in|to|through|across|over)\s+(?:the\s+|that\s+)?(?:nebula|cloud|gas)\W*$"), "probe nebula"),
+    (re.compile(r"^(?:search|sweep|scour)\s+(?:the\s+)?(?:nebula|cloud|gas)\s+(?:with\s+)?(?:sensor\s+)?probes\W*$"),
+     "probe nebula"),
+    (re.compile(r"^(?:launch|send|drop|leave|post|set)\s+(?:a\s+|out\s+a\s+)?(?:sensor\s+)?(?:probe\s+)?(?:as\s+a\s+)?"
+                r"(?:picket|sentry|sentinel)(?:\s+probe)?\W*$"), "picket"),
+    (re.compile(r"^(?:rig\s+for|go\s+to|begin|start)\s+silent\s+running\W*$|^(?:run|go)\s+(?:silent|quiet|dark)\W*$|"
+                r"^silent\s+running\W*$"), "silent"),
+    (re.compile(r"^(?:end|cancel|secure\s+from|stop)\s+silent\s+running\W*$"), "silent off"),
+    (re.compile(r"^(?:take\s+us|get\s+us|head|go|duck|dive|run)?\s*(?:in)?to\s+(?:the\s+|that\s+)?(?:nebula|cloud|gas)\W*$|"
+                r"^hide(?:\s+(?:us|her|the\s+ship))?(?:\s+in\s+(?:the\s+|that\s+)?(?:nebula|cloud|gas))?\W*$"), "hide"),
     (re.compile(r"^(?:launch|send|drop)\s+(?:a\s+|an\s+|the\s+|our\s+)?(probes?|torpedo(?:es|s)?|torps?)\b"), r"fire \1"),
     (re.compile(r"^(?:fire\s+(?:everything|all\s+weapons|all\s+we(?:'ve|\s+have)\s+got|all)|let\s+(?:them|her)\s+have\s+it|"
                 r"full\s+spread|alpha\s+strike)\W*$"), "fire all phasers and fire all torpedoes"),
