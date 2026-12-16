@@ -16,7 +16,7 @@ TONE_COLOR: dict[str, theme.Color] = {
 }
 
 CONTROLS = [
-    ("Space", "Pause / resume"),
+    ("Space", "Take stock while running / run while paused"),
     ("[  ]", "Slower / faster (0.25× – 4×)"),
     ("W  S", "Warp up / down"),
     ("A  D", "Turn 15° port / starboard (Shift: 5°)"),

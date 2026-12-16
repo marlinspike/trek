@@ -13,7 +13,7 @@ import pygame
 
 from ...console import reports
 from ...sim.ship import Kind
-from .. import comms_view, counsel_view, lesson_view, officer_view, order_marks, theme
+from .. import comms_view, counsel_view, lesson_view, officer_view, order_marks, stock_view, theme
 from ..hud import TABS_MIN_HEIGHT, Panel, TargetPanel, WeaponsPanel, diagram_legend, hull_diagram
 from ...session.news import ALERT_TONE
 from .common import (TONE_COLOR, CONTROLS, RED_ALERT_FLOOR, RED_ALERT_PERIOD, RED_ALERT_PULSE, RED_ALERT_SETTLE, SPEEDS,
@@ -93,10 +93,11 @@ class RenderMixin(SceneState):
             for c in sorted((c for c in cards if c is not None), key=lambda c: c.top):
                 if c.top > self.map_rect.y + 6 and c.left < span.right and c.right > span.left and c.bottom > top:
                     top = c.bottom + 4          # below the banners and corner cards it would cover
-            panel = officer_view.draw_panel(surf, (left, top), acts,
-                                            self.crew.officer_name, obs.tick, obs.rules.ticks_per_cycle,
-                                            self.subs.speaking)
-            cards.append(panel)
+            if not self.stock_open:         # taking stock: the read sits where the officers' card would
+                panel = officer_view.draw_panel(surf, (left, top), acts,
+                                                self.crew.officer_name, obs.tick, obs.rules.ticks_per_cycle,
+                                                self.subs.speaking)
+                cards.append(panel)
         self.counsel_box = counsel_box
         cards.append(counsel_box)
         self._draw_printout(surf)
@@ -109,6 +110,14 @@ class RenderMixin(SceneState):
             cards.append(self.subs.draw(surf, area, self._keep_clear(p)))
         cards.append(self._draw_proposal(surf))
         self.stage.cards = [c for c in cards if c is not None]
+        if self.stock_open:
+            st = self.stock()
+            if st is None:
+                self.take_stock(False)
+            else:
+                rate = "paused" if self.paused else f"{self.effective_speed():.2g}×"
+                stock_view.draw(surf, self.cam, st, self.now.ships, self.player_id, self.map_rect, self.ui,
+                                self.choose_tactic, 0, rate, self.view.label_rects + self.stage.cards)
         self._draw_wheel(surf)
         self._bottom(surf)
         self._column(surf)
@@ -232,7 +241,7 @@ class RenderMixin(SceneState):
                          theme.TEXT_FAINT, 11, anchor="topright")
         cards += [title.union(rng).inflate(8, 6)]
         banner_top = r.y + 10
-        if self.paused and not self.obs.outcome.over:
+        if self.paused and not self.obs.outcome.over and not self.stock_open:
             # hard to miss: nothing moves, charges or reloads while paused
             msg = "PAUSED  ·  press Space to run"
             b = pygame.Rect(0, 0, theme.text_width(msg, 14, weight="semibold") + 32, 30)
@@ -306,7 +315,7 @@ class RenderMixin(SceneState):
             out.append(box)
             if box is not None:
                 y = box.bottom + 4
-        if shown == "comms":
+        if shown == "comms" and not self.stock_open:     # taking stock: the channel folds to its chip
             out.append(comms_view.draw_card(surf, (r.right - 14, y + 4), self.obs, self.player_id, self.comms, self.ui,
                                             now, self._comms_button))
         else:

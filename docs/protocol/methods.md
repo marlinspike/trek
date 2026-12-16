@@ -124,5 +124,6 @@ The Pygame screen calls the session (session/interface.py) directly. Most member
 | `help_context` | not served yet: the help pages come with the screens that show them (phase 3) |
 | `join_tour` | the server, when a tour stop begins (tours.launch) |
 | `situation` | the picture's mission |
+| `stock` | not served yet: taking stock (Space) comes to the Godot screen with its parity step (phase 3) |
 | `subscribe` | the news |
 | `update` | the server keeps the battle's clock |

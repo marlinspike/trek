@@ -543,6 +543,11 @@ class TacticalView:
             mark = hive_mark(obs, c.id, player_id) if c.identified else None
             self._contact(surf, c, p, c.id == target_id, selected_sub, overlay, mark, c.id in also)
 
+    @property
+    def label_rects(self) -> list[pygame.Rect]:
+        """Where the ships' names went this frame, so writing laid over the map can keep off them."""
+        return list(self._label_rects)
+
     def _draw_names(self, surf: pygame.Surface) -> None:
         """Every name on the map, last of all, so no hull, round or glow covers one."""
         self._place_names()

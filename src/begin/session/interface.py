@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from ..crew.characters import OfficerProfile
     from ..crew.counsel import Goal, Plan
     from ..crew.situation import MissionView, Situation
+    from ..crew.stock import Stock
     from ..crew.hails import Comms
     from ..crew.officers import Activity
     from ..crew.proposals import Proposal
@@ -110,6 +111,7 @@ class Crew(Protocol):
     def counsel(self, force: bool = False) -> list[Plan]: ...
     def follow(self, plan: Plan, lines: list[str] | None = None) -> None: ...
     def counsel_order(self, words: str | None) -> None: ...
+    def stock(self) -> Stock | None: ...
 
 
 class Channels(Protocol):

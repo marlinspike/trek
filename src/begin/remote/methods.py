@@ -375,6 +375,7 @@ UNSERVED: dict[str, str] = {
     "live_chart": "the picture", "ship_name": "the picture", "allies": "the picture",
     "nearest_base": "the picture", "inbound": "the picture",
     "help_context": "not served yet: the help pages come with the screens that show them (phase 3)",
+    "stock": "not served yet: taking stock (Space) comes to the Godot screen with its parity step (phase 3)",
     "debrief": "display.debrief", "starfleet": "display.starfleet",
     # a tour stop is joined and finished by the outside-the-battle service
     "join_tour": "the server, when a tour stop begins (tours.launch)", "finish_tour": "the server, when the screen leaves a tour stop (battle.leave)",

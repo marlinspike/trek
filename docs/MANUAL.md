@@ -26,7 +26,7 @@
 - Sensors and status: [Status displays](#topic-status), [Chart](#topic-chart), [Display range](#topic-range), [Scan](#topic-scan), [Library computer](#topic-library)
 - Ship systems: [Repair](#topic-repair), [Engine boost](#topic-boost), [Tractor beam](#topic-tractor), [Docking](#topic-dock), [Cloaking device](#topic-cloak), [Tachyon detector torpedo](#topic-tachyon), [Transporters and boarding](#topic-transport), [Deflector tachyon pulse](#topic-deflector), [Self-destruct and surrender](#topic-destruct)
 - Allies: [Ally orders](#topic-tell), [Fleet and groups](#topic-fleet)
-- Crew: [Bridge officers](#topic-crew), [Giving an officer the bridge](#topic-conn), [Talking to your officers](#topic-talking), [Disabling or taking out enemy ships](#topic-disable), [Officers and language models](#topic-llm), [Crew morale](#topic-morale), [Hailing enemy captains](#topic-hailing), [Counsel from the bridge](#topic-counsel), [Away teams and the shuttle](#topic-away-team)
+- Crew: [Bridge officers](#topic-crew), [Giving an officer the bridge](#topic-conn), [Talking to your officers](#topic-talking), [Disabling or taking out enemy ships](#topic-disable), [Officers and language models](#topic-llm), [Crew morale](#topic-morale), [Hailing enemy captains](#topic-hailing), [Taking stock](#topic-taking-stock), [Counsel from the bridge](#topic-counsel), [Away teams and the shuttle](#topic-away-team)
 - Game: [Time, pause and quitting](#topic-time), [Key macros](#topic-keys), [Settings](#topic-settings), [Difficulty](#topic-difficulty), [Named tactical orders](#topic-orders), [Alert conditions](#topic-alert), [Sound](#topic-sound), [After the battle](#topic-after-battle), [Command styles and trust](#topic-styles), [Missions](#topic-missions), [Tours of duty](#topic-tour), [Patrols](#topic-patrol), [Display and sharpness](#topic-display), [Fighting the Borg](#topic-borg), [Writing help pages](#topic-writing-help)
 
 **Appendices**
@@ -983,6 +983,7 @@ Begin's commands all work as written. On top of them:
 - [Patrols](#topic-patrol) and [tours of duty](#topic-tour): a fresh mission each time, or battles linked into a campaign.
 - [Hailing enemy captains](#topic-hailing), who can be talked into surrendering or leaving.
 - [Missions](#topic-missions) with a goal beyond holding the field: rescue a stricken ship's people, get a convoy through, stop a runner.
+- [Taking stock](#topic-taking-stock): press **Space** and the map shows the whole fight, what each enemy is doing, and three tactics to choose from.
 - [Counsel from the bridge](#topic-counsel): press **O** and each officer lays out a plan from the live fight, or toward a goal you name.
 - [Sharp drawing on Retina and 4K screens](#topic-display), with weapon light on the hulls.
 - [Orders in plain English](#topic-plain-english) with a language model; exact commands and short forms like `tor al` always run at once.
@@ -1024,7 +1025,7 @@ The page format is described in [Writing help pages](#topic-writing-help).
 
 | Key | Action |
 |---|---|
-| **Space** | Pause or resume. Orders still work while paused. |
+| **Space** | While the fight runs: take stock (stop it and read it on the map, with three tactics on keys 1 to 3); press again to go back to the fight. While paused: run. See [Taking stock](#topic-taking-stock). |
 | **[** and **]** | Slower or faster: 0.25×, 0.5×, 1×, 2×, 4×. One cycle is one second at 1×. |
 
 #### Helm
@@ -3571,6 +3572,27 @@ Word travels ahead of you. Ships that surrendered to you and were spared, and sh
 Prisoners stay in your brig from one stop to the next. In the Ready Room, **Hand over prisoners** passes them to a Starfleet transport, which leaves torpedoes and probes, and every 40 prisoners earns another reinforcement call. Or keep them, and offer them back over a hail ("leave now and we will return your people"): a captain is far readier to withdraw for that, and the prisoners are beamed back to their ship when they agree.
 
 See also: [Crew morale](#topic-morale), [Transporters and boarding](#topic-transport), [Bridge officers](#topic-crew), [Officers and language models](#topic-llm).
+
+<a id="topic-taking-stock"></a>
+
+### Taking stock
+
+*Press Space: the fight stops, the map shows the whole battle and what each enemy is doing, and your officers offer three tactics.*
+
+A fight moves fast. When you need to get a grip on it, press **Space**. The battle stops, and the map tells you what is going on:
+
+- **The whole fight comes into view.** The map eases out until every ship of ours and every enemy within reach is on it. When you go back to the fight, you get your own view back.
+- **Every enemy that matters gets a ring and a few words.** Red marks the most dangerous ships right now and amber the next ones. The words say what she is doing: *lining up torpedoes on us*, *closing on us, phasers in reach*, *alongside*, *going for Sirius*, *hull 30%, falling back*, *standing off*. In a crowded fight only the ships that matter get words.
+- **One line at the top left says how it is going.** It reads something like *Winning*, *Holding our own* or *Losing ground*, and adds *outgunned* when their side is stronger. Under it is how much damage our side dealt and took in the last half minute, and how many ships each side has. The bar shows the same split: our share in blue, theirs in red.
+- **Along the foot of the map are three tactics from your officers.** These are the same plans as their [counsel](#topic-counsel), each with its reason. The one under the pointer is drawn on the map as arrows: who would go for whom, who would pull back, and whom we would hail.
+
+Press **1**, **2** or **3**, or click a tactic, and it runs exactly as if you had typed its steps, and the fight resumes. Press **Space** again, or **Esc**, to go back to the fight with nothing changed.
+
+The read uses only what your sensors and officers know. A ship lost on sensors says so, and a ship you have not scanned gives only what her movements show.
+
+Space takes stock only while the fight is running. When the battle is paused (every battle starts paused), Space runs it, as before. With no ship under command, or once the battle is over, Space simply pauses and resumes. The **Pause** button below the map always pauses without taking stock.
+
+See also: [Counsel from the bridge](#topic-counsel), [Time, pause and quitting](#topic-time), [Keyboard and mouse](#topic-controls), [The sword and the mind](#topic-sword-and-mind).
 
 <a id="topic-counsel"></a>
 
