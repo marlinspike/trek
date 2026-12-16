@@ -19,3 +19,11 @@ func test_sizes_match_the_pygame_map() -> void:
 	assert_float(Art.art_px(330.0)).is_equal(4.0)              # fleet_art.art_px
 	assert_float(Art.hull_k(330.0, 0.01)).is_equal(0.3)        # never below 30 pixels on the map
 	assert_float(Art.hull_k(330.0, 1.0)).is_equal(3.3)
+
+
+func test_a_faint_wash_is_as_faint_as_pygame_s_over_the_dark_map() -> void:
+	# the map blends in linear light: Pygame's 18/255 over black is 7% of the colour; so is this, once shown
+	var w := Look.wash(Look.GOOD, 18.0 / 255.0)
+	assert_float(pow(w.a, 1.0 / 2.2)).is_equal_approx(18.0 / 255.0, 0.0001)
+	assert_float(w.a).is_less(0.01)
+	assert_float(Look.wash(Look.GOOD, 1.0).a).is_equal(1.0)

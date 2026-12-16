@@ -15,7 +15,7 @@ const SOLUTION_FLASH := 0.6
 
 
 static func _a(c: Color, alpha: float) -> Color:
-	return Color(c, clampf(alpha, 0.0, 255.0) / 255.0)
+	return Look.wash(c, clampf(alpha, 0.0, 255.0) / 255.0)      # in linear light, as faint as Pygame's
 
 
 ## Our ship under her cloak: her art, faint and sea-green, swaying in thin bands like air over hot metal.

@@ -146,15 +146,25 @@ def _first_battle(app: App, args: argparse.Namespace) -> tuple[BattleScene | Non
     return None, None
 
 
+def _run_cycles(scene: BattleScene, cycles: float) -> None:
+    """Let `cycles` of battle time pass, frame by frame. A slowed moment (a kill, a check-in) takes more frames, as
+    it would for the captain, so the battle reaches the same cycle a lockstep screen shows. A battle that stops
+    on its own (its end, a card that waits) is let go after four times the frames."""
+    scene.paused = False
+    end = scene.obs.time + cycles
+    for _ in range(int(cycles * 60 * 4) + 1):
+        if scene.obs.time >= end - 1e-6:
+            return
+        scene.update(1 / 60)
+
+
 def _stage(scene: BattleScene, args: argparse.Namespace) -> None:
     """Set a battle up for a screenshot: run its console lines and cycles, then open the overlay asked for."""
     scene.overlay = None
     for cmd in (args.console or "").split(";"):
         cmd = cmd.strip()
-        if cmd.startswith("@"):  # '@5' lets 5 cycles pass before the next command
-            scene.paused = False
-            for _ in range(int(float(cmd[1:]) * 60)):
-                scene.update(1 / 60)
+        if cmd.startswith("@"):  # '@5' lets 5 cycles of battle pass before the next command
+            _run_cycles(scene, float(cmd[1:]))
         elif cmd.startswith("key "):  # 'key q' presses Q, as the captain would
             import pygame
 
@@ -202,6 +212,10 @@ def _stage(scene: BattleScene, args: argparse.Namespace) -> None:
         scene.overlay = args.overlay
     if args.zoom:
         scene.cam.zoom = args.zoom
+    from .ui.wheel import OPEN_TIME, CommandWheel
+
+    if isinstance(scene.wheel, CommandWheel):  # the wheel opens as it is drawn: a still shows it opened, labels in
+        scene.wheel.age = max(scene.wheel.age, OPEN_TIME)
 
 
 def main(argv: list[str] | None = None) -> int:

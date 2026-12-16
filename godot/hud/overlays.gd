@@ -12,7 +12,8 @@ const BRIEF_W := 520.0
 const BRIEF_H := 132.0
 const END_PAUSE := 2.5            # seconds the last blast plays before Starfleet's assessment opens over it (battle_scene)
 
-var mode := ""                    # "" | brief | help | menu | starfleet | debrief | manual
+var mode := ""                    # "" | brief | help | menu | starfleet | debrief | manual | voices
+var voices: Dictionary = {}       # speech.page's answer: the Bridge voices page
 var map_rect := Rect2()           # the map, in this control's coordinates: the brief sits over its middle
 var starfleet: Dictionary = {}    # display.starfleet's answer
 var debrief: Dictionary = {}      # display.debrief's answer
@@ -71,6 +72,9 @@ func show_page(m: String) -> void:
 	if m == "manual":
 		manual.link = link
 		manual.open(null)
+	if m == "voices" and link != null:
+		voices = {}
+		_voices_call("speech.page", {})
 	if changed.is_valid():
 		changed.call(m)
 
@@ -148,6 +152,8 @@ func body(_y: float) -> void:
 			_debrief()
 		"manual":
 			draw_rect(Rect2(Vector2.ZERO, size), Color8(2, 5, 12, 200))
+		"voices":
+			_voices()
 	if not _toast.is_empty():
 		var words := str(_toast[0])
 		var w := width_of(words, 13) + 24
@@ -195,8 +201,8 @@ func _menu() -> void:
 	var w := r.size.x - 60
 	button(Rect2(x, r.position.y + 44, w, 34), "Resume", func() -> void: show_page(""), "", false, Look.FRIEND, 14)
 	button(Rect2(x, r.position.y + 88, w, 34), "Manual", func() -> void: open_manual(null), "", false, Look.FRIEND, 14)
-	button(Rect2(x, r.position.y + 132, w, 34), "Bridge voices", Callable(),
-		"The officers' voices are set on the Settings page for now", false, Look.FRIEND, 14, Callable(), false)
+	button(Rect2(x, r.position.y + 132, w, 34), "Bridge voices", func() -> void: show_page("voices"), "", false,
+		Look.FRIEND, 14)
 	button(Rect2(x, r.position.y + 176, w, 34), exit_label, _leave, "", false, Look.ALERT, 14)
 
 
@@ -327,3 +333,104 @@ func _debrief() -> void:
 	button(Rect2(r.end.x - 224, bottom, 200, 30), exit_label, _leave, "", false, Look.FRIEND, 13)
 	button(Rect2(r.end.x - 392, bottom, 160, 30), "Starfleet's assessment", func() -> void: show_page("starfleet"), "",
 		false, Look.FRIEND, 13)
+
+
+# ------------------------------------------------------------------ the Bridge voices page
+
+## Ask the game, and show the page it answers with (speech.page, speech.set, speech.recast, speech.uncast).
+func _voices_call(method: String, params: Dictionary) -> void:
+	link.request(method, params, func(a: Variant, _e: Variant) -> void:
+		if a is Dictionary:
+			voices = a)
+
+
+## The Bridge voices page (ui/battle/speech.py `_speech_page`): voices on or off, what is spoken, captains, volume
+## and pace, and each officer's and race's voice, recast with the arrows and heard with Hear.
+func _voices() -> void:
+	var s := voices
+	var r := _modal(minf(820.0, size.x - 40.0), minf(520.0, size.y - 40.0), "Bridge voices")
+	if s.is_empty():
+		return
+	var x := r.position.x + 24
+	var y := r.position.y + 40
+	var why: Variant = s.get("problem")
+	text(_cut("Your officers speak their readbacks, reports and proposals aloud, each in a voice cast for them.",
+		r.size.x - 48, 12), Vector2(x, y), Look.TEXT_DIM, 12)
+	y += 20
+	var engine := str(s.get("engine", ""))
+	var state := "ready" if why == null else str(why)
+	text(_cut(engine + ": " + state if engine != "" else state, r.size.x - 48, 12), Vector2(x, y),
+		Look.GOOD if why == null else Look.CAUTION, 12)
+	y += 28
+	var on := bool(s.get("enabled", false))
+	button(Rect2(x, y, 110, 26), "Voices on" if on else "Voices off",
+		func() -> void: _voices_call("speech.set", {"enabled": not on}), "Turn the officers' voices on or off", on,
+		Look.GOOD, 12)
+	var bx := x + 124
+	var tips := {"all": "Every line an officer says aloud", "orders": "Readbacks, proposals and warnings",
+		"urgent": "Only warnings"}
+	for m: Dictionary in s.get("modes", []):
+		var label := str(m["title"])
+		var bw := width_of(label, 11) + 20
+		var mode_name := str(m["mode"])
+		button(Rect2(bx, y, bw, 26), label, func() -> void: _voices_call("speech.set", {"speak": mode_name, "enabled": true}),
+			str(tips.get(mode_name, "")), str(s.get("speak", "")) == mode_name, Look.FRIEND, 11)
+		bx += bw + 4
+	var captains := bool(s.get("captains", true))
+	button(Rect2(bx + 10, y, 130, 26), "Captains speak" if captains else "Captains silent",
+		func() -> void: _voices_call("speech.set", {"captains": not captains}), "Enemy captains speak their hails too",
+		captains, Look.FRIEND, 11)
+	y += 36
+	var vol := float(s.get("volume", 0.8))
+	var rate := float(s.get("rate", 1.0))
+	for row: Array in [["Volume", "volume", vol, 0.1, 0.0, 1.0, "%d%%" % roundi(vol * 100.0)],
+			["Pace", "rate", rate, 0.05, float(s.get("rate_min", 0.7)), float(s.get("rate_max", 1.4)), "%.2f×" % rate]]:
+		var key: String = row[1]
+		var value: float = row[2]
+		var step: float = row[3]
+		var lo: float = row[4]
+		var hi: float = row[5]
+		text(str(row[0]), Vector2(x, y + 4), Look.TEXT_DIM, 12)
+		button(Rect2(x + 70, y, 26, 24), "−", func() -> void: _voices_call("speech.set", {key: snappedf(maxf(lo, value - step), 0.01)}),
+			"Less " + str(row[0]).to_lower(), false, Look.FRIEND, 12)
+		var shown := str(row[6])
+		text(shown, Vector2(x + 136 - width_of(shown, 13, "mono") / 2.0, y + 4), Look.TEXT, 13, "mono")
+		button(Rect2(x + 176, y, 26, 24), "+", func() -> void: _voices_call("speech.set", {key: snappedf(minf(hi, value + step), 0.01)}),
+			"More " + str(row[0]).to_lower(), false, Look.FRIEND, 12)
+		x += 260
+	x = r.position.x + 24
+	y += 40
+	var col_w := floorf((r.size.x - 48 - 20) / 2.0)
+	for i in 2:
+		var cx := x + i * (col_w + 20)
+		var cy := y
+		text("YOUR OFFICERS" if i == 0 else "ENEMY CAPTAINS", Vector2(cx, cy), Look.TEXT_FAINT, 11, "ui-semibold")
+		cy += 22
+		for part: Dictionary in s.get("officers" if i == 0 else "races", []):
+			if cy > r.end.y - 60:
+				break
+			cy = _cast_row(part, cx, cy, col_w)
+	text("Esc closes · ◀ ▶ recast and play a line · kept in config/settings.json (\"speech\") · also in Settings on the main menu",
+		Vector2(x, r.end.y - 28), Look.TEXT_FAINT, 11)
+
+
+func _cast_row(part: Dictionary, x: float, y: float, width: float) -> float:
+	var id := str(part["part"])
+	text(_cut(str(part.get("name", id)), 120, 13, "ui-medium"), Vector2(x, y + 3), Look.TEXT, 13, "ui-medium")
+	var voice := str(part.get("voice", "default"))
+	var mine := bool(part.get("mine", false))
+	var vx := x + 126
+	var vw := maxf(80.0, width - 126 - 92)
+	button(Rect2(vx, y, 22, 22), "◀", func() -> void: _voices_call("speech.recast", {"part": id, "step": -1}),
+		"The voice before", false, Look.FRIEND, 10)
+	var shown := _cut(voice, vw - 52, 12)
+	text(shown, Vector2(vx + 26 + (vw - 52) / 2.0 - width_of(shown, 12) / 2.0, y + 4), Look.CREW if mine else Look.TEXT_DIM, 12)
+	button(Rect2(vx + vw - 22, y, 22, 22), "▶", func() -> void: _voices_call("speech.recast", {"part": id, "step": 1}),
+		"The voice after", false, Look.FRIEND, 10)
+	button(Rect2(vx + vw + 6, y, 48, 22), "Hear", func() -> void: link.request("speech.hear", {"part": id}),
+		"%s: %s" % [str(part.get("title", "")), str(part.get("manner", ""))], false, Look.FRIEND, 11)
+	if mine:
+		button(Rect2(vx + vw + 58, y, 26, 22), "↺", func() -> void: _voices_call("speech.uncast", {"part": id}),
+			"Back to the voice cast for them", false, Look.FRIEND, 11)
+	return y + 26
+

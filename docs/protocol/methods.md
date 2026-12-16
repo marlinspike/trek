@@ -1,6 +1,6 @@
 # Game server methods
 
-Protocol version 8. Written by `python -m begin.remote.reference` from the server's own tables; don't edit by hand. README.md in this folder explains how a screen connects and what each kind of message is for; schema.json describes every value in a picture and in the news.
+Protocol version 9. Written by `python -m begin.remote.reference` from the server's own tables; don't edit by hand. README.md in this folder explains how a screen connects and what each kind of message is for; schema.json describes every value in a picture and in the news.
 
 ## What the server sends
 
@@ -26,7 +26,12 @@ These work with or without a battle. The screen records the captain and plays Pi
 
 | Method | Params | What it does |
 | --- | --- | --- |
+| `speech.hear` | `{part}` | say a line in their voice |
 | `speech.mute` | `{muted}` | the screen's mute: hush the officers' voices too |
+| `speech.page` | `{}` | the Bridge voices page: the switches, and each officer's and race's voice |
+| `speech.recast` | `{part, step}` | the voice before (-1) or after (1); it says a line; replies the page |
+| `speech.set` | `{enabled?, speak?, captains?, volume?, rate?}` | change them; replies the page |
+| `speech.uncast` | `{part}` | back to the voice cast for them; replies the page |
 | `voice.hear` | `{audio, kind?}` | a spoken order recorded (base64 of a 16 kHz mono WAV, kind order or test); replies {seconds}, and voice.heard follows |
 | `voice.ready` | `{}` | {enabled, engine, key, listen, problem}: whether spoken orders can be heard, and the push-to-talk key |
 
@@ -38,6 +43,7 @@ These work with or without a battle. The screen records the captain and plays Pi
 | `voice.note` | `{text, tone}` | the answer to `speak ...` or `voice ...` at the console, for the log |
 | `voice.ready` | `{enabled, engine, key, listen, problem}` | the voice settings changed |
 | `voice.listen` | `{seconds}` | `voice test`: record this long, then send it as voice.hear kind test |
+| `voice.page` | `{}` | `speak` alone at the console: open the Bridge voices page |
 
 ## Outside a battle: menus, settings, tours
 

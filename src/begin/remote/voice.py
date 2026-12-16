@@ -37,8 +37,9 @@ from typing import Any
 
 from ..session.news import News, Notice, Request, Voice
 from ..settings import Settings
+from ..speech import CAST, OFFICERS, RACES, SPEAK, SPEAK_TITLES, choices
 from ..speech.commands import SPEAK_HELP, speech_command, speech_summary
-from ..speech.settings import SpeechSettings
+from ..speech.settings import RATE_MAX, RATE_MIN, SpeechSettings
 from ..speech.speaker import Speaker
 from ..voice.commands import VOICE_HELP, voice_command, voice_summary
 from ..voice.engines import VoiceError, download_model, make_engine
@@ -157,6 +158,9 @@ class VoiceDesk:
     def _speak_command(self, val: object) -> None:
         s = SpeechSettings.from_dict(self.settings.speech)
         answer = speech_command(s, val)
+        if answer.what == "page":
+            self.notices.put(("voice.page", {}))      # `speak` alone: the Bridge voices page, as on Pygame
+            return
         if answer.what == "hush":
             self.speaker.stop()
             return
@@ -206,6 +210,63 @@ class VoiceDesk:
                 self._note(str(e), "caution")
 
         threading.Thread(target=work, daemon=True, name="voice-download").start()
+
+    # ------------------------------------------------------------ the Bridge voices page
+
+    def page(self, session: Any) -> JSON:
+        """What the Bridge voices page shows (ui/battle/speech.py `_speech_page`): the switches, and each part's voice."""
+        self._sync()
+        s = SpeechSettings.from_dict(self.settings.speech)
+        sp = self.speaker
+
+        def row(part: str) -> JSON:
+            cast = CAST[part]
+            name = session.officer_name(part) if session is not None and part in OFFICERS and part != "computer" \
+                else cast.title
+            return {"part": part, "name": name, "voice": sp.voice_for(part) or "default", "mine": part in s.cast,
+                    "title": cast.title, "manner": cast.manner}
+
+        return {"enabled": s.enabled, "speak": s.speak, "captains": s.captains, "volume": round(s.volume, 2),
+                "rate": round(s.rate, 2), "engine": sp.engine.title if sp.engine is not None else "",
+                "problem": sp.problem() if s.enabled else None,
+                "modes": [{"mode": m, "title": SPEAK_TITLES[m]} for m in SPEAK], "rate_min": RATE_MIN,
+                "rate_max": RATE_MAX, "officers": [row(p) for p in OFFICERS], "races": [row(p) for p in RACES]}
+
+    def _keep(self, s: SpeechSettings) -> None:
+        self.settings.speech = s.to_dict()
+        self._save()
+        self._sync()
+        if not s.enabled:
+            self.speaker.stop()
+
+    def set(self, values: dict[str, Any]) -> None:
+        s = SpeechSettings.from_dict(self.settings.speech)
+        for k, v in values.items():
+            setattr(s, k, v)
+        self._keep(s)
+
+    def recast(self, part: str, step: int) -> None:
+        """The voice before or after this part's, from the voices that suit them; it says a line in it."""
+        self._sync()
+        voices = choices(part, self.speaker.voices())
+        if not voices:
+            return
+        now = self.speaker.voice_for(part)
+        i = voices.index(now) if now in voices else -1
+        s = SpeechSettings.from_dict(self.settings.speech)
+        s.cast[part] = voices[(i + step) % len(voices)]
+        self._keep(s)
+        self.speaker.hear(part)
+
+    def uncast(self, part: str) -> None:
+        s = SpeechSettings.from_dict(self.settings.speech)
+        s.cast.pop(part, None)
+        self._keep(s)
+        self.speaker.hear(part)
+
+    def hear_part(self, part: str) -> None:
+        self._sync()
+        self.speaker.hear(part)
 
     # ------------------------------------------------------------ speaking
 
@@ -311,12 +372,71 @@ def _mute(v: VoiceDesk, session: Any, p: dict[str, Any]) -> JSON:
     return None
 
 
+def _part(p: dict[str, Any]) -> str:
+    part = p.get("part")
+    if not isinstance(part, str) or part not in CAST:
+        raise ParamError("'part' must be an officer, the computer or a race the page lists")
+    return part
+
+
+def _page(v: VoiceDesk, session: Any, p: dict[str, Any]) -> JSON:
+    _only(p)
+    return v.page(session)
+
+
+_SETTABLE: dict[str, Callable[[Any], bool]] = {
+    "enabled": lambda x: isinstance(x, bool), "captains": lambda x: isinstance(x, bool),
+    "speak": lambda x: x in SPEAK,
+    "volume": lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and 0.0 <= x <= 1.0,
+    "rate": lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and RATE_MIN <= x <= RATE_MAX,
+}
+
+
+def _speech_set(v: VoiceDesk, session: Any, p: dict[str, Any]) -> JSON:
+    for k, x in p.items():
+        check = _SETTABLE.get(k)
+        if check is None:
+            raise ParamError(f"unexpected {k}")
+        if not check(x):
+            raise ParamError(f"'{k}' can't be {x!r}")
+    v.set({k: float(x) if k in ("volume", "rate") else x for k, x in p.items()})
+    return v.page(session)
+
+
+def _recast(v: VoiceDesk, session: Any, p: dict[str, Any]) -> JSON:
+    _only(p, "part", "step")
+    step = p.get("step")
+    if step not in (-1, 1):
+        raise ParamError("'step' must be -1 or 1")
+    v.recast(_part(p), int(step))
+    return v.page(session)
+
+
+def _uncast(v: VoiceDesk, session: Any, p: dict[str, Any]) -> JSON:
+    _only(p, "part")
+    v.uncast(_part(p))
+    return v.page(session)
+
+
+def _hear_part(v: VoiceDesk, session: Any, p: dict[str, Any]) -> JSON:
+    _only(p, "part")
+    v.hear_part(_part(p))
+    return None
+
+
 VOICE: dict[str, VoiceMethod] = {
     "voice.hear": VoiceMethod(_hear, "{audio, kind?}: a spoken order recorded (base64 of a 16 kHz mono WAV, kind "
                                      "order or test); replies {seconds}, and voice.heard follows"),
     "voice.ready": VoiceMethod(_ready, "{}: {enabled, engine, key, listen, problem}: whether spoken orders can be "
                                        "heard, and the push-to-talk key"),
     "speech.mute": VoiceMethod(_mute, "{muted}: the screen's mute: hush the officers' voices too"),
+    "speech.page": VoiceMethod(_page, "{}: the Bridge voices page: the switches, and each officer's and race's voice"),
+    "speech.set": VoiceMethod(_speech_set, "{enabled?, speak?, captains?, volume?, rate?}: change them; replies "
+                                           "the page"),
+    "speech.recast": VoiceMethod(_recast, "{part, step}: the voice before (-1) or after (1); it says a line; "
+                                          "replies the page"),
+    "speech.uncast": VoiceMethod(_uncast, "{part}: back to the voice cast for them; replies the page"),
+    "speech.hear": VoiceMethod(_hear_part, "{part}: say a line in their voice"),
 }
 NOTICES: tuple[tuple[str, str], ...] = (
     ("voice.heard", "{kind, text, seconds}: what a recording said (kind order, test or error)"),
@@ -325,6 +445,7 @@ NOTICES: tuple[tuple[str, str], ...] = (
     ("voice.note", "{text, tone}: the answer to `speak ...` or `voice ...` at the console, for the log"),
     ("voice.ready", "{enabled, engine, key, listen, problem}: the voice settings changed"),
     ("voice.listen", "{seconds}: `voice test`: record this long, then send it as voice.hear kind test"),
+    ("voice.page", "{}: `speak` alone at the console: open the Bridge voices page"),
 )
 
 

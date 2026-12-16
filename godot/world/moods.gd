@@ -115,8 +115,8 @@ static func draw(ci: CanvasItem, marks_: Array, now: float, me: Variant, them: V
 		if not bool(m[2]):
 			ci.draw_circle(p + Vector2(8, 8), 3.0, Look.dim(colour(mood), 0.8))
 			continue
-		ci.draw_circle(p, 13.0, Color(Look.BG, 170.0 / 255.0))
-		ci.draw_arc(p, 13.0, 0.0, TAU, 32, Color(colour(mood), 110.0 / 255.0), 1.0, true)
+		ci.draw_circle(p, 13.0, Look.wash(Look.BG, 170.0 / 255.0))
+		ci.draw_arc(p, 13.0, 0.0, TAU, 32, Look.wash(colour(mood), 110.0 / 255.0), 1.0, true)
 		mark(ci, mood, p, 6.0, now)
 	if me == null or them == null or not (hailing or now - opened < WAVE_SECONDS):
 		return
@@ -127,10 +127,10 @@ static func draw(ci: CanvasItem, marks_: Array, now: float, me: Variant, them: V
 	if d > 1.0:
 		for i in 4:
 			var f := fmod(now * 0.7 + i / 4.0, 1.0)
-			ci.draw_arc(a.lerp(b, f), 5.0 + 6.0 * f, 0.0, TAU, 24, Color(col, 170.0 * sin(PI * f) / 255.0), 2.0, true)
+			ci.draw_arc(a.lerp(b, f), 5.0 + 6.0 * f, 0.0, TAU, 24, Look.wash(col, 170.0 * sin(PI * f) / 255.0), 2.0, true)
 		var n := int(d / 14.0)
 		for k in range(0, n, 2):
-			ci.draw_line(a.lerp(b, float(k) / n), a.lerp(b, float(k + 1) / n), Color(col, 60.0 / 255.0), 1.0)
+			ci.draw_line(a.lerp(b, float(k) / n), a.lerp(b, float(k + 1) / n), Look.wash(col, 60.0 / 255.0), 1.0)
 	for i in 3:
 		var f := fmod(now * 0.8 + i / 3.0, 1.0)
-		ci.draw_arc(b, 14.0 + 34.0 * f, 0.0, TAU, 32, Color(col, 150.0 * (1.0 - f) / 255.0), 2.0, true)
+		ci.draw_arc(b, 14.0 + 34.0 * f, 0.0, TAU, 32, Look.wash(col, 150.0 * (1.0 - f) / 255.0), 2.0, true)

@@ -17,56 +17,16 @@ Esc, a right-click or a click outside closes it.
 from __future__ import annotations
 
 import math
-import tomllib
-from dataclasses import dataclass, field
-from pathlib import Path
 
 import pygame
 
 from . import theme
 from .subtitles import STATION_COLOR, station_mark
 from . import gfx
+from ..console.wheels import WHEEL_FILE, Slice, fill, load_wheels
 
-WHEEL_FILE = Path(__file__).resolve().parent.parent / "content" / "data" / "wheel.toml"
 INNER, OUTER, RING = 36, 118, 176      # radii: the hub, the slices, the second ring
 OPEN_TIME = 0.14                       # seconds the wheel takes to open
-
-
-@dataclass
-class Slice:
-    label: str
-    line: str = ""
-    station: str | None = None
-    ring: list[Slice] = field(default_factory=list)
-
-
-def _slice(d: dict[str, object], station: str | None = None) -> Slice:
-    st = d.get("station", station)
-    raw = d.get("ring")
-    ring = raw if isinstance(raw, list) else []
-    return Slice(str(d.get("label", "?")), str(d.get("line", "")), str(st) if st else None,
-                 [_slice(r, str(st) if st else None) for r in ring if isinstance(r, dict)])
-
-
-def load_wheels(override: Path | None = None) -> dict[str, list[Slice]]:
-    """{'enemy': [...], 'ally': [...], 'own': [...]}: the captain's file wins, kind by kind."""
-    wheels: dict[str, list[Slice]] = {}
-    for path in (WHEEL_FILE, override):
-        if path is None or not path.exists():
-            continue
-        try:
-            data = tomllib.loads(path.read_text())
-        except (OSError, tomllib.TOMLDecodeError):
-            continue
-        for kind in ("enemy", "ally", "own"):
-            rows = data.get(kind)
-            if isinstance(rows, list) and rows:
-                wheels[kind] = [_slice(r) for r in rows if isinstance(r, dict)][:8]
-    return wheels
-
-
-def fill(line: str, ship: str, me: str, target: str | None) -> str:
-    return line.replace("{ship}", ship).replace("{me}", me).replace("{target}", target or ship)
 
 
 class CommandWheel:

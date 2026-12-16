@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "BEGIN : TREK game server protocol",
- "version": 8,
+ "version": 9,
  "picture": {
   "$ref": "#/$defs/Picture"
  },
@@ -624,6 +624,28 @@
       "minItems": 2,
       "maxItems": 2
      }
+    },
+    "wheels": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/WheelSlice"
+      }
+     }
+    },
+    "aim_groups": {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
     }
    },
    "required": [
@@ -637,7 +659,9 @@
     "dt",
     "tips",
     "styles",
-    "controls"
+    "controls",
+    "wheels",
+    "aim_groups"
    ],
    "additionalProperties": false
   },
@@ -6908,6 +6932,67 @@
     "urgent",
     "what",
     "kind"
+   ],
+   "additionalProperties": false
+  },
+  "WheelChoice": {
+   "type": "object",
+   "properties": {
+    "label": {
+     "type": "string"
+    },
+    "line": {
+     "type": "string"
+    },
+    "station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "label",
+    "line",
+    "station"
+   ],
+   "additionalProperties": false
+  },
+  "WheelSlice": {
+   "type": "object",
+   "properties": {
+    "label": {
+     "type": "string"
+    },
+    "line": {
+     "type": "string"
+    },
+    "station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ring": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/WheelChoice"
+     }
+    }
+   },
+   "required": [
+    "label",
+    "line",
+    "station",
+    "ring"
    ],
    "additionalProperties": false
   }

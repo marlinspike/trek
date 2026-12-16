@@ -14,6 +14,10 @@ from typing import TYPE_CHECKING
 from ..sim.ship import PDDoctrine, repair_words
 from .reports import morale_words
 
+
+AIM_GROUPS: tuple[str | None, ...] = (None, "shields", "power", "crew", "weapons", "propulsion", "sensors")
+"""What R steps the aim through, the whole ship first (both screens; the server sends it in the catalogue)."""
+
 if TYPE_CHECKING:
     from ..sim.rules import Rules
     from ..sim.ship import Ship
@@ -143,5 +147,5 @@ def pd_next(doctrine: PDDoctrine) -> tuple[PDDoctrine, PDDoctrine]:
     return nxt, PDDoctrine.BALANCED if doctrine == PDDoctrine.OFF else PDDoctrine.OFF
 
 
-__all__ = ["DAMAGE_TIP", "Line", "PD_CYCLE", "PD_TIP", "SHIELDS_TIP", "drives_tip", "morale", "pd_labels", "pd_next",
+__all__ = ["AIM_GROUPS", "DAMAGE_TIP", "Line", "PD_CYCLE", "PD_TIP", "SHIELDS_TIP", "drives_tip", "morale", "pd_labels", "pd_next",
            "power", "repairs", "torpedo_summary", "torpedoes", "tube_state"]

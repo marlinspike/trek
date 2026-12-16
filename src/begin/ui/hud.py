@@ -43,7 +43,7 @@ TONES: dict[str, theme.Color] = {   # the colours of core words' tones (console/
     "good": theme.GOOD, "caution": theme.CAUTION, "alert": theme.ALERT, "dim": theme.TEXT_DIM, "text": theme.TEXT,
     "repair": theme.REPAIR, "repair-dim": theme.dim(theme.REPAIR, 0.7),
 }
-SUB_GROUPS = [None, "shields", "power", "crew", "weapons", "propulsion", "sensors"]
+SUB_GROUPS = list(hud_words.AIM_GROUPS)   # what R steps the aim through (console/hud_words.py)
 
 
 class Panel:
