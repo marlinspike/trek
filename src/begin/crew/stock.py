@@ -444,7 +444,7 @@ def _goaded(t: Tactic, s: Situation, plans: list[Plan], head: str, tone: str,
         return "It is working, Captain: her blood is up, and she is coming headlong.", "good", spread
     if tone == "alert":
         return head, tone, nxt
-    return "Not yet, Captain: her blood isn't up. Give it time, or goad her again.", "caution", None
+    return "Not yet, Captain: she's angry, but not charging. Give it time, or goad her again.", "caution", None
 
 
 __all__ = ["CHECK_IN", "CheckIn", "HEADING_CONE", "Mark", "Note", "Tactic", "TacticView", "DUEL_CHECK_IN", "again", "begin", "check_in", "finished", "stretch", "plan_marks", "targets_of", "view", "Stock", "TACTICS", "WINDOW", "detail", "headline", "note_for", "take_stock"]

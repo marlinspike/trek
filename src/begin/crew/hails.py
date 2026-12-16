@@ -210,6 +210,8 @@ class Comms:
 
     def line(self, s: Ship, key: str, us: str) -> str:
         options = self._table(s.faction).get(key) or self.lines.get("default", {}).get(key) or []
+        if not s.mood.seen_lost:            # nobody lost yet: no line about avenging them
+            options = [o for o in options if "{lost}" not in str(o)] or list(options)
         if not options:
             return ""
         lost = disposition._names(s.mood.seen_lost[-2:]) if s.mood.seen_lost else "our ships"
