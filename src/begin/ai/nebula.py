@@ -29,8 +29,8 @@ from typing import TYPE_CHECKING
 from ..core.angles import bearing
 from ..sim.commands import Command, FireAtPoint, LaunchProbe, RunSilent
 from ..sim.observation import ContactView, Observation
-from ..sim.probing import Point, deep_point, reckon, search_points
-from ..sim.terrain import HIDDEN_AT, PROBE_LISTEN, Terrain
+from ..sim.probing import FAN_SPACING, Point, at_bearing, deep_point, reckon, search_points
+from ..sim.terrain import HIDDEN_AT, PROBE_LISTEN, PROBE_SIGHT, Terrain
 
 if TYPE_CHECKING:
     from ..core.rng import Rng
@@ -39,7 +39,12 @@ if TYPE_CHECKING:
 
 GAS_PROBE_EVERY = 0.75      # × a probe's listening time: how soon a captain sends a fresh spread after his last
 GAS_PROBE_WAIT = 8.0        # cycles a fix must be stale before a captain probes for her: he looks first, then probes
-SIDE_PROBES_MAX = 4         # sensor probes a side keeps listening at once: more is a waste of the magazine
+SIDE_PROBES_MAX = 6         # sensor probes a side keeps listening at once round the search: more is a waste
+SEARCH_AFTER = 8.0          # cycles before the search starts to widen beyond where she should be
+SEARCH_GROW = 120.0         # ... then its ring grows this much a cycle (she may crawl on, turn, or double back)
+SEARCH_MAX = 24000.0        # ... to at most this
+SEARCH_SWEEP = 4.0          # degrees a cycle each hunter's spot on the ring turns, so the ring is swept, not watched
+PROBE_APART = 6000.0        # a new probe goes no nearer than this to one of the side's that is already looking
 EDGE_STANDOFF = 2500.0      # how far outside the gas a captain who won't follow her in holds
 EDGE_STEP = 250.0           # step when walking a line to the edge of the gas
 EDGE_ARRIVED = 1500.0       # this close to his post at the edge, he waits there
@@ -123,9 +128,57 @@ def lurk_point(terrain: Terrain, sx: float, sy: float, tx: float, ty: float) -> 
     return p
 
 
-def sensor_probes_out(obs: Observation) -> int:
-    """Our side's sensor probes on their way to listen, or listening."""
-    return sum(1 for o in obs.ordnance() if o.friendly and o.kind == "probe" and (o.stop is not None or o.listening > 0))
+def _looking(obs: Observation) -> list[Point]:
+    """Where our side's sensor probes are looking (or on their way to look)."""
+    return [o.stop if o.stop is not None else (o.x, o.y) for o in obs.ordnance()
+            if o.friendly and o.kind == "probe" and (o.stop is not None or o.listening > 0)]
+
+
+def sensor_probes_out(obs: Observation, near: Point | None = None, reach: float = math.inf) -> int:
+    """Our side's sensor probes on their way to listen, or listening (only those within `reach` of `near`: a probe
+    she has long since left behind doesn't count against a fresh spread)."""
+    return sum(1 for p in _looking(obs) if near is None or math.hypot(p[0] - near[0], p[1] - near[1]) <= reach)
+
+
+def search_ring(terrain: Terrain, c: ContactView) -> tuple[Point, float]:
+    """Where the search for a ship lost in the gas centres (where she should be by now) and how wide it has grown:
+    the longer she is missing, the farther she may be from there."""
+    return reckon(terrain, c), min(SEARCH_MAX, SEARCH_GROW * max(0.0, c.age - SEARCH_AFTER))
+
+
+def ring_point(terrain: Terrain, centre: Point, r: float, angle: float) -> Point:
+    """The point on the search ring at `angle`, drawn in toward the centre until it is in the gas."""
+    k = r
+    while k > 0.0:
+        p = at_bearing(centre[0], centre[1], angle, k)
+        if terrain.gas(*p) > 0.0:
+            return p
+        k -= 1000.0
+    return centre
+
+
+def hunt_points(terrain: Terrain, c: ContactView, taken: list[Point], n: int, turn: float) -> list[Point]:
+    """[E] Up to `n` places for sensor probes after a ship lost in the gas: where she should be and either side of her
+    track at first, then round the widening search ring and half way in, none near a probe already looking."""
+    centre, r = search_ring(terrain, c)
+    if r < FAN_SPACING:
+        cands = search_points(terrain, c)
+    else:
+        cands = [ring_point(terrain, centre, rr, turn + a) for rr in (r, r * 0.5) for a in range(0, 360, 60)]
+    out: list[Point] = []
+    for p in cands:
+        if len(out) >= n:
+            break
+        if all(math.hypot(p[0] - q[0], p[1] - q[1]) >= PROBE_APART for q in (*taken, *out)):
+            out.append(p)
+    return out
+
+
+def hunter_rank(obs: Observation, ship: Ship) -> tuple[int, int]:
+    """This ship's place among her side's ships that can move, and how many there are: each takes its own part of a
+    search."""
+    ids = sorted(s.id for s in obs.own_ships() if not s.cls.is_base)
+    return (ids.index(ship.id) if ship.id in ids else 0), max(1, len(ids))
 
 
 def has_sensor_probe(obs: Observation, ship: Ship) -> bool:
@@ -179,13 +232,17 @@ class GasTactics:
             plan = ("going in after her" if g.follow else
                     "blood up: going in after her" if self._lured(ship) and follow >= 0 else "holding off the edge")
             self._log(obs, f"{c.label} lost in the gas: {plan}")
-        px, py = reckon(obs.terrain(), c)
-        brg = bearing(px - ship.x, py - ship.y)
+        centre, r = search_ring(obs.terrain(), c)
+        brg = bearing(centre[0] - ship.x, centre[1] - ship.y)
         if follow >= 0 and (g.follow or self._lured(ship) or obs.gas(ship.x, ship.y) >= HIDDEN_AT):
-            # in the gas already, or going in: to where she should be, at whatever the gas allows
-            if math.hypot(px - ship.x, py - ship.y) < 1500.0:
+            # in the gas already, or going in: each hunter sweeps his own part of the widening ring round where she
+            # should be, at whatever the gas allows
+            k, n = hunter_rank(obs, ship)
+            turn = 360.0 * k / n + SEARCH_SWEEP * obs.tick / obs.rules.ticks_per_cycle
+            px, py = ring_point(obs.terrain(), centre, r, turn) if r > 1500.0 else centre
+            if math.hypot(px - ship.x, py - ship.y) < 1000.0:
                 return self._helm(obs, ship, ship.course + 30.0, 1.0)
-            return self._helm(obs, ship, brg, self.combat_speed(ship, obs))
+            return self._helm(obs, ship, bearing(px - ship.x, py - ship.y), self.combat_speed(ship, obs))
         ex, ey = edge_point(obs.terrain(), ship.x, ship.y, c.x, c.y)
         d = math.hypot(ex - ship.x, ey - ship.y)
         if d <= EDGE_ARRIVED:
@@ -213,14 +270,17 @@ class GasTactics:
         tpc = obs.rules.ticks_per_cycle
         if obs.tick - g.probed < GAS_PROBE_EVERY * PROBE_LISTEN * tpc or c.age < GAS_PROBE_WAIT:
             return []
-        out = sensor_probes_out(obs)
+        centre, r = search_ring(obs.terrain(), c)
+        out = sensor_probes_out(obs, centre, r + 2.0 * PROBE_SIGHT)
         loaded = [i for i, lch in enumerate(ship.launchers) if lch.loaded is not None]
         if out >= SIDE_PROBES_MAX or not loaded or not has_sensor_probe(obs, ship):
             return []
         g.probed = obs.tick                    # one look either way: a captain who won't, won't for a while
         if self.rng.unit() > p.doctrine.probe_use + p.competence * 0.5:
             return []
-        points = tuple(search_points(obs.terrain(), c))[:min(len(loaded), SIDE_PROBES_MAX - out)]
+        k, n = hunter_rank(obs, ship)
+        points = tuple(hunt_points(obs.terrain(), c, _looking(obs), min(len(loaded), SIDE_PROBES_MAX - out),
+                                   360.0 * k / n / 6.0 + 30.0 * (obs.tick // round(PROBE_LISTEN * tpc) % 2)))
         if not points:
             return []
         self._log(obs, f"sensor probes x{len(points)} into the gas after {c.label}")

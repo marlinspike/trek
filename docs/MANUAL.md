@@ -2750,7 +2750,7 @@ The enemy is as blind in the gas as you are, and each navy deals with that its o
 Whatever navy, a fix changes things. The moment one of their probes or a glimpse finds you, they know where you hide, and any captain willing to enter the gas comes in after you. A captain hiding in the gas runs silent and holds his fire, unless you blunder within phaser range of him: then he takes the shot.
 
 - **Their probes give them away.** Science calls it when enemy sensor probes come into the gas while you are hidden. A probe on its way to listen shows on the map as a diamond; once stopped, it is hard to see. Move off before it settles, or go silent so that it must all but touch you.
-- **Don't wait where you went in.** Their probes aim at where you should be by now, along your last track. A turn once you're out of sight, and a crawl, beats a straight run.
+- **They don't give up.** Their probes aim at where you should be by now, along your last track, and the longer you stay missing the wider they search, each ship sweeping its own part of the gas. Sitting still at warp 1 only buys time: they will find you. Go silent, turn once you're out of sight, or use the time to strike first.
 - **A beaten enemy in the gas isn't gone.** Probe for him before he slips out the far side.
 
 The **Shroud** battle puts four Klingon battle cruisers against the Enterprise beside the Devron nebula.

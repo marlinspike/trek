@@ -188,3 +188,42 @@ def test_science_calls_enemy_probes_coming_into_the_gas(content) -> None:  # typ
         w.step()
         said += [e.text for e in w.step_events if isinstance(e, Message) and "sensor probes into the gas" in e.text]
     assert said and all(t.startswith("Science:") for t in said)
+
+
+def test_the_search_widens_and_new_probes_keep_clear_of_old_ones() -> None:
+    from types import SimpleNamespace
+
+    from begin.ai.nebula import PROBE_APART, SEARCH_MAX, hunt_points, search_ring
+
+    t = Terrain.of([ROUND])
+    fresh = SimpleNamespace(x=30000.0, y=0.0, vx=0.0, vy=0.0, age=5.0, visible=False)
+    stale = SimpleNamespace(x=30000.0, y=0.0, vx=0.0, vy=0.0, age=120.0, visible=False)
+    assert search_ring(t, fresh)[1] == 0.0
+    assert 0.0 < search_ring(t, stale)[1] <= SEARCH_MAX
+    pts = hunt_points(t, stale, taken=[(30000.0, 0.0)], n=4, turn=0.0)   # type: ignore[arg-type]
+    assert len(pts) == 4 and all(t.gas(*p) > 0.0 for p in pts)
+    assert all(math.hypot(p[0] - 30000.0, p[1]) >= PROBE_APART for p in pts)
+    assert all(math.hypot(p[0] - q[0], p[1] - q[1]) >= PROBE_APART for i, p in enumerate(pts) for q in pts[:i])
+
+
+def test_hunters_keep_after_her_when_she_is_lost_again(content) -> None:  # type: ignore[no-untyped-def]
+    """The Shroud with only 'hide': once found and lost again, the Klingons keep hunting her down (Mac run 1 found them
+    circling one spot while she drifted away)."""
+    from begin.presets import load_presets
+
+    shroud = next(p for p in load_presets() if p.id == "the-shroud")
+    b = build_battle(content, shroud.setup(seed=8202))
+    w = b.world
+    me = w.ships[b.player_ship_id]
+    _order(w, me, "hide")
+    seen = lost_again = refound = False
+    for _ in range(int(400 * w.rules.ticks_per_cycle)):
+        w.step()
+        v = w.is_visible(1, me.id)
+        if seen and not v and w.time > 65:
+            lost_again = True
+        if lost_again and v:
+            refound = True
+            break
+        seen = v
+    assert lost_again and refound
