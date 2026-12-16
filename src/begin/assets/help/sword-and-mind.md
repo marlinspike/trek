@@ -79,13 +79,14 @@ Not every fight should be fought to the end. A beaten crew can be talked into su
 
 ### Against Klingons
 
-They will come to you. Most Klingon captains charge: a run to point-blank range, a massive volley, a break to recharge, and then they come again.
+They want to come to you, and they will once they are angry or your tubes are down. Most Klingon captains charge: a run to point-blank range, a massive volley, a break to recharge, and then they come again. A cool-headed one waits at the edge of your guns for your tubes to fall first.
 
 - Meet the charge with a full torpedo salvo fired early, while they are still beyond your minimum range.
 - Turn a fresh shield into the alpha strike.
 - Punish the break with phasers as they turn away and show you a new shield.
 - Their point defense is trigger-happy, so **bait** it: one torpedo first, the salvo a cycle later.
-- Watching their friends die makes them angry, not afraid. Expect the survivors to come for you.
+- Watching their friends die makes them angry, not afraid. Expect the survivors to come for you, tubes working as they come: an angry Klingon fires heavier salvos, sooner, and one whose hull is nearly gone fires everything left.
+- **They fight as a pack.** Hurt one badly and the others turn on the ship that did it. That draws them off a hurt escort of yours, or into your torpedo spread.
 - **Their temper is their flaw.** A Klingon hit again and again from beyond her own guns' reach takes it as an insult, and a taunt over a hail stings worse. Angry enough, her captain goes **headlong** at the ship they blame: flat out, straight in, no dodging, no fresh shield turned toward you, no breaking off to recharge. The map marks her with a flame trailing two chevrons, Worf calls it, and Take stock says *coming headlong, not dodging*. A ship on a straight line is the easiest torpedo shot there is: meet her with full spreads all the way in, and take her weapons before she arrives. She still arrives fast and angry, with every bank charged, so don't bait one you can't stop. Worf offers it as a tactic: **Goad the Gargoyle into a charge**.
 - Held off at torpedo range, a Klingon who wants you close stops weaving and runs you down flat out, so a faster ship can't simply be kept away.
 - Don't demand a surrender. Offer a way to **withdraw** with honour.
@@ -95,6 +96,7 @@ They will come to you. Most Klingon captains charge: a run to point-blank range,
 
 They decide when you see them.
 
+- **One sure strike.** A Romulan fires late and seldom: a single plasma round when the hit is near certain, and the rest kept back for a moment that counts. A shield of yours failing toward her is that moment, so keep a fresh one turned her way.
 - **Make the plasma fly far.** Plasma homes in but fades as it travels, so open the range and keep it open. Every unit it flies is damage it loses.
 - **They are patient.** A Romulan under the cloak closes unseen and waits for an opening: a shield toward her failing, your hull hurt, or your ship turning to leave. Only then, or once she is close in, or when her patience runs out, does she show herself and strike. So an opening can be offered. Turn away as if you're leaving and she strikes early, from far out, where her plasma has faded by the time it reaches you. Spock offers it as a tactic: **Draw the Talon out**.
 - **Fan the tachyon detectors.** Spock and Seven build three at a time. `tachyon spread` fires them all around where she should be by now, one on her track and one to each side ([[tachyon]]).
@@ -109,6 +111,8 @@ They are fast, brittle and not here to die.
 
 - **They want an easy prize.** Pirates go for the smallest or most hurt ship in reach before the strongest one, so your escorts and your hurt allies draw them, not the Dreadnought. Put yourself between them and their prize, and they have to come through you.
 - **No prize is worth dying for.** A pirate whose hull is half gone breaks off and leaves the field. Hurt them quickly and they scatter; they don't fight to the last.
+- **Trigger-happy.** Orions fire early, from far out, a tube or two at a time, so their rounds are spread thin and easy to stop. Corner one and she fires everything left at once.
+- **No loyalty.** An Orion leaves a hurt partner to take it rather than come to her aid. Hurt one badly and the pack thins around her.
 - They raid: in, one volley, and out. Don't race after them and burn your drives. Hold a central position and let them come.
 - Against fast ships, use the fastest torpedo you have, a wider proximity and a fan.
 - **Aim at the engines** of a runner and the chase is over.

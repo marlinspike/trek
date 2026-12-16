@@ -36,6 +36,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Iterable
 
+from ..content.schema import FireHabit
 from ..core.angles import ang_dist, bearing, norm360
 from ..core.rng import Rng
 from ..sim.commands import (
@@ -107,12 +108,20 @@ AI_STRIKE_CLOSE = 1.6            # [E] × her phaser range: this close in she st
 AI_HEADLONG_CLOSE = 0.7          # × our phaser range: inside it a headlong captain presses in as any would
 AI_PRIZE_RANGE = (0.25, 4.0)     # [E] limits on how much a greedy raider favours a ship for being smaller than hers
 AI_GREED_BREAK = 0.5             # [E] hull fraction below which a greedy raider breaks off: no prize is worth dying for
+AI_AID_REACH = 1.5               # [E] × her phaser reach: a friend this close to her is one she can hurt
+AI_AID_HURT = 0.3                # [E] hull lost before a friend is in trouble
+AI_AID_PULL = 4.0                # [E] × the navy's `aid` × the friend's hull lost: the pull toward (or away from) her
+AI_AID_FLOOR = 0.2               # [E] the least a mercenary will think of a ship beating up a friend
+AI_LURED_ANGER = 0.75           # [E] anger × the navy's rage at which a hot-blooded captain forgets the face-off
 AI_STANDOFF_MARGIN = 2.0         # [E] × her phaser range: where a Starfleet torpedo ship holds an armed enemy
 AI_HOLD_OFF_MARGIN = 1.6         # [E] × her phaser range: where a Starfleet ship with an empty magazine waits
 AI_FINISHERS = 2                 # [E] Starfleet ships that go in close to finish one weakened enemy; the rest cover
 AI_FINISH_PICK = 3.0             # [E] × target score for a weakened enemy, to a Starfleet ship with nothing to stand off with
-AI_SPARE_VOLLEYS = 8             # [E] full volleys' worth in the magazine below which Starfleet spaces its salvos
-AI_SALVO_SPACING = 8.0           # [E] seconds between a Starfleet ship's salvos once its magazine is short
+AI_FIRE_CLOSE = 1.5              # [E] × her phaser range: inside it a captain spends the torpedoes kept in reserve
+AI_FIRE_PILE = 50.0              # [E] torpedo pressure on her above which a captain with a fire habit waits
+AI_FIRE_ANGER_SHARE = 0.5       # [E] share of the navy's fury that anger short of blood-up can bring out
+AI_FIRE_HEAT_QUICKEN = 0.6       # [E] at full heat the salvos come this much sooner (never at every reload)
+AI_FIRE_ANGRY_OPEN = 0.9         # [E] share of the envelope an angry or desperate captain fires from, whatever the habit
 AI_KITE_MARGIN = 1.3             # × an enemy's phaser range: a torpedo boat keeps at least this far out
 AI_SHIELD_BACK_OFF = 35.0        # % effective on the shield facing the enemy: below it, turn a fresh one toward it
 # [E] an ally told (through the flagship's own orders) to disable a ship, not destroy her: Federation captains always
@@ -502,6 +511,9 @@ class AICaptain:
                 from ..crew.objectives import weakened
                 if weakened(c, obs):
                     score *= AI_FINISH_PICK      # [E] nothing left to stand off with: go where the finish is
+            aid = self.personality.doctrine.aid
+            if aid != 0.0:
+                score *= self._aid_weight(obs, ship, c, aid)
             greed = self.personality.doctrine.greed
             if greed > 0 and c.cls is not None and not c.cls.is_base:
                 # [E] a raider's eye: the smaller and more hurt the ship, the better the prize
@@ -514,6 +526,23 @@ class AICaptain:
                     and o.distance_to(c.x, c.y) < AI_SCREEN_RANGE for o in obs.hostile_contacts()):
                 score *= AI_BASE_SCREENED
         return score
+
+    @staticmethod
+    def _aid_weight(obs: Observation, ship: Ship, c: ContactView, aid: float) -> float:
+        """[E] A friend hurt and under her guns: a loyal navy turns to that ship's aid (Starfleet leaves no one behind,
+        Klingons fight as a pack), a mercenary one sheers away from her and lets the friend take it (Orions).
+        The worse the friend is hurt, the stronger the pull either way."""
+        reach = (c.cls.banks_range if c.cls is not None else 2200.0) * AI_AID_REACH
+        worst = 0.0
+        for o in obs.own_ships():
+            if o.id == ship.id or not o.alive or o.structure_max <= 0:
+                continue
+            hurt = 1.0 - o.structure / o.structure_max
+            if hurt >= AI_AID_HURT and math.hypot(o.x - c.x, o.y - c.y) < reach:
+                worst = max(worst, hurt)
+        if worst <= 0.0:
+            return 1.0
+        return max(AI_AID_FLOOR, 1.0 + aid * AI_AID_PULL * worst)
 
     def _relay_aim(self, obs: Observation, c: ContactView | None) -> str | None:
         """[E] A competent captain held in a hive ship's tractor beam aims at the emitter; one who knows where her
@@ -728,7 +757,7 @@ class AICaptain:
             spec = obs.content.torpedoes[ship.tubes[loaded[0]].loaded.ordnance]  # type: ignore[union-attr]
             lo, hi = torpedo_envelope(ship, c.x, c.y, c.vx, c.vy, spec.velocity, spec.arm_time,
                                       spec.max_time_fuse, obs.rules.units_per_warp)
-            if lo <= d <= hi * (0.6 + 0.3 * p.competence):
+            if lo <= d <= hi * self._opens_at(ship, c):
                 pressure = obs.torpedo_pressure(c.id)
                 op_tubes = sum(1 for t in ship.tubes if t.intact)
                 tmax = c.cls.max_warp if c.cls is not None else 6.0
@@ -743,17 +772,9 @@ class AICaptain:
                 else:
                     volley = op_tubes // 2
                 tol = (12.0 + (AI_JINK_LEAD_OFFSET if pressure > 80 else 0.0)) / 2.0
-                if (p.doctrine.standoff > 0 and ship.torps_remaining < op_tubes * AI_SPARE_VOLLEYS
-                        and not obs.is_hive(c.id)):      # a hive ship asleep is everything at once
-                    # [E] Starfleet spaces its salvos once the magazine is short (Begin's escorts empty theirs in a
-                    # minute): half the tubes at a time, and not again for a while unless her shield toward us is
-                    # down, so the torpedoes last the fight and the ship can keep standing off
-                    gap = (obs.tick - self.last_salvo) * obs.rules.dt
-                    from ..crew.objectives import facing_sector, open_shields
-                    toward = facing_sector(c, ship.x, ship.y) in open_shields(c, obs.rules.shield_gap)
-                    volley = max(1, (op_tubes + 1) // 2) if volley > 1 else volley
-                    if gap < AI_SALVO_SPACING and not toward:
-                        volley = 0
+                habit = self._habit()
+                if habit is not None and not obs.is_hive(c.id):    # a hive ship asleep is everything at once
+                    volley = self._measured(obs, ship, c, d, op_tubes, volley, habit, len(loaded))
                 volley = min(volley, len(loaded))  # fire what is loaded rather than wait for a full volley
                 blocked = volley > 0 and self._friendly_blocks(obs, ship, brg, hi, tol)
                 if blocked:
@@ -788,6 +809,70 @@ class AICaptain:
                 out.append(self._cmd(LaunchProbe, ship, launchers=(loaded_p[0],), target=c.id))
                 self._log(obs, f"probe at {c.label}")
         return out
+
+    def _habit(self) -> FireHabit | None:
+        """[E] The torpedo fire discipline this captain keeps: their navy's."""
+        return self.personality.doctrine.fire
+
+    @staticmethod
+    def _heat(ship: Ship, habit: FireHabit) -> float:
+        """[E] How far temper has thrown the fire discipline away, × the navy's fury: all of it once their blood is up
+        (headlong at the ship they blame), and up to half of it as anger rises past the middle. (Anger alone ran to 0.9
+        across a whole Klingon line inside 40 seconds of Fleet Action; at full fury that was the hailstorm again.)"""
+        if ship.mood.headlong:
+            return habit.fury
+        return habit.fury * AI_FIRE_ANGER_SHARE * max(0.0, ship.mood.anger - 0.5) / 0.5
+
+    @staticmethod
+    def _desperate(ship: Ship, habit: FireHabit) -> bool:
+        """[E] Hurt past the navy's breaking point: everything left goes, as fast as the tubes load."""
+        return habit.desperate > 0 and ship.structure < ship.structure_max * habit.desperate
+
+    def _opens_at(self, ship: Ship, c: ContactView) -> float:
+        """[E] Share of the torpedo envelope inside which this captain fires. Begin's rule (0.6 to 0.9 by competence)
+        for a navy with no habit; otherwise the navy's trigger (Orions early, Romulans late, Starfleet when a hit is
+        likely), a little further for a sharper captain, and from far out once angry or desperate."""
+        p = self.personality
+        habit = self._habit()
+        if habit is None:
+            return 0.6 + 0.3 * p.competence
+        reach = min(0.95, habit.open * (0.85 + 0.3 * p.competence))
+        if self._desperate(ship, habit) or self._heat(ship, habit) >= 0.5:
+            reach = max(reach, AI_FIRE_ANGRY_OPEN)
+        return reach
+
+    def _measured(self, obs: Observation, ship: Ship, c: ContactView, d: float, op_tubes: int, volley: int,
+                  habit: FireHabit, loaded: int | None = None) -> int:
+        """[E] The navy's fire discipline in place of Begin's volley rule (Reuben, 2026-12-16: "space battles aren't
+        hailstorms of torpedoes"; ships carry a few dozen rounds, and each race fires by its nature). An ordinary
+        salvo is the habit's share of the tubes, no sooner than its spacing, never while one of ours is still on its
+        way to her, only once the whole salvo is loaded, and the last `reserve` of the magazine is kept for a moment that counts. A full salvo goes at once
+        through a shield that is down toward us (if the navy fights that way), or at a weakened ship. Anger widens
+        and quickens the salvos; a captain past their breaking point fires everything as fast as it loads. Begin's
+        `volley` (0: a roll held this one back) still stands for an ordinary salvo."""
+        from ..crew.objectives import facing_sector, open_shields, weakened
+        p = self.personality
+        if self._desperate(ship, habit):
+            return op_tubes
+        heat = self._heat(ship, habit)
+        toward = facing_sector(c, ship.x, ship.y) in open_shields(c, obs.rules.shield_gap)
+        moment = (toward and habit.opening * (0.5 + p.competence) >= 0.5) or weakened(c, obs)
+        size = max(1, round(op_tubes * min(1.0, habit.volley + heat * (1.0 - habit.volley))))
+        if moment:
+            return op_tubes
+        if volley <= 0 or obs.torpedo_pressure(c.id) > AI_FIRE_PILE:
+            return 0            # a salvo is already on its way to her: let it land (point defense eats a stream)
+        volley = size           # the habit sizes the salvo, not Begin's pressure rule (that left mostly single rounds)
+        if loaded is not None and loaded < size:
+            return 0            # wait until the whole salvo is loaded: tubes that fire as each one loads make a stream
+        gap = (obs.tick - self.last_salvo) * obs.rules.dt
+        if gap < habit.spacing * (0.75 + 0.5 * p.discipline) * (1.0 - AI_FIRE_HEAT_QUICKEN * heat):
+            return 0
+        reach = (c.cls.banks_range if c.cls is not None else 2200.0) * AI_FIRE_CLOSE
+        kept = math.ceil(ship.cls.torps_carried * habit.reserve)
+        if ship.torps_remaining <= kept and d > reach and heat < 0.5:
+            return 0            # the reserve waits for her to come close or open up
+        return volley
 
     def _snap_count(self, obs: Observation, ship: Ship, c: ContactView, charged: list[int], n: int,
                     any_captain: bool = False) -> int:
@@ -1299,6 +1384,38 @@ class AICaptain:
                 return True, styled
         return False, None
 
+    def _lured(self, ship: Ship) -> bool:
+        """[E] A hot-blooded captain drawn into the fight they want: their blood up (headlong), or anger past the
+        point where the navy's discipline holds (Klingons, said Reuben, "would just be lured into a fight")."""
+        rage = self.personality.doctrine.rage
+        return ship.mood.headlong or (rage > 0 and ship.mood.anger * rage >= AI_LURED_ANGER)
+
+    @staticmethod
+    def _worth_closing(obs: Observation, ship: Ship, c: ContactView) -> bool:
+        """[E] Closing on her costs little: she is weakened, or her torpedo tubes are out and our phasers are a match
+        for hers (a Klingon with no tubes left still brings her phasers to the knife fight)."""
+        from ..crew.objectives import torpedoes_spent, weakened
+        return weakened(c, obs) or (torpedoes_spent(c) and AICaptain._phasers_match(ship, c))
+
+    @staticmethod
+    def _phasers_match(ship: Ship, c: ContactView) -> bool:
+        """[E] Our working banks at least a match for hers at knife range, as far as our scans show hers."""
+        if c.cls is None:
+            return False
+        ours = sum(1 for b in ship.banks if b.intact) * ship.cls.banks_charge
+        theirs = c.cls.banks
+        if c.scan is not None:
+            hit = sum(1 for sid, dmg in c.scan.subsystems.items() if sid.rstrip("0123456789") == "phaser" and dmg > 0)
+            theirs = max(0, theirs - hit)
+        return ours >= theirs * c.cls.banks_charge
+
+    def _holds_faceoff(self, ship: Ship) -> bool:
+        """[E] Does this captain keep to the face-off (stand off at torpedo range while she is armed, and close only
+        once she is weakened or her tubes are out)? The navy's habit (doctrine `standoff`, 0..1) weighed by the
+        captain's own discipline, until anger lures a hot-blooded one in."""
+        p = self.personality
+        return p.doctrine.standoff * (0.5 + p.discipline) >= 0.5 and not self._lured(ship)
+
     def _dominance(self, ship: Ship, c: ContactView, p: Personality) -> tuple[float, float]:
         """How far our phasers and our torpedoes outclass hers, each weighted by the navy's taste for it."""
         bias = p.doctrine.weapon_bias
@@ -1320,14 +1437,15 @@ class AICaptain:
         whether a knife fight is acceptable."""
         armed_us = ship.torps_remaining + sum(t.loaded is not None for t in ship.tubes) > 0 and tp_dom > 0
         self.holding_off = False
-        if p.doctrine.standoff > 0 and c.cls is not None and c.cls.banks:
-            from ..crew.objectives import clear_to_finish, disabled, weakened
+        if self._holds_faceoff(ship) and c.cls is not None and c.cls.banks:
+            from ..crew.objectives import clear_to_finish, disabled
             if obs.is_hive(c.id):
                 if armed_us and not disabled(c, "weapons", obs):
                     return min(ph_dom, tp_dom * 0.5), False     # a hive ship: Starfleet stands off, no more
                 return self._weigh_odds(obs, ship, c, p, ph_dom, tp_dom)
-            if weakened(c, obs) and self._finishers(obs, ship, c) < AI_FINISHERS and clear_to_finish(c, obs):
-                # [E] she is opened up and crippled: close and finish her with phasers (and boarders)
+            if (self._worth_closing(obs, ship, c) and self._finishers(obs, ship, c) < AI_FINISHERS
+                    and clear_to_finish(c, obs)):
+                # [E] she is opened up and crippled, or her tubes are out so closing costs little: in with phasers
                 return max(ph_dom, tp_dom * 2.0, 1.0), True
             if armed_us:
                 # [E] Starfleet stands off while she can answer: tubes from outside her reach, no knife fight
@@ -1369,9 +1487,11 @@ class AICaptain:
         if self.smart and c.cls is not None and c.cls.banks:
             # [E] a torpedo boat keeps outside the reach of the target's banks
             standoff = max(standoff, min(c.cls.banks_range * AI_KITE_MARGIN, hi * 0.6))
-            if p.doctrine.standoff > 0 and not obs.is_hive(c.id):
-                # [E] Starfleet holds well outside her reach, as our own helm does (crew/helm.STANDOFF_MARGIN)
-                standoff = max(standoff, min(c.cls.banks_range * AI_STANDOFF_MARGIN, hi * 0.8))
+            if self._holds_faceoff(ship) and not obs.is_hive(c.id):
+                # [E] a disciplined navy holds well outside her reach (Starfleet as our own helm does,
+                # crew/helm.STANDOFF_MARGIN; each race at its own face-off distance, doctrine `faceoff`)
+                margin = p.doctrine.faceoff or AI_STANDOFF_MARGIN
+                standoff = max(standoff, min(c.cls.banks_range * margin, hi * 0.8))
         # [E] a faster enemy cannot be held off, and one already inside phaser reach must be fought there:
         # turning away only shows it the weaker shields and the tubes' blind arcs
         faster = c.cls is not None and c.cls.max_warp >= ship.max_attainable_warp
@@ -1440,6 +1560,8 @@ class AICaptain:
                     return None
                 if style == "charge" and not self._charge_worth_it(obs, ship, c):
                     return None
+                if style == "charge" and self._holds_faceoff(ship) and not self._worth_closing(obs, ship, c):
+                    return None                            # [E] still disciplined, and her tubes still dangerous
                 if style == "raid" and c.cls is not None and ship.max_attainable_warp < c.cls.max_warp * 0.95:
                     return None                            # a raider needs the legs to get away again
                 self._phase(obs, ship, "run_in", "charging in for an alpha strike" if style == "charge"

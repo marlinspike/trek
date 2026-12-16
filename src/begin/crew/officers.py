@@ -28,7 +28,7 @@ from typing import Iterable
 
 from ..ai.captain import AI_KNIFE_FIGHT_RANGE, AICaptain
 from ..ai.personality import Personality
-from ..content.schema import ContentDB
+from ..content.schema import ContentDB, FireHabit
 from ..core.rng import Rng
 from ..sim.allies import AllyStanding
 from ..sim.away import TASKS
@@ -139,6 +139,10 @@ class OfficerBrain(AICaptain):
     last_repair_check: int = -999
     helm_plan: HelmPlan | None = None      # what the officer at the helm is doing, for reports and the display
     seen_threats: frozenset[int] = frozenset()
+
+    def _habit(self) -> FireHabit | None:
+        """[E] Our officers fire as the Enterprise's bridge does (doctrine `bridge_fire`), not as an escort would."""
+        return self.personality.doctrine.bridge_fire
 
     def think(self, obs: Observation) -> Iterable[Command]:
         out = list(super().think(obs))

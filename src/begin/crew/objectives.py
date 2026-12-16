@@ -120,6 +120,20 @@ def weakened(c: ContactView | None, obs: Observation) -> bool:
     return opened and (most or disabled(c, "propulsion", obs))
 
 
+def torpedoes_spent(c: ContactView | None) -> bool:
+    """[E] Her torpedoes are no longer much to fear (Reuben, 2026-12-16: hold her at face-off distance, land a torpedo
+    or two, and close for the kill once there is less danger of torpedoes): she carries no tubes, or our scans show
+    two thirds of them knocked out. Phasers recharge without end; torpedoes are what make closing on her costly."""
+    if c is None or c.cls is None:
+        return False
+    if not c.cls.tubes:
+        return True
+    if c.scan is None:
+        return False
+    hits = [dmg for sid, dmg in c.scan.subsystems.items() if sid.rstrip("0123456789") == "tube"]
+    return bool(hits) and sum(1 for dmg in hits if dmg > 0) * 3 >= len(hits) * 2
+
+
 def clear_to_finish(c: ContactView, obs: Observation) -> bool:
     """[E] No healthy armed ship near her: going in on a weakened ship beside whole ones put the Enterprise in
     knife fights (Mac pressure test, 2026-12-16: her close-range time 12% to 27%). Healthy means armed and not

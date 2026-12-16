@@ -23,12 +23,31 @@
 #   once the wait runs out. 0 keeps Begin's habit of decloaking as soon as the target is in torpedo reach.
 # greed (0..1, default 0): raiders go for the easiest prize, a smaller or hurt ship, before the strongest, and a
 #   raider whose own hull is badly hurt breaks off rather than die for it.
-# standoff (0 or 1, default 0): fight at torpedo range while the enemy is armed, even one fast enough to close; close
-#   for phasers only once she is weakened (weapons out, or a shield down and her engines or most weapons gone),
-#   two ships at most going in to finish or board her while the rest cover; a ship with an empty magazine keeps
-#   out of an armed enemy's reach. Starfleet's way.
+# standoff (0..1, default 0): the face-off. Torpedoes are few and phasers recharge without end, so a disciplined
+#   captain doesn't just close in: they hold her at torpedo range while she is armed, even one fast enough to close,
+#   land a torpedo or two, and close for phasers only once she is weakened (weapons out, or a shield down and her
+#   engines or most weapons gone) or her torpedo tubes are knocked out, two ships at most going in to finish or
+#   board her while the rest cover; a ship with an empty magazine keeps out of an armed enemy's reach. A captain
+#   keeps to it when standoff × (0.5 + their discipline) reaches 0.5, so a navy below 1 has captains who don't;
+#   a hot-blooded one (rage) forgets it once angry enough, and a Klingon who charges waits for her tubes to fall
+#   unless the discipline has already gone. Starfleet and the Romulans always; most Orions; some Klingons.
+# faceoff (× her phaser reach, default 2.0): where a captain keeping the face-off holds her.
+# aid (-1..1, default 0): a friend hurt and under an enemy's guns. Above 0 the navy's captains turn on whoever is
+#   hurting her (Starfleet leaves no one behind; Klingons fight as a pack); below 0 they sheer away and let her take
+#   it (Orions: there's no profit in a sinking partner). The worse she is hurt, the stronger the pull.
+# fire: torpedo fire discipline (content/schema.py FireHabit). Ships carry a few dozen torpedoes, not thousands, so
+#   each navy spends them by its nature. open: share of the firing envelope they shoot from (high = early, from far
+#   out); volley: share of the tubes in an ordinary salvo; spacing: seconds between ordinary salvos (scaled by the
+#   captain's discipline); reserve: share of the magazine kept for a moment that counts (her shield down toward us,
+#   her weakened, or her close in); fury: how far anger throws that away (1 = every tube, far sooner, once their blood
+#   is up); desperate: hull share below which they fire everything left as fast as it loads; opening: how
+#   readily they put a full salvo through a shield that is down toward them. No table: Begin's rule (every loaded
+#   tube whenever the torpedo pressure on the target is low).
+# bridge_fire: the same, for the player's own officers when they fire for the captain (the Enterprise carries a deep
+#   magazine and the best crew in the fleet: quicker salvos, nothing hoarded). Left out: the navy's `fire`.
 
 [doctrine.starfleet]
+aid = 1.0
 weapon_bias = {phaser = 1.0, torpedo = 1.05, probe = 0.9}
 focus_fire = 0.75
 probe_use = 0.45
@@ -39,8 +58,14 @@ cloak_ambush = 0.0
 self_destruct = 0.3
 prefers_disabling = true
 standoff = 1
+faceoff = 2.4
+fire = {open = 0.8, volley = 1.0, spacing = 6.0, reserve = 0.1, fury = 0.0, desperate = 0.0, opening = 1.0}   # measured: few salvos, each one whole (a full salvo swamps point defense), fired when a hit is likely
+bridge_fire = {open = 0.65, volley = 1.0, spacing = 5.0, reserve = 0.0, fury = 0.0, desperate = 0.0, opening = 1.0}   # the Enterprise's own officers: the same, sooner, with a deep magazine and the finest crew
 
 [doctrine.klingon]
+aid = 0.8
+standoff = 0.6
+faceoff = 1.4
 weapon_bias = {phaser = 1.35, torpedo = 0.9, probe = 1.0}
 focus_fire = 0.45
 probe_use = 0.55
@@ -52,8 +77,12 @@ self_destruct = 1.0
 prefers_disabling = false
 styles = {charge = 0.55}
 rage = 1.0
+fire = {open = 0.6, volley = 0.5, spacing = 8.0, reserve = 0.0, fury = 0.6, desperate = 0.35, opening = 0.0}   # hold for the phasers, then empty the tubes in anger
 
 [doctrine.romulan]
+aid = 0.3
+standoff = 1.0
+faceoff = 2.4
 weapon_bias = {phaser = 0.6, torpedo = 1.5, probe = 0.8}
 focus_fire = 0.85
 probe_use = 0.4
@@ -65,8 +94,12 @@ self_destruct = 1.4
 prefers_disabling = false
 styles = {feint = 0.55}
 patience = 30
+fire = {open = 0.75, volley = 1.0, spacing = 9.0, reserve = 0.2, fury = 0.3, desperate = 0.25, opening = 1.0}   # patient: close in, then one sure strike
 
 [doctrine.orion]
+aid = -0.6
+standoff = 0.8
+faceoff = 1.7
 weapon_bias = {phaser = 1.2, torpedo = 1.0, probe = 0.7}
 focus_fire = 0.3
 probe_use = 0.3
@@ -78,6 +111,7 @@ self_destruct = 0.6
 prefers_disabling = true
 styles = {raid = 0.6}
 greed = 1.0
+fire = {open = 0.95, volley = 0.34, spacing = 6.0, reserve = 0.0, fury = 0.5, desperate = 0.5, opening = 1.0}   # trigger-happy: early, small, often; all of it when cornered
 
 # The Borg [E]: no retreat, no surrender, no self-destruct but the chain reaction that takes them when their
 # core goes. Point defense is near perfect. Targets are chosen by threat (ai/collective.py), not by Begin's score.

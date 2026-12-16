@@ -245,7 +245,7 @@ def test_a_new_order_after_a_cease_fire_gets_the_guns_firing_again(content, stop
 def test_disabling_two_systems_finishes_both_and_spares_her(content) -> None:  # type: ignore[no-untyped-def]
     # a seed where she fights on until both are done (in others she strikes her colours first, or the fight
     # runs past the three minutes this test allows)
-    sc, enemy = _scene(content, ["delegate helm"], seed=2)
+    sc, enemy = _scene(content, ["delegate helm"], seed=3)   # 2 until the navies' fire habits (doctrines.toml `fire`)
     seen = _spy(sc)
     sc.run_console("target their shields and engines")
     for _ in range(180 * 20):
@@ -339,8 +339,9 @@ def test_a_federation_ally_disables_with_us_and_then_spares_them(content) -> Non
 
     # a seed where both raiders live through the shield work (the Enterprise is a Dreadnought): seeds 1 to 12
     # gave 3 such before the captains thought on fresh sensors and 2 after; since greedy Orions break off when
-    # hurt, Starfleet stands off while they're armed and closes only on a weakened ship with none whole beside her, seed 7 is the one
-    sc = _hunt(content, seed=7)
+    # hurt, Starfleet stands off while they're armed and closes only on a weakened ship with none whole beside her, seed 7
+    # was the one; since every navy spends its torpedoes by its own habit (doctrines.toml `fire`), seed 1
+    sc = _hunt(content, seed=1)
     me, w = sc.player, sc.session.world
     enemies = [s for s in w.ships.values() if s.side != me.side]
     sc.run_console(f"target #{enemies[0].id}")

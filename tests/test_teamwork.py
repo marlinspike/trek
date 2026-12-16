@@ -110,8 +110,10 @@ def test_callouts_panel_and_summary(scene) -> None:  # type: ignore[no-untyped-d
     assert any(t.startswith("Spock: Evading") or t.startswith("Spock: Closing on") for t in said)
     assert any(t.startswith("Seven of Nine: Salvo of") or t.startswith("Seven of Nine: One torpedo") for t in said)
     # Seven is the one firing, and she says so (Worf may still call a Klingon coming in headlong: test_hot_blood.py,
-    # and ask to board her once Seven's work has weakened her: test_finish.py)
-    assert not any(t.startswith("Worf:") and "flat out" not in t and "Board her?" not in t for t in said)
+    # snap his phasers at her as she comes, and ask to board her once Seven's work has weakened her: test_finish.py)
+    snap = ("Phasers firing.", "Phasers!", "Firing.")
+    assert not any(t.startswith("Worf:") and "flat out" not in t and "Board her?" not in t and t[6:] not in snap
+                   for t in said), [t for t in said if t.startswith("Worf:")]
     if not any(t.startswith("Wraith has been destroyed") for t in said):   # a heavy salvo can end it first
         assert any(t.startswith("Seven of Nine: That took") for t in said)
 

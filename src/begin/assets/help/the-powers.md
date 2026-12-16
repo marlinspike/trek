@@ -16,14 +16,14 @@ Starfleet point defense is disciplined: one bank for each incoming torpedo, with
 
 ## The Klingon Empire
 
-Klingons fight up close. Their phasers are their main weapon, and many of their captains favour **the charge**:
+Klingons want to fight up close. They bring a phaser to a torpedo fight: their phasers are their main weapon, and many of their captains favour **the charge**:
 
 1. a full-speed run to point-blank range
 2. an alpha strike
 3. a break away to recharge
 4. the same again
 
-Their crews start a fight in higher spirits than Starfleet's and hold under fire. Watching their allies die makes Klingon captains **angry**, not afraid. They fight harder and go after the ship that did it.
+A disciplined Klingon captain still waits for the moment: they hold you at the edge of your guns and charge once your tubes are out. Most are not that patient for long. Their crews start a fight in higher spirits than Starfleet's and hold under fire. Watching their allies die makes Klingon captains **angry**, not afraid. Anger lures them in: they forget the face-off, close for the knife fight, and fire heavier salvos, sooner, at the ship that did it. They fight as a pack, and turn on whoever is hurting one of their own.
 
 They almost never surrender. When beaten, a Klingon crew may ram you or blow up their own ship, so keep your distance from a dying Klingon. Their point defense is trigger-happy. Several banks fire at a single torpedo, which is exactly what makes them easy to **bait** (see [[disable]]).
 
@@ -55,6 +55,16 @@ The Borg are not a navy, and none of the usual rules apply to them:
 - Their drones beam aboard to make your crew into more drones.
 
 Trading shots with the Borg loses. You win by learning them first and then striking hard. They have a whole page of their own: [[borg|Fighting the Borg]].
+
+## Torpedoes are few
+
+Space battles are not hailstorms of torpedoes. A warship carries a few dozen rounds; the Enterprise carries thousands, and she has the finest crew in the fleet, so nobody spends torpedoes better than you. Phasers recharge without end as long as the ship has power. That decides how every captain fights:
+
+- **The face-off.** A disciplined captain doesn't just close in, where your torpedoes are deadliest. They hold you at a distance, or lure you after them, and work at you with a torpedo or two. They close for the phaser kill only once there is less danger: when you are weakened, or your tubes are knocked out. Guard your tubes. When Worf reports them out, expect every patient enemy on the field to come in.
+- **Each power pulls the trigger its own way.** Starfleet fires few salvos, each one whole, since a full salvo swamps point defense. Klingons hold their tubes for the knife fight and fire heavier and faster in anger. Romulans wait for one sure strike. Orions fire early and often, a tube or two at a time, and throw everything at you once they are cornered.
+- **Each keeps faith its own way.** Starfleet and Klingon ships turn on whoever is hurting a friend. Romulans help when it pays. Orions leave a sinking partner to take it.
+
+Each power's numbers are below.
 
 ## Every power at a glance
 
