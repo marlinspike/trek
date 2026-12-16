@@ -245,6 +245,14 @@ class Doctrine:
     # breaks off rather than die for it. Underscored for the same reason as _rage
     _greed: float = 0.0
 
+    # [E] 1: a navy that fights at range while the enemy is armed and closes for phasers only to finish her (Starfleet:
+    # stand off, cripple, then close and board). Underscored for the same reason as _rage
+    _standoff: float = 0.0
+
+    @property
+    def standoff(self) -> float:
+        return self._standoff
+
     @property
     def greed(self) -> float:
         return self._greed

@@ -1272,6 +1272,12 @@ class AICaptain:
                      tp_dom: float) -> tuple[float, bool]:
         """[E] Close in or stand off, by the odds at each range. Returns the phaser dominance as adjusted, and
         whether a knife fight is acceptable."""
+        armed_us = ship.torps_remaining + sum(t.loaded is not None for t in ship.tubes) > 0 and tp_dom > 0
+        if p.doctrine.standoff > 0 and armed_us and c.cls is not None and c.cls.banks:
+            from ..crew.objectives import disabled
+            if not disabled(c, "weapons", obs):
+                # [E] Starfleet stands off while she can answer: tubes from outside her reach, no knife fight
+                return min(ph_dom, tp_dom * 0.5), False
         close, stand = self._odds(obs, ship, c)
         # [E] what this navy has learned on the tour: wary of our aimed fire, or sure our magazines are low
         close *= 1.0 + 0.6 * p.press - 0.4 * p.caution

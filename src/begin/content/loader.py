@@ -171,6 +171,7 @@ def load_content(data_dir: Path = DATA_DIR) -> ContentDB:
             _rage=float(v.get("rage", 0.0)),
             _patience=float(v.get("patience", 0.0)),
             _greed=float(v.get("greed", 0.0)),
+            _standoff=float(v.get("standoff", 0.0)),
         )
         for k, v in doctrines_raw.items()
     }

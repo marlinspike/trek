@@ -23,6 +23,8 @@
 #   once the wait runs out. 0 keeps Begin's habit of decloaking as soon as the target is in torpedo reach.
 # greed (0..1, default 0): raiders go for the easiest prize, a smaller or hurt ship, before the strongest, and a
 #   raider whose own hull is badly hurt breaks off rather than die for it.
+# standoff (0 or 1, default 0): fight at torpedo range while the enemy is armed, even one fast enough to close; close
+#   for phasers only once her weapons are out, to finish her or board her. Starfleet's way.
 
 [doctrine.starfleet]
 weapon_bias = {phaser = 1.0, torpedo = 1.05, probe = 0.9}
@@ -34,6 +36,7 @@ point_defense = "balanced"
 cloak_ambush = 0.0
 self_destruct = 0.3
 prefers_disabling = true
+standoff = 1
 
 [doctrine.klingon]
 weapon_bias = {phaser = 1.35, torpedo = 0.9, probe = 1.0}
