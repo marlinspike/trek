@@ -21,6 +21,8 @@ var director: Director
 var where: Callable            # (ship id) -> Variant: her screen point now, or null
 var length_px: Callable        # (ship id) -> float: how long she is drawn, pixels
 var heading: Callable          # (ship id) -> float: her course, degrees
+var pose: Callable             # (ship id) -> Variant: Vector3 (x, y, course) where she is drawn now, or null
+var mount: Callable            # (ship id, bank) -> Variant: Vector2 (along, to starboard) of the bank on her hull
 var is_ours: Callable          # (ship id) -> bool
 var weapon: Callable           # (ship id) -> [Color, style]: her race's phasers, as we can see her (map.weapon)
 var now := 0.0                 # the screen clock, seconds
@@ -113,7 +115,9 @@ func _process(delta: float) -> void:
 				fx["off"] = (fx["off"] as Vector2) + (fx["v"] as Vector2) * delta * hurry
 				if fx["kind"] == "spark":
 					fx["v"] = (fx["v"] as Vector2) * pow(0.96, delta * 60.0)
-		elif fx["kind"] == "beam" and not bool(fx["shot"]["landed"]) and float(fx["age"]) >= float(Beams.timeline(fx["shot"])[1]):
+		if fx["kind"] == "beam" and pose.is_valid():
+			Beams.follow(fx["shot"], pose)
+		if fx["kind"] == "beam" and not bool(fx["shot"]["landed"]) and float(fx["age"]) >= float(Beams.timeline(fx["shot"])[1]):
 			fx["shot"]["landed"] = true
 			_splash(fx)
 		if fx["age"] >= fx["life"]:
@@ -198,10 +202,29 @@ func _beam(e: Dictionary, through: Dictionary) -> void:
 	var strip := float(length_px.call(sid)) / maxf(view.zoom, 1e-6) * 0.3
 	var shot := Beams.make(e, look[0], str(look[1]), strip, to, not bool(through.get([sid, to], false)),
 		_rng.randi_range(0, 65535))
+	_ride(shot, e, sid, to)
 	_add("beam", float(Beams.timeline(shot)[3]), scale, {"shot": shot})
 	for hit: Variant in hits:
 		var key := [sid, int(hit)]
 		_landing[key] = maxf(float(_landing.get(key, 0.0)), float(Beams.timeline(shot)[1]))
+
+
+## Anchor the shot's ends on the ships (effects._shot): the firing end on the bank's place on her hull (the
+## shot's origin was taken before she moved this tick), the other where it lands on her target, or on the
+## shooter herself for a shot into empty space, so it turns with her.
+func _ride(shot: Dictionary, e: Dictionary, sid: int, to: int) -> void:
+	if not pose.is_valid():
+		return
+	var p: Variant = pose.call(sid)
+	if p is Vector3:
+		var m: Variant = mount.call(sid, int(e.get("bank", -1))) if mount.is_valid() else null
+		shot["shooter"] = Beams.anchor(sid, (m as Vector2).x, (m as Vector2).y, (p as Vector3).z) if m is Vector2 \
+			else Beams.anchor_of(sid, p, float(e["origin"][0]), float(e["origin"][1]))
+	var q: Variant = pose.call(to) if to >= 0 else null
+	if q is Vector3:
+		shot["struck"] = Beams.anchor_of(to, q, float(e["end"][0]), float(e["end"][1]))
+	elif to < 0 and p is Vector3:
+		shot["struck"] = Beams.anchor_of(sid, p, float(e["end"][0]), float(e["end"][1]))
 
 
 ## A beam landing: sparks thrown off the shield where it stopped, or off the hull it reached (effects._splash).

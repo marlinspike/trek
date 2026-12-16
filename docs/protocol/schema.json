@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "BEGIN : TREK game server protocol",
- "version": 6,
+ "version": 8,
  "picture": {
   "$ref": "#/$defs/Picture"
  },
@@ -596,6 +596,34 @@
       "number",
       "null"
      ]
+    },
+    "tips": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "styles": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "controls": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+     }
     }
    },
    "required": [
@@ -606,7 +634,10 @@
     "rules",
     "layouts",
     "plasma_life",
-    "dt"
+    "dt",
+    "tips",
+    "styles",
+    "controls"
    ],
    "additionalProperties": false
   },
@@ -2267,6 +2298,29 @@
    ],
    "additionalProperties": false
   },
+  "Line": {
+   "type": "object",
+   "properties": {
+    "tries": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "tone": {
+     "type": "string"
+    },
+    "tip": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "tries",
+    "tone",
+    "tip"
+   ],
+   "additionalProperties": false
+  },
   "Line_kind": {
    "type": "object",
    "properties": {
@@ -2551,6 +2605,40 @@
    ],
    "additionalProperties": false
   },
+  "MissionWords": {
+   "type": "object",
+   "properties": {
+    "stand": {
+     "type": "string"
+    },
+    "hint": {
+     "type": "string"
+    },
+    "tone": {
+     "type": "string"
+    },
+    "frac": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "stand",
+    "hint",
+    "tone",
+    "frac"
+   ],
+   "additionalProperties": false
+  },
   "MoraleShift_kind": {
    "type": "object",
    "properties": {
@@ -2729,6 +2817,9 @@
   "OfficerFeed": {
    "type": "object",
    "properties": {
+    "id": {
+     "type": "string"
+    },
     "name": {
      "type": "string"
     },
@@ -2746,6 +2837,7 @@
     }
    },
    "required": [
+    "id",
     "name",
     "title",
     "aliases",
@@ -2942,6 +3034,53 @@
     "over",
     "tick",
     "reason"
+   ],
+   "additionalProperties": false
+  },
+  "PanelWords": {
+   "type": "object",
+   "properties": {
+    "torpedoes": {
+     "$ref": "#/$defs/Line"
+    },
+    "torpedoes_more": {
+     "$ref": "#/$defs/Line"
+    },
+    "repairs": {
+     "$ref": "#/$defs/Line"
+    },
+    "morale": {
+     "$ref": "#/$defs/Line"
+    },
+    "drives_tip": {
+     "type": "string"
+    },
+    "power": {
+     "type": "string"
+    },
+    "pd": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "pd_click": {
+     "type": "string"
+    },
+    "pd_right": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "torpedoes",
+    "torpedoes_more",
+    "repairs",
+    "morale",
+    "drives_tip",
+    "power",
+    "pd",
+    "pd_click",
+    "pd_right"
    ],
    "additionalProperties": false
   },
@@ -3779,6 +3918,45 @@
    ],
    "additionalProperties": false
   },
+  "Row": {
+   "type": "object",
+   "properties": {
+    "key": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    },
+    "detail": {
+     "type": "string"
+    },
+    "tone": {
+     "type": "string"
+    },
+    "tip": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "key",
+    "name",
+    "state",
+    "detail",
+    "tone",
+    "tip"
+   ],
+   "additionalProperties": false
+  },
   "Rules": {
    "type": "object",
    "properties": {
@@ -4600,6 +4778,12 @@
       "minItems": 2,
       "maxItems": 2
      }
+    },
+    "rows": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Row"
+     }
     }
    },
    "required": [
@@ -4612,7 +4796,8 @@
     "weapons_out",
     "blind",
     "dead_in_water",
-    "badges"
+    "badges",
+    "rows"
    ],
    "additionalProperties": false
   },
@@ -4703,6 +4888,36 @@
      "anyOf": [
       {
        "$ref": "#/$defs/MissionView"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "mission_words": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/MissionWords"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "counsel_goal": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tactic": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/TacticView"
       },
       {
        "type": "null"
@@ -4843,6 +5058,9 @@
     "prefs",
     "classic",
     "mission",
+    "mission_words",
+    "counsel_goal",
+    "tactic",
     "in_command",
     "officers",
     "activity",
@@ -5772,6 +5990,9 @@
       }
      ]
     },
+    "ally_summary": {
+     "type": "string"
+    },
     "label": {
      "type": "string"
     },
@@ -5783,6 +6004,9 @@
     },
     "aboard_hive": {
      "type": "boolean"
+    },
+    "panel": {
+     "$ref": "#/$defs/PanelWords"
     }
    },
    "required": [
@@ -5847,9 +6071,11 @@
     "split_locks",
     "incoming",
     "ally_order",
+    "ally_summary",
     "label",
     "lines",
-    "aboard_hive"
+    "aboard_hive",
+    "panel"
    ],
    "additionalProperties": false
   },
@@ -6267,6 +6493,16 @@
        "type": "null"
       }
      ]
+    },
+    "state": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    },
    "required": [
@@ -6344,6 +6580,26 @@
     },
     "whole": {
      "type": "boolean"
+    },
+    "aim": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tip": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    },
    "required": [
@@ -6355,6 +6611,54 @@
     "aimed",
     "out",
     "whole"
+   ],
+   "additionalProperties": false
+  },
+  "TacticView": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "officer": {
+     "type": "string"
+    },
+    "words": {
+     "type": "string"
+    },
+    "fraction": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "left": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "span": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "title",
+    "officer",
+    "words",
+    "fraction",
+    "left",
+    "span"
    ],
    "additionalProperties": false
   },

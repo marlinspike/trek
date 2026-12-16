@@ -104,9 +104,9 @@ AI_HEADLONG_PICK = 25.0          # [E] × target score for the ship a captain wh
 AI_OPENING_SHIELD = 40.0         # [E] % our shield toward a patient cloaked captain must fall below to tempt her out
 AI_OPENING_HULL = 0.6            # [E] ... or our hull, as her scans or her hits show it
 AI_STRIKE_CLOSE = 1.6            # [E] × her phaser range: this close in she strikes, opening or not
-AI_HEADLONG_CLOSE = 0.7
+AI_HEADLONG_CLOSE = 0.7          # × our phaser range: inside it a headlong captain presses in as any would
 AI_PRIZE_RANGE = (0.25, 4.0)     # [E] limits on how much a greedy raider favours a ship for being smaller than hers
-AI_GREED_BREAK = 0.5             # [E] hull fraction below which a greedy raider breaks off: no prize is worth dying for          # × our phaser range: inside it a headlong captain presses in as any would
+AI_GREED_BREAK = 0.5             # [E] hull fraction below which a greedy raider breaks off: no prize is worth dying for
 AI_KITE_MARGIN = 1.3             # × an enemy's phaser range: a torpedo boat keeps at least this far out
 AI_SHIELD_BACK_OFF = 35.0        # % effective on the shield facing the enemy: below it, turn a fresh one toward it
 # [E] an ally told (through the flagship's own orders) to disable a ship, not destroy her: Federation captains always

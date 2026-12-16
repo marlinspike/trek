@@ -27,10 +27,14 @@ func _ready() -> void:
 	_choices.add_theme_font_size_override("font_size", 12)
 	_choices.add_theme_color_override("font_color", Look.TEXT_DIM)
 	_preview.add_theme_font_override("font", Look.font("ui"))
-	_preview.add_theme_font_size_override("font_size", 13)
-	_preview.add_theme_color_override("font_color", Look.tone("readback"))
+	_preview.add_theme_font_size_override("font_size", 12)
+	_preview.add_theme_color_override("font_color", Look.TEXT_DIM)
 	_preview.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	field.placeholder_text = "Command console: press Enter and type an order (e.g. 'fire phasers', 'warp 6', 'help')"
+	_preview.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_preview.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_choices.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	field.placeholder_text = "Command console: press Enter and type an order (e.g. 'al tor al mk7 250', 'fp all s 10', 'help')"
 	field.caret_blink = true
 	field.context_menu_enabled = false
 	field.text_submitted.connect(_submit)
@@ -38,9 +42,14 @@ func _ready() -> void:
 	field.focus_entered.connect(func() -> void: typing.emit(true))
 	field.focus_exited.connect(func() -> void: typing.emit(false))
 	field.gui_input.connect(_keys)
-	add_child(_choices)
-	add_child(_preview)
 	add_child(field)
+	# as on the Pygame console: what Enter would do sits at the line's right end, and Tab's choices just above it
+	field.add_child(_preview)
+	_preview.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	_preview.offset_left = -480
+	_preview.offset_right = -10
+	field.add_child(_choices)
+	_choices.position = Vector2(2, -20)
 	_preview.text = " "
 	_choices.text = " "
 
@@ -82,7 +91,7 @@ func _changed(text: String) -> void:
 		var words := str(r.get("readback", ""))
 		var problem: Variant = r.get("error")
 		if problem == null and words != "":
-			_preview.add_theme_color_override("font_color", Look.tone("readback"))
+			_preview.add_theme_color_override("font_color", Look.TEXT_DIM)
 			_preview.text = "→ " + words
 		else:
 			_preview.text = " "

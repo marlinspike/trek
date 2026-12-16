@@ -43,7 +43,7 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--screenshot")
     ap.add_argument("--cycles", type=float, default=0.0)
     ap.add_argument("--overlay", default=None, help="for screenshots: help, damage, scan, debrief, manual[:<topic>], fleet[:<ally>], crew")
-    ap.add_argument("--console", default=None, help="for screenshots: console commands separated by ';' ('@5' runs 5 cycles, 'key q' presses Q, 'type X' leaves X typed)")
+    ap.add_argument("--console", default=None, help="for screenshots: console commands separated by ';' ('@5' runs 5 cycles, 'key q' presses Q, 'type X' leaves X typed, 'tab fleet' opens a tab, 'view damage' a view, 'mouse X Y' rests the mouse)")
     ap.add_argument("--zoom", type=float, default=None, help="for screenshots: map zoom (pixels per unit)")
     ap.add_argument("--tournament", type=int)
     ap.add_argument("--balance", type=int)
@@ -165,6 +165,20 @@ def _stage(scene: BattleScene, args: argparse.Namespace) -> None:
             scene.pointed_ship = lambda: sid  # type: ignore[method-assign]
         elif cmd.startswith("type "):  # 'type come about' leaves the line typed, not sent: the preview shows
             scene.console, scene.console_focus = cmd[5:], True
+        elif cmd.startswith("tab "):  # 'tab fleet' opens that tab in the side panel
+            want = cmd[4:].strip().lower()
+            for i, t in enumerate(scene.side_tabs.tabs):
+                if t.title.lower() == want:
+                    scene.side_tabs.active = i
+        elif cmd.startswith("view manual"):  # 'view manual:torpedoes' opens the manual at that page
+            scene.open_manual(cmd[5:].strip().partition(":")[2] or None)
+        elif cmd.startswith("view "):  # 'view damage' opens the damage view ('view scan', the target's last scan)
+            scene.overlay = cmd[5:].strip()
+        elif cmd.startswith("mouse "):  # 'mouse 1300 210': the mouse rests there (a panel's tip shows)
+            from .ui import gfx
+
+            x, y = (int(v) for v in cmd[6:].split())
+            gfx.mouse_pos = lambda: (x, y)  # type: ignore[assignment]
         elif cmd:
             scene.run_console(cmd)
     scene.paused = False
