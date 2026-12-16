@@ -32,6 +32,7 @@ from ..crew.hails import Channel, mood_label
 from ..crew.officers import Activity
 from ..crew.proposals import Proposal
 from ..crew.situation import MissionView
+from ..crew.stock import TacticView
 from ..session.command import Recording
 from ..session.interface import Session
 from ..session.prefs import BridgePrefs
@@ -296,6 +297,7 @@ class SessionFeed:
     mission: MissionView | None
     mission_words: MissionWords | None   # the mission card's words (console/mission_words.py)
     counsel_goal: str | None              # what the captain told the officers to plan for ('counsel <goal>')
+    tactic: TacticView | None             # the tactic chosen while taking stock, for its strip (crew/stock.py)
     in_command: str | None                # the officer who has the conn
     officers: dict[str, OfficerFeed]
     activity: tuple[Activity, ...]
@@ -528,6 +530,7 @@ def _session(session: Session, obs: Observation, watching: Iterable[str]) -> Ses
         classic=session.prefs.classic,
         mission=mission, mission_words=mission_lines(mission) if mission is not None else None,
         counsel_goal=session.counsel_goal.text if session.counsel_goal is not None else None,
+        tactic=session.tactic_view(),
         in_command=boss.id if boss is not None else None,
         officers={station: OfficerFeed(o.id, o.name, o.title, tuple(o.aliases), session.trust(o.id))
                   for station, o in session.officers().items()},

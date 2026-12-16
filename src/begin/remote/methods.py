@@ -49,6 +49,7 @@ class Desk:
     completer: Completer = field(default_factory=Completer)
     plans: list[Any] = field(default_factory=list)    # the counsel last sent, so `crew.follow` can name one
     tactics: list[Any] = field(default_factory=list)  # the tactics taking stock last sent, so `crew.tactic` can name one
+    check: Any = None                                 # the officer's check-in last sent, so `crew.answer_check` can follow it
 
 
 Handler = Callable[[Session, Desk, dict[str, Any]], JSON]
@@ -269,6 +270,31 @@ def _tactic(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
     return None
 
 
+def _tactic_check(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    """The chosen tactic's officer reports, once, when its time is up (null until then)."""
+    _only(p)
+    c = s.tactic_check()
+    if c is None:
+        return None
+    d.check = c
+    return plain(c) | {"next": plain(c.next) | {"lines": c.next.lines} if c.next is not None else None}
+
+
+def _answer_check(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
+    """The captain's answer to a check-in: "next" (the officer's suggestion), "keep" (carry on), or "stock" (carry
+    on; the screen takes stock)."""
+    _only(p, "how")
+    how = _get(p, "how", str)
+    if how not in ("next", "keep", "stock"):
+        raise ParamError("'how' must be next, keep or stock")
+    c, d.check = d.check, None
+    if how == "next" and c is not None and c.next is not None:
+        s.adopt(c.next)
+    else:
+        s.tactic_keep()
+    return None
+
+
 def _counsel_order(s: Session, d: Desk, p: dict[str, Any]) -> JSON:
     _only(p, "words")
     s.counsel_order(_get(p, "words", str, None))
@@ -405,6 +431,8 @@ METHODS: dict[str, Method] = {
     "crew.follow": Method(_follow, True, "{plan, lines?}: run a plan (by its number in the last counsel)"),
     "crew.stock": Method(_stock, False, "{}: taking stock: the fight read at a glance and three tactics, or null"),
     "crew.tactic": Method(_tactic, True, "{tactic}: run a tactic (by its number in the last crew.stock)"),
+    "crew.tactic_check": Method(_tactic_check, True, "{}: the chosen tactic's check-in, once its time is up, or null"),
+    "crew.answer_check": Method(_answer_check, True, "{how}: answer a check-in: next, keep or stock"),
     "crew.counsel_order": Method(_counsel_order, True, "{words}: tell the officers what to plan for, or null"),
     "channels.hail": Method(_hail, True, "{target, words}: hail a ship (null: everyone)"),
     "channels.open": Method(_open_channel, True, "{ship}: open a channel to a ship"),
@@ -442,9 +470,6 @@ UNSERVED: dict[str, str] = {
     "live_chart": "the picture", "ship_name": "the picture", "allies": "the picture",
     "nearest_base": "the picture", "inbound": "the picture",
     "help_context": "help.page fills a page's live blocks from it",
-    "tactic_view": "not served yet: the tactic's strip (phase 3, with stock)",
-    "tactic_check": "not served yet: the tactic's check-in (phase 3, with stock)",
-    "tactic_keep": "not served yet: carrying on after a check-in (phase 3, with stock)",
     "debrief": "display.debrief", "starfleet": "display.starfleet",
     # a tour stop is joined and finished by the outside-the-battle service
     "join_tour": "the server, when a tour stop begins (tours.launch)", "finish_tour": "the server, when the screen leaves a tour stop (battle.leave)",
@@ -456,7 +481,8 @@ UNSERVED: dict[str, str] = {
     "take_command": "orders.take_command", "accept_proposal": "orders.accept_proposal",
     "belay_proposal": "orders.belay_proposal", "style_check": "orders.style_check", "preview": "orders.preview",
     "understood": "orders.understood", "counsel": "crew.counsel", "follow": "crew.follow",
-    "counsel_order": "crew.counsel_order", "stock": "crew.stock", "adopt": "crew.tactic", "hail": "channels.hail", "open_channel": "channels.open",
+    "counsel_order": "crew.counsel_order", "stock": "crew.stock", "adopt": "crew.tactic",
+    "tactic_view": "the picture's tactic", "tactic_check": "crew.tactic_check", "tactic_keep": "crew.answer_check", "hail": "channels.hail", "open_channel": "channels.open",
     "ally_report": "channels.ally_report",
 }
 

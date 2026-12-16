@@ -4914,6 +4914,16 @@
       }
      ]
     },
+    "tactic": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/TacticView"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "in_command": {
      "anyOf": [
       {
@@ -5050,6 +5060,7 @@
     "mission",
     "mission_words",
     "counsel_goal",
+    "tactic",
     "in_command",
     "officers",
     "activity",
@@ -6600,6 +6611,54 @@
     "aimed",
     "out",
     "whole"
+   ],
+   "additionalProperties": false
+  },
+  "TacticView": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "officer": {
+     "type": "string"
+    },
+    "words": {
+     "type": "string"
+    },
+    "fraction": {
+     "anyOf": [
+      {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "left": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "span": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "title",
+    "officer",
+    "words",
+    "fraction",
+    "left",
+    "span"
    ],
    "additionalProperties": false
   },

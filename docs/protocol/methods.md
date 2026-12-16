@@ -75,11 +75,13 @@ These need a battle under way. Those marked \* change the game, so they go in th
 | `channels.open` \* | `{ship}` | open a channel to a ship |
 | `channels.show` \* | `{ship}` | bring up the comms card for a channel |
 | `clock.set` \* | `{paused?, speed?}` | pause or run the battle, at 0.25 to 4 times |
+| `crew.answer_check` \* | `{how}` | answer a check-in: next, keep or stock |
 | `crew.counsel` \* | `{force?}` | each officer's plan from here |
 | `crew.counsel_order` \* | `{words}` | tell the officers what to plan for, or null |
 | `crew.follow` \* | `{plan, lines?}` | run a plan (by its number in the last counsel) |
 | `crew.stock` | `{}` | taking stock: the fight read at a glance and three tactics, or null |
 | `crew.tactic` \* | `{tactic}` | run a tactic (by its number in the last crew.stock) |
+| `crew.tactic_check` \* | `{}` | the chosen tactic's check-in, once its time is up, or null |
 | `display.debrief` | `{rows?}` | the battle's debrief |
 | `display.set` \* | `{chart_auto?, captain_typing?, busy_elsewhere?}` | how the screen wants the bridge to behave |
 | `display.starfleet` | `{}` | Starfleet's assessment of the battle |
@@ -130,7 +132,5 @@ The Pygame screen calls the session (session/interface.py) directly. Most member
 | `join_tour` | the server, when a tour stop begins (tours.launch) |
 | `situation` | the picture's mission |
 | `subscribe` | the news |
-| `tactic_check` | not served yet: the tactic's check-in (phase 3, with stock) |
-| `tactic_keep` | not served yet: carrying on after a check-in (phase 3, with stock) |
-| `tactic_view` | not served yet: the tactic's strip (phase 3, with stock) |
+| `tactic_view` | the picture's tactic |
 | `update` | the server keeps the battle's clock |
