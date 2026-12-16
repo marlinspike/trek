@@ -4,7 +4,7 @@ category: Ship systems
 order: 4
 aliases: tachyon, design, collaborate, invent, detector, detector torpedo, cloaked ships, find cloaked
 summary: Spock and Seven build a one-off torpedo whose burst lights up cloaked ships.
-see: cloak, crew, torpedoes, talking
+see: cloak, crew, torpedoes, talking, nebula
 ---
 Your sensors can't see a cloaked ship at all. When you think one is out there, Spock and Seven of Nine can work together on a torpedo that carries a tachyon emitter instead of a warhead. Where it bursts, the particles scatter off any cloaked hull nearby and outline it for about 30 cycles, long enough to target it and fire.
 
@@ -32,7 +32,7 @@ tachyon
 - `tachyon <ship>` bursts it at a ship's last known position, which works well for a ship that just vanished.
 - A bare `tachyon` aims at your current target's last position.
 
-The burst lights up every cloaked ship within 6,000 units, and the round can reach about 39,000 units. It does no damage. Once it is fired, the tube goes back to loading ordinary torpedoes, and you can ask for another detector.
+The burst lights up every cloaked ship within 6,000 units, and every ship hiding in [[nebula]] gas there, and the round can reach about 39,000 units. It does no damage. Once it is fired, the tube goes back to loading ordinary torpedoes, and you can ask for another detector.
 
 ## Where to aim
 

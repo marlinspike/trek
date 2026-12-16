@@ -23,7 +23,7 @@
 - Helm: [Course and speed](#topic-helm), [Pursue and elude](#topic-pursue)
 - Weapons: [Fire](#topic-fire), [Phasers](#topic-phasers), [Torpedoes](#topic-torpedoes), [Cease fire](#topic-ceasefire), [Probes](#topic-probes), [Lock and turn](#topic-lock), [Loading and autoload](#topic-loading), [Split fire: two ships at once](#topic-split-fire), [Fire control and point defense](#topic-firecontrol), [Targeting](#topic-targeting), [Who fired what](#topic-weapon-colors)
 - Defense: [Shields](#topic-shields)
-- Sensors and status: [Status displays](#topic-status), [Chart](#topic-chart), [Display range](#topic-range), [Scan](#topic-scan), [Library computer](#topic-library)
+- Sensors and status: [Status displays](#topic-status), [Chart](#topic-chart), [Display range](#topic-range), [Scan](#topic-scan), [Library computer](#topic-library), [Nebulae](#topic-nebula)
 - Ship systems: [Repair](#topic-repair), [Engine boost](#topic-boost), [Tractor beam](#topic-tractor), [Docking](#topic-dock), [Cloaking device](#topic-cloak), [Tachyon detector torpedo](#topic-tachyon), [Transporters and boarding](#topic-transport), [Deflector tachyon pulse](#topic-deflector), [Self-destruct and surrender](#topic-destruct)
 - Allies: [Ally orders](#topic-tell), [Fleet and groups](#topic-fleet)
 - Crew: [Bridge officers](#topic-crew), [Giving an officer the bridge](#topic-conn), [Talking to your officers](#topic-talking), [Disabling or taking out enemy ships](#topic-disable), [Officers and language models](#topic-llm), [Crew morale](#topic-morale), [Hailing enemy captains](#topic-hailing), [Taking stock](#topic-taking-stock), [Counsel from the bridge](#topic-counsel), [Away teams and the shuttle](#topic-away-team)
@@ -810,6 +810,13 @@ Everything here works in the game today. None of it is on a button, and most of 
 - **Lay a probe field.** Fire probes on a set course ahead of an enemy fleet (`fire probes 1 2 course 180`) and detonate them by code when the fleet arrives (`detonate all`).
 - **Probes don't give up.** A homing probe outruns any ship slower than itself. Against a crippled ship or a base, it can't be escaped.
 
+### Nebulae
+
+- **Go where no one can see.** Deep in a [Nebulae](#topic-nebula), ship sensors see nothing, theirs or yours. Running into the gas breaks contact at once, and with nothing shooting at you, your crews patch the hull faster.
+- **Send your eyes ahead.** Load sensor probes (`load launchers pxd2`) before you go in, and fire one ahead of you. It sees within 4,000 units and gives nothing of yours away.
+- **Fire at what the gas hides.** A tachyon burst lights every ship in the gas within 6,000 units for 30 cycles: long enough to put torpedoes into her engines from outside the cloud.
+- **Dive fast.** Speed falls away across the fringe, not at a line, so a ship at high warp coasts well in before the gas slows her to impulse.
+
 ### Aimed fire and taking ships
 
 - **Aimed damage lasts.** A system knocked out by aimed fire takes her crew three times as long to repair.
@@ -903,6 +910,7 @@ Each of these was set up to teach something:
 - **Two Fronts.** Two Klingon squadrons close from either flank at once. Split your ships into groups with 'tell <ship> join 1', then send each group to its own front with 'tell 1 attack <target>'.
 - **Three-Way Standoff.** Federation, Klingon and Romulan ships meet over a disputed system. Everyone is hostile to everyone.
 - **Starbase Defense.** Hold the line at the starbase against three Klingon waves: frigates, then three battle cruisers, then two dreadnoughts with their escort. Between waves, damaged ships can dock to repair (2.0 rules).
+- **The Shroud.** Four Klingon battle cruisers, and the Devron nebula off your starboard bow. In the gas no one sees anyone: dive in, go quiet, and make them come to you.
 - **First Contact: a Borg Probe.** A lone Borg probe is surveying the sector. Small, but it learns: watch its adaptation, remodulate, and let Seven scan it.
 - **The Sphere.** A Borg sphere and its probe. Tune the shields before the drones come, find the vinculum relay, and put her to sleep.
 - **Wolf at the Door: the Cube.** A cube, with a task force to stop it. Power alone will cost you dearly: survey her, send Worf across, and strike while she sleeps.
@@ -2078,7 +2086,7 @@ See also: [Fire](#topic-fire), [Bridge officers](#topic-crew), [Named tactical o
 
 *Slow, steerable warheads that home in. Controlled by code after launch.*
 
-Probes are slow but smart. Most home in on a target, they can be steered or re-targeted after launch, and their warheads are large. A ship slower than the probe cannot outrun it. Data probes carry little or no warhead but extend your sensors.
+Probes are slow but smart. Most home in on a target, they can be steered or re-targeted after launch, and their warheads are large. A ship slower than the probe cannot outrun it. Data probes carry little or no warhead but extend your sensors. They are also the one eye that works in a [Nebulae](#topic-nebula): a data probe sees any ship within 4,000 units of it, even in the gas, and a Data-2, having no warhead, flies on past the ships it finds instead of stopping at the first.
 
 | Probe | Id | Warp | Warhead | Arms after | Time fuse | Reach | Max prox | Sensor | Carried by |
 |---|---|---|---|---|---|---|---|---|---|
@@ -2129,7 +2137,7 @@ detonate all
 
 > **Tip** If you know an enemy probe's control code, you can steer or detonate it too.
 
-See also: [Fire](#topic-fire), [Loading and autoload](#topic-loading), [Choosing weapons](#topic-weapons-guide).
+See also: [Fire](#topic-fire), [Loading and autoload](#topic-loading), [Choosing weapons](#topic-weapons-guide), [Nebulae](#topic-nebula).
 
 <a id="topic-lock"></a>
 
@@ -2634,6 +2642,45 @@ The [Choosing weapons](#topic-weapons-guide) shows the same weapon numbers side 
 
 See also: [Choosing weapons](#topic-weapons-guide), [Scan](#topic-scan).
 
+<a id="topic-nebula"></a>
+
+### Nebulae
+
+*Clouds of gas that hold every ship to impulse and hide what is inside them from ship sensors.*
+
+Some battles are fought beside a nebula, a cloud of gas bigger than the whole field of a normal battle. It shows on the map as a slow, faintly glowing shape with its name at its top edge. Two things happen to a ship inside it.
+
+**Impulse only.** Her best speed falls from her own maximum at the edge to warp 3 in the core. A fast dive carries her some way in before she slows. Nobody can leave the battle from inside a cloud.
+
+**Sensors are blind to the gas.** Ship sensors see nothing of a ship deep in a nebula, at any range, even point-blank. A sensor line that crosses the gas is blocked too, so a ship inside sees nothing outside, and a ship behind the cloud is hidden from one in front of it. In the thin outer fringe (the first 5,000 units), a ship shows only as a hazy, unidentified contact.
+
+The rule holds for both sides. When you vanish into the gas, the enemy has only the ring at your last fix, and you have only theirs.
+
+#### What does see into the gas
+
+- **A sensor probe close by.** A Data-2 probe sees any ship within 4,000 units of it, gas or no gas, and every ship on your side sees what it sees. Load them with `load launchers pxd2` and fire them into the cloud on a course (`fire probes 1 course 80`) or at a lost contact's last fix (`fire probes 1 at gorkon`). A Data-2 has no warhead, so it doesn't stop at the first ship it passes: it flies on, watching, until its 30 cycles run out.
+- **A tachyon burst.** A [Tachyon detector torpedo](#topic-tachyon) detector round lights every ship within 6,000 units of its burst, cloaked or in the gas, for 30 cycles. Your torpedoes can home on her while she shows.
+
+Torpedoes fired into the gas fly to the last position your side knows. Point defense in the gas can only see incoming rounds through a probe, so torpedoes are deadlier there, for both sides.
+
+#### Using it
+
+```text
+course 80
+warp 6
+load launchers pxd2
+fire probes 1 course 80
+tachyon 80 20000
+```
+
+- **Break contact.** Outgunned, run for the gas. Once you are deep in, they lose you, and you can patch the ship while nothing is shooting at you.
+- **See them before they see you.** A probe ahead of you in the gas gives you her position without giving away yours.
+- **Strike from outside.** With a probe or a burst lighting her, fire torpedoes from beyond the cloud at her engines and weapons, then go in at impulse to finish her.
+
+The **Shroud** battle puts four Klingon battle cruisers against the Enterprise beside the Devron nebula.
+
+See also: [Probes](#topic-probes), [Tachyon detector torpedo](#topic-tachyon), [Chart](#topic-chart), [Course and speed](#topic-helm), [Cloaking device](#topic-cloak).
+
 ## Ship systems
 
 <a id="topic-repair"></a>
@@ -2914,13 +2961,13 @@ tachyon
 - `tachyon <ship>` bursts it at a ship's last known position, which works well for a ship that just vanished.
 - A bare `tachyon` aims at your current target's last position.
 
-The burst lights up every cloaked ship within 6,000 units, and the round can reach about 39,000 units. It does no damage. Once it is fired, the tube goes back to loading ordinary torpedoes, and you can ask for another detector.
+The burst lights up every cloaked ship within 6,000 units, and every ship hiding in [Nebulae](#topic-nebula) gas there, and the round can reach about 39,000 units. It does no damage. Once it is fired, the tube goes back to loading ordinary torpedoes, and you can ask for another detector.
 
 #### Where to aim
 
 A ship that cloaks keeps moving, so aim a little ahead of where it vanished along its last heading. The science officer reports the last fix when a contact is lost. If you have ships in a fleet, only your ship needs to burst it: every ship on your side sees what the particles reveal.
 
-See also: [Cloaking device](#topic-cloak), [Bridge officers](#topic-crew), [Torpedoes](#topic-torpedoes), [Talking to your officers](#topic-talking).
+See also: [Cloaking device](#topic-cloak), [Bridge officers](#topic-crew), [Torpedoes](#topic-torpedoes), [Talking to your officers](#topic-talking), [Nebulae](#topic-nebula).
 
 <a id="topic-transport"></a>
 
@@ -4576,6 +4623,7 @@ Type `coach` or press **H** and pick **Coach**: this page then reads your actual
 - **Two Fronts.** Two Klingon squadrons close from either flank at once. Split your ships into groups with 'tell <ship> join 1', then send each group to its own front with 'tell 1 attack <target>'.
 - **Three-Way Standoff.** Federation, Klingon and Romulan ships meet over a disputed system. Everyone is hostile to everyone.
 - **Starbase Defense.** Hold the line at the starbase against three Klingon waves: frigates, then three battle cruisers, then two dreadnoughts with their escort. Between waves, damaged ships can dock to repair (2.0 rules).
+- **The Shroud.** Four Klingon battle cruisers, and the Devron nebula off your starboard bow. In the gas no one sees anyone: dive in, go quiet, and make them come to you.
 - **First Contact: a Borg Probe.** A lone Borg probe is surveying the sector. Small, but it learns: watch its adaptation, remodulate, and let Seven scan it.
 - **The Sphere.** A Borg sphere and its probe. Tune the shields before the drones come, find the vinculum relay, and put her to sleep.
 - **Wolf at the Door: the Cube.** A cube, with a task force to stop it. Power alone will cost you dearly: survey her, send Worf across, and strike while she sleeps.`, `- **Shakedown Cruise** (The Sol system and the Tau Ceti approaches). Your first tour: four short fights, each teaching one part of the ship, with an officer at your side. Helm and phasers, then torpedoes, then shields and power, then your officers and their counsel. About half an hour. *Stops:* First light → Long reach → Shields and power → The bridge crew.

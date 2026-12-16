@@ -26,6 +26,13 @@ Everything here works in the game today. None of it is on a button, and most of 
 - **Lay a probe field.** Fire probes on a set course ahead of an enemy fleet (`fire probes 1 2 course 180`) and detonate them by code when the fleet arrives (`detonate all`).
 - **Probes don't give up.** A homing probe outruns any ship slower than itself. Against a crippled ship or a base, it can't be escaped.
 
+## Nebulae
+
+- **Go where no one can see.** Deep in a [[nebula]], ship sensors see nothing, theirs or yours. Running into the gas breaks contact at once, and with nothing shooting at you, your crews patch the hull faster.
+- **Send your eyes ahead.** Load sensor probes (`load launchers pxd2`) before you go in, and fire one ahead of you. It sees within 4,000 units and gives nothing of yours away.
+- **Fire at what the gas hides.** A tachyon burst lights every ship in the gas within 6,000 units for 30 cycles: long enough to put torpedoes into her engines from outside the cloud.
+- **Dive fast.** Speed falls away across the fringe, not at a line, so a ship at high warp coasts well in before the gas slows her to impulse.
+
 ## Aimed fire and taking ships
 
 - **Aimed damage lasts.** A system knocked out by aimed fire takes her crew three times as long to repair.

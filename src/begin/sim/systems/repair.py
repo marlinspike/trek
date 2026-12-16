@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 from .. import collective
 from ..events import HullRepaired, Message, SubsystemRepaired, Tone
 from ..ship import HULL, REPAIR_CLASS, Kind, Ship
+from ..terrain import HIDDEN_AT
 
 if TYPE_CHECKING:
     from ..world import World
@@ -43,11 +44,14 @@ def _efficiency(world: World, ship: Ship) -> tuple[float, bool]:
 
 
 def in_battle(world: World, ship: Ship) -> bool:
-    """Hit lately, or an enemy ship close by [E]."""
+    """Hit lately, or an enemy ship close by [E]. Hidden deep in a nebula, only an enemy that can see her counts:
+    the crews know no one is shooting at what no one can find."""
     r = world.rules
     if world.tick - ship.last_hull_hit < r.battle_quiet_cycles * r.ticks_per_cycle:
         return True
+    hidden = bool(world.terrain) and world.gas(ship.x, ship.y) >= HIDDEN_AT
     return any(o.alive and o.side != ship.side and math.hypot(o.x - ship.x, o.y - ship.y) < r.battle_enemy_range
+               and (not hidden or world.is_visible(o.side, ship.id))
                for o in world.ships.values())
 
 

@@ -36,6 +36,9 @@ from .fleet_art import art_px, fleet_image, has_art
 from .showpiece import SPRITE_CENTRE_Y, SPRITE_PX, ship_image, ship_lights
 from .hulls import MIN_HULL_PX, draw_hull, hull_pixel_scale, transform
 from .starfield import Starfield
+from . import nebula
+from .nebula import NebulaLayer
+from ..sim.terrain import HIDDEN_AT, Terrain
 from . import gfx, stealth
 from .hive_marks import HiveMark, adaptation_rings, critical_ring, dormant_veil, hive_mark
 from .labels import Ask, Placer, Spot, fade as name_fade
@@ -182,6 +185,8 @@ class TacticalView:
     trails: dict[int, list[tuple[float, float, float]]] = field(default_factory=dict)   # ship -> [(x, y, time)]
     _cloaked: dict[int, bool] = field(default_factory=dict)     # how each ship looked last frame, to see it vanish
     stars: Starfield = field(default_factory=Starfield)
+    nebulae: NebulaLayer = field(default_factory=NebulaLayer)   # [E] the battle's clouds of gas (ui/nebula.py)
+    _terrain: Terrain | None = None                              # [E] and where they are, as last drawn
     _sounds: list[tuple[str, float, float]] = field(default_factory=list)   # (sound, x, y) seen this frame
     show_arcs: bool = False
     hover_world: tuple[float, float] | None = None
@@ -439,6 +444,10 @@ class TacticalView:
         self.stars.backdrop(surf, r, cam.cx, cam.cy, theme.BG)
         self._starfield(surf)
         self._grid(surf)
+        terrain = self._terrain = obs.terrain()
+        if terrain:
+            self.nebulae.draw(surf, cam, terrain)      # [E] the gas, under everything else on the map
+            self.keep_out = [*self.keep_out, *nebula.draw_names(surf, cam, terrain)]   # ships' names keep off it
         self._trails(overlay, obs, pose)
         self._plasma(overlay, obs, pose)
         if me is not None and me.exists:
@@ -844,6 +853,10 @@ class TacticalView:
         if box.collidelist(self._label_rects) < 0:
             theme.text(surf, "phaser", (x, y), theme.dim(theme.FRIEND, 0.6), 10)
 
+    def _gas_at(self, p: Pose) -> float:
+        terrain = self._terrain
+        return terrain.gas(p[0], p[1]) if terrain else 0.0
+
     def _ranges(self, surf: pygame.Surface, overlay: pygame.Surface, me: Ship, p: Pose) -> None:
         cam = self.cam
         sx, sy = cam.to_screen(p[0], p[1])
@@ -852,7 +865,7 @@ class TacticalView:
             self._dashed_circle(surf, theme.dim(theme.FRIEND, 0.45), (sx, sy), rr)
             self._range_tag = (sx + rr * 0.707 + 4, sy - rr * 0.707 - 6)   # named after the ships: see `_range_label`
         sr = me.sensor_range() * cam.zoom
-        if 12 < sr < 6000:
+        if 12 < sr < 6000 and self._gas_at(p) < HIDDEN_AT:     # [E] deep in a nebula the ring would mean nothing
             gfx.draw.circle(surf, theme.dim(theme.FRIEND, 0.22), (int(sx), int(sy)), int(sr), 1)
         if self.show_arcs:
             for b in me.banks:

@@ -101,6 +101,22 @@ waves = [
   {side = 1, ships = ["klingon.dr", "klingon.dr", "klingon.bc", "klingon.bc", "klingon.fr"], after_clear = 75, at = 900, center = [-6000, 17000], message = "Two Klingon dreadnoughts inbound with an escort: the main force is here."},
 ]
 
+# Nebulae [E] (sim/terrain.py; manual "Nebulae: hide, probe, strike"). A cloud holds every ship to impulse, and ship
+# sensors see nothing in it: only sensor probes and tachyon bursts do. `cloud` tables: name, kind (dust | ion), and
+# either blobs = [[x, y, r], ...] or center + size + seed (the same seed always lays out the same cloud).
+[[preset]]
+id = "the-shroud"
+title = "The Shroud"
+description = "Four Klingon battle cruisers, and the Devron nebula off your starboard bow. In the gas no one sees anyone: dive in, go quiet, and make them come to you."
+seed = 8101
+fleets = [
+  {side = 0, player = true, center = [0, -12000], ships = ["federation.dn"]},
+  {side = 1, center = [0, 12000], ships = ["klingon.bc", "klingon.bc", "klingon.bc", "klingon.bc"]},
+]
+cloud = [
+  {name = "Devron nebula", kind = "dust", center = [60000, 0], size = 95000, seed = 4},
+]
+
 # The Borg [E] (sim/collective.py; help page "Fighting the Borg"). Learn them first, then strike hard.
 [[preset]]
 id = "borg-probe"

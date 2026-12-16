@@ -44,6 +44,8 @@ def update_helm(world: World, ship: Ship, dt: float) -> None:
 
     # desired warp clamp [R]: [-1, max attainable]
     maxw = ship.max_attainable_warp
+    if world.terrain:
+        maxw = world.terrain.speed_cap(ship.x, ship.y, maxw)   # [E] impulse only in a nebula's gas
     desired = max(rules.min_warp if maxw > 0 else 0.0, min(ship.desired_warp, maxw))
     diff = desired - ship.warp
     if abs(diff) < rules.warp_snap:

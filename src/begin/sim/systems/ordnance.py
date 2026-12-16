@@ -325,7 +325,10 @@ def fly_ordnance(world: World, dt: float, prev: dict[int, tuple[float, float]]) 
             if was_armed:
                 p.fuse -= dt
             deliberate = p.target if p.deliberate_target else None
-            hit = _sweep_hits(p.x, p.y, x0, y0, p.prox, ships, prev, side=p.side, deliberate=deliberate, step=step)
+            # [E] a sensor probe with no warhead (Data-2) has nothing to set off: it flies on, watching, until its
+            # time runs out, rather than spending itself on the first ship it passes
+            hit = _sweep_hits(p.x, p.y, x0, y0, p.prox, ships, prev, side=p.side, deliberate=deliberate,
+                              step=step) if p.spec.damage > 0 else None
             if hit is not None:
                 p.x, p.y = _fuse_point(world, x0, y0, p.x, p.y, hit)
                 p.detonate = True
@@ -440,15 +443,23 @@ def reveal_burst(world: World, t: Torpedo) -> None:
     """[E] A detector round's particle cloud: cloaked ships inside it show on sensors for a while."""
     r = t.spec.reveal_radius
     world.emit(Detonation(world.tick, t.x, t.y, r, "tachyon", 0.0))
-    found = 0
+    found = gassed = 0
     for s in world.ships.values():
-        if s.alive and s.cloaked and math.hypot(s.x - t.x, s.y - t.y) <= r:
+        if not s.alive or math.hypot(s.x - t.x, s.y - t.y) > r:
+            continue
+        if s.cloaked:
             s.reveal_time = max(s.reveal_time, t.spec.reveal_cycles)
             found += 1
+        if world.terrain and world.gas(s.x, s.y) > 0.0:   # [E] the particles light ships in nebula gas too
+            s.gas_lit = max(s.gas_lit, t.spec.reveal_cycles)
+            gassed += s.side != t.side and not s.cloaked
     owner = world.ships.get(t.owner)
     if owner is not None:
-        text = (f"Tachyon burst: {found} cloaked ship{'s' if found != 1 else ''} lit up for "
-                f"{t.spec.reveal_cycles:.0f} cycles." if found else "Tachyon burst: no cloaked ships in the cloud.")
+        found += gassed
+        what = "hidden" if gassed else "cloaked"
+        text = (f"Tachyon burst: {found} {what} ship{'s' if found != 1 else ''} lit up for "
+                f"{t.spec.reveal_cycles:.0f} cycles." if found else
+                f"Tachyon burst: no {'hidden' if world.terrain else 'cloaked'} ships in the cloud.")
         world.emit(Message(world.tick, text, Tone.GOOD if found else Tone.CAUTION, ship_id=owner.id,
                            visible_to=frozenset({owner.side})))
 
