@@ -23,6 +23,7 @@ const UNKNOWN_WEAPON := Color8(215, 215, 215)   # a ship we can't identify (effe
 const BLAST_MIN_PX := 12.0          # the fireball of the smallest ship on screen, pixels (tactical.BLAST_MIN_PX)
 const HULL_LIGHT_MAX := 0.8        # the most a hull is lit by weapon light (tactical.HULL_LIGHT_MAX)
 const LOCK_TIME := 0.35            # seconds the target brackets take to close in
+const AIM_UNDER_COUNTDOWN := 18.0   # the aim under a ship counting down sits this far below her countdown
 const LEADER_MIN := 10.0           # pixels: a ship's velocity leader, at rest
 const LEADER_PER_WARP := 4.0       # ... and per warp factor
 const INBOUND_RANGE := 9000.0      # an enemy round this close and heading for one of ours is marked as a threat
@@ -40,6 +41,8 @@ var preview: Array = []            # the orders the line being typed would give 
 var effects: Effects                # system hits flare where the system sits (Effects.secondary)
 var label_rects: Array = []        # where the names went this frame (taking stock keeps its words off them)
 var keep_out: Array = []            # Rect2s of the cards over the map: names keep off them (battle/render.py)
+var _counting := {}                 # ships counting down to blowing up, this frame
+var scale_floor := -1.0             # the printout's top while it is open: the scale bar stands above it
 var lights: Callable = func() -> Array: return []   # weapon light now (Effects.lights)
 var _lights: Array = []
 var _blasts: Array = []             # ships destroyed: {b (ShipBlast), world, length, fresh} (tactical.Wreck)
@@ -493,7 +496,9 @@ func _draw_moods(moods: Array, all: Dictionary, player: int) -> void:
 ## A ship about to go up: how far the blast will reach (tactical._countdowns).
 func _draw_countdowns() -> void:
 	var contacts: Dictionary = picture.get("contacts", {})
+	_counting.clear()
 	for c: Dictionary in picture.get("countdowns", []):
+		_counting[int(c["ship"])] = true
 		if c.get("x") == null or c.get("y") == null:
 			continue
 		var reach := float(c.get("radius", 0.0))
@@ -726,7 +731,7 @@ func _draw_scale() -> void:
 			units = u
 			break
 	var px := units * view.zoom
-	var at := Vector2(view.rect.position.x + 16, view.rect.end.y - 18)
+	var at := Vector2(view.rect.position.x + 16, view.rect.end.y - 18 if scale_floor < 0.0 else scale_floor - 12.0)
 	draw_line(at, at + Vector2(px, 0), Look.TEXT_DIM, 1.0)
 	draw_line(at + Vector2(0, -4), at + Vector2(0, 2), Look.TEXT_DIM, 1.0)
 	draw_line(at + Vector2(px, -4), at + Vector2(px, 2), Look.TEXT_DIM, 1.0)
@@ -849,7 +854,10 @@ func _draw_target_brackets(id: int, p: Vector2, rad: float) -> void:
 	if sub != null and str(sub) != "":
 		var words := "⌖ %s" % sub
 		var w := _font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		draw_string(_font, p + Vector2(-w / 2.0, b + 6.0 + _font.get_ascent(11)), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+		var below := b + 6.0               # under a countdown, if she has one: never over "CORE CRITICAL"
+		if _counting.has(id):
+			below = maxf(below, HiveMarks.CRITICAL_LABEL_PX + AIM_UNDER_COUNTDOWN)
+		draw_string(_font, p + Vector2(-w / 2.0, below + _font.get_ascent(11)), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
 
 
 ## Some of our banks or tubes are locked on her too (split fire): small, still brackets in the colour of her

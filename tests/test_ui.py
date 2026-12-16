@@ -174,3 +174,24 @@ def test_single_key_controls(scene) -> None:  # type: ignore[no-untyped-def]
     assert scene.overlay is None
     press(pygame.K_RETURN)
     assert scene.console_focus
+
+
+def test_cards_at_the_foot_of_the_map_keep_off_the_printout(scene):  # type: ignore[no-untyped-def]
+    sc, surf = scene
+    assert sc.printout_rect() is None and sc.low_area(sc.map_rect) == sc.map_rect
+    sc.run_console("status")                     # a wide printout: no room for a card beside it
+    pr = sc.printout_rect()
+    assert pr is not None
+    low = sc.low_area(sc.map_rect)
+    assert not low.colliderect(pr) and low.bottom <= pr.top - 8
+    sc.printout = ["BANK STATUS:"]               # a narrow one: the card goes beside it
+    pr = sc.printout_rect()
+    low = sc.low_area(sc.map_rect)
+    assert pr is not None and not low.colliderect(pr) and low.left >= pr.right and low.bottom == sc.map_rect.bottom
+    sc.run_console("status")
+    sc.draw(surf)
+    assert sc.view.scale_floor == sc.printout_rect().top     # the scale bar stands above it
+    cards = [c for c in sc.stage.cards if c is not None]
+    assert all(not c.colliderect(sc.printout_rect()) for c in cards)
+    sc.stock_open = True                         # taking stock has the foot of the map: the printout steps aside
+    assert sc.printout_rect() is None

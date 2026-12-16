@@ -349,3 +349,19 @@ def test_the_bridge_settings_change_through_the_socket_as_on_the_pygame_screen()
         assert read["changed"] is False and read["words"].startswith("Bridge ")
         with pytest.raises(ServerError):
             c.call("display.bridge", key="wheel", value=3)
+
+
+def test_a_screen_that_hung_leaves_its_battle_to_be_picked_up(tmp_path: Path) -> None:
+    from begin.remote.server import unfinished_journal
+
+    path = tmp_path / "logs" / "journal-1.jsonl"
+    path.parent.mkdir()
+    with _served(lockstep=False, heartbeat=0.5, journal=path) as (server, (c,)):
+        time.sleep(1.2)                                      # the screen froze longer than the heartbeat
+        with pytest.raises(Closed):
+            for _ in range(50):
+                c.pump(0.1)
+    assert server.stopped is not None and "silent" in server.stopped
+    last = json.loads(path.read_text().splitlines()[-1])
+    assert "end" not in last and "cut" in last              # not the battle's end: started again, it resumes
+    assert unfinished_journal(tmp_path) == path

@@ -280,6 +280,7 @@ class BridgeMixin(SceneState):
         cb = self.counsel_box if self.counsel_open else None
         if cb is not None and r.right - cb.right > 300:        # the open part of the map, beside the counsel
             r = pygame.Rect(cb.right + 8, r.y, r.right - cb.right - 8, r.height)
+        r = self.low_area(r)                                     # never over the printout
         text_w = theme.text_width(p.text, 15) + theme.text_width(p.name.upper(), 11, weight="semibold")
         if p.choices:
             text_w = max(text_w, sum(theme.text_width(c.label, 13) + 52 for c in p.choices) + 60)

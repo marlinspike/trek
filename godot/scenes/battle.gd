@@ -748,6 +748,9 @@ func _process(delta: float) -> void:
 		_tend_wheel()
 	if proposal != null and stock_view != null:
 		proposal.stock_floor = stock_view.chips_top() if stock_view.visible and not stock_view.stock.is_empty() else -1.0
+		corner.stepped_aside = stock_view.visible or not proposal.check.is_empty()
+		var pr := corner.printout_rect()
+		proposal.printout_box = Rect2(pr.position - view.rect.position, pr.size) if pr.size.x > 0.0 else Rect2()
 		_watch_tactic(delta)
 	if proposal != null and proposal.counsel_open:
 		_counsel_age += delta
@@ -786,6 +789,10 @@ func _process(delta: float) -> void:
 		map.keep_out.append(Rect2(box.position + proposal.position, box.size))
 	if mic_pill.is_visible_in_tree():
 		map.keep_out.append(mic_pill.get_global_rect())
+	var printout := corner.printout_rect()     # names keep off the printout, and the scale bar stands above it
+	if printout.size.x > 0.0:
+		map.keep_out.append(printout)
+	map.scale_floor = printout.position.y if printout.size.x > 0.0 else -1.0
 	if order_line.field.has_focus():
 		order_line.point_at(pointed_ship())   # the preview follows the mouse from ship to ship
 	effects.now = now
