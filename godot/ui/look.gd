@@ -119,3 +119,9 @@ static func health(h: float, destroyed := false) -> Color:
 
 static func dim(c: Color, f: float) -> Color:
 	return Color(c.r * f, c.g * f, c.b * f, c.a)
+
+
+## A faint wash of `c` at Pygame's `alpha` (0..1). The map blends in linear light (HDR 2D), where a wash of 18/255
+## over the dark map comes out several times brighter than Pygame's: this alpha gives the same look over the dark.
+static func wash(c: Color, alpha: float) -> Color:
+	return Color(c, pow(clampf(alpha, 0.0, 1.0), 2.2))

@@ -278,8 +278,8 @@ func _tractor(a: Vector2, b: Vector2, col: Color) -> void:
 	for spec: Array in [[7.0, 40.0], [4.0, 70.0]]:
 		var w := float(spec[0])
 		draw_colored_polygon(PackedVector2Array([a + n * w * 0.4, b + n * w, b - n * w, a - n * w * 0.4]),
-			Color(col, float(spec[1]) / 255.0))
-	draw_line(a, b, Color(col, 200.0 / 255.0), 1.0)
+			Look.wash(col, float(spec[1]) / 255.0))
+	draw_line(a, b, Look.wash(col, 200.0 / 255.0), 1.0)
 
 
 ## A line of `on`-pixel dashes with `off`-pixel gaps (tactical._dashed).
@@ -537,9 +537,9 @@ func _draw_ranges(me: Variant) -> Variant:
 				var a := deg_to_rad(mid - w / 2.0 + w * k / 12.0)
 				pts.append(c + Vector2(sin(a), -cos(a)) * rr)
 			var col: Color = Look.GOOD if float(b.get("charge", 0.0)) >= full else Look.CAUTION
-			draw_colored_polygon(pts, Color(col, 18.0 / 255.0))
+			draw_colored_polygon(pts, Look.wash(col, 18.0 / 255.0))
 			pts.append(c)
-			draw_polyline(pts, Color(col, 60.0 / 255.0), 1.0, true)
+			draw_polyline(pts, Look.wash(col, 60.0 / 255.0), 1.0, true)
 	return tag
 
 
@@ -714,7 +714,7 @@ func _draw_wake(path: PackedVector2Array, s: Dictionary) -> void:
 		var hi := n * (band + 1) / WAKE_BANDS
 		var alpha := 95.0 / 255.0 * strength * pow(float(band + 1) / WAKE_BANDS, 1.5)
 		if hi > lo and alpha > 0.012:
-			draw_polyline(path.slice(lo, hi + 1), Color(c, alpha), 2.0 if band == WAKE_BANDS - 1 else 1.0, true)
+			draw_polyline(path.slice(lo, hi + 1), Look.wash(c, alpha), 2.0 if band == WAKE_BANDS - 1 else 1.0, true)
 
 
 ## A scale bar at the foot of the map: the first round distance at least 70 pixels long (tactical._scale_bar).
@@ -842,7 +842,7 @@ func _draw_target_brackets(id: int, p: Vector2, rad: float) -> void:
 		draw_line(c, c + Vector2(-d.x * 8.0, 0).rotated(spin), col, 2.0)
 		draw_line(c, c + Vector2(0, -d.y * 8.0).rotated(spin), col, 2.0)
 	if t < 1.0:
-		draw_arc(p, b, 0.0, TAU, 48, Color(Look.CAUTION, 60.0 * (1.0 - t) / 255.0), 1.0, true)
+		draw_arc(p, b, 0.0, TAU, 48, Look.wash(Look.CAUTION, 60.0 * (1.0 - t) / 255.0), 1.0, true)
 	var me: Dictionary = picture.get("own", {}).get(str(int(picture["player"])), {}) if picture.get("player") != null else {}
 	var sub: Variant = me.get("target_subsystem")
 	if sub != null and str(sub) != "":
@@ -1133,7 +1133,7 @@ func _draw_trail(id: String, p: Vector2, c: Color, seeker: bool) -> void:
 	var n := path.size() - 1
 	for i in n:
 		var k := float(i + 1) / n
-		draw_line(path[i], path[i + 1], Color(c, (110.0 if seeker else 70.0) * k * k / 255.0), 1.2 if seeker else 0.75, true)
+		draw_line(path[i], path[i + 1], Look.wash(c, (110.0 if seeker else 70.0) * k * k / 255.0), 1.2 if seeker else 0.75, true)
 	var warm := c.lerp(Color.WHITE, 0.35)
 	var oid := int(id)
 	for i in trail.size():
@@ -1144,7 +1144,7 @@ func _draw_trail(id: String, p: Vector2, c: Color, seeker: bool) -> void:
 		var jit := age * 9.0 + 1.0
 		var h := (oid * 92821 + i * 68917) & 0xFFFF
 		var d := Vector2(((h & 0xFF) / 255.0 - 0.5) * jit, ((h >> 8) / 255.0 - 0.5) * jit)
-		draw_circle(path[i] + d, 1.0 if k < 0.6 else 2.0, Color(warm, 190.0 * k * k / 255.0))
+		draw_circle(path[i] + d, 1.0 if k < 0.6 else 2.0, Look.wash(warm, 190.0 * k * k / 255.0))
 
 
 ## Whether an enemy round is heading for one of our ships close enough to matter (tactical._inbound).
@@ -1171,7 +1171,7 @@ func _draw_threat(p: Vector2, prox: float) -> void:
 		var rad := prox * view.zoom
 		if rad > 10.0 and rad < 1500.0:
 			for i in range(0, 24, 2):
-				draw_arc(p, rad, TAU * i / 24.0, TAU * (i + 1) / 24.0, 4, Color(Look.HOSTILE, 70.0 * beat / 255.0), 1.0, true)
+				draw_arc(p, rad, TAU * i / 24.0, TAU * (i + 1) / 24.0, 4, Look.wash(Look.HOSTILE, 70.0 * beat / 255.0), 1.0, true)
 		return
 	var c := r.get_center()
 	var d := p - c
@@ -1203,7 +1203,7 @@ func _draw_glow() -> void:
 		var hr := float(h[1])
 		var hc: Color = h[2]
 		glow.draw_texture_rect(_soft, Rect2(h[0] - Vector2(hr, hr), Vector2(hr, hr) * 2.0), false,
-			director.capped(Color(hc, float(h[3]))))
+			director.capped(Beams._lit(hc, float(h[3]))))
 	var all := ships()
 	for id: int in all:
 		var s: Dictionary = all[id]

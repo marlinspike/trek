@@ -42,6 +42,7 @@ var ui: Control
 var side: SideColumn
 var bottom_bar: BottomBar
 var views: Views
+var corner: Views                 # the printout in the map's corner, under the officers' cards
 var stock_view: StockView         # taking stock (Space on a running fight): the fight read on the map
 var _stock_cam: Array = []        # [centre, zoom, following] to go back to after taking stock
 var _stock_age := 0.0
@@ -213,6 +214,11 @@ func _build_ui() -> void:
 	order_line.typing.connect(_on_typing)
 	order_line.field.text_changed.connect(func(_t: String) -> void: _keystroke())
 	ui.add_child(order_line)
+	corner = Views.new()
+	corner.part = "corner"
+	corner.link = link
+	corner.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(corner)
 	proposal = MapCards.new()
 	proposal.link = link
 	proposal.answer = _answer
@@ -250,6 +256,7 @@ func _build_ui() -> void:
 	ui.add_child(side)
 	views = Views.new()
 	views.side = side
+	corner.side = side
 	views.cards = proposal
 	views.link = link
 	views.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -304,6 +311,7 @@ func _layout() -> void:
 	view.rect = Rect2(8, 8, size.x - col - 24, size.y - BOTTOM - 16)
 	side.place(Rect2(size.x - col - 8, 8, col, size.y - 16))
 	views.map_rect = view.rect
+	corner.map_rect = view.rect
 	overlays.map_rect = view.rect
 	sounds.set_map(view.rect)
 	# the order line sits on the bottom edge at its own height (it grows a row for Tab's choices), the log above it
@@ -364,6 +372,7 @@ func _on_picture(p: Dictionary) -> void:
 	proposal.picture = p
 	proposal.catalogue = map.catalogue
 	views.picture = p
+	corner.picture = p
 	views.catalogue = map.catalogue
 	status.styles = map.catalogue.get("styles", {})
 	_refresh_printout(p)
@@ -391,11 +400,7 @@ func _on_news(items: Array) -> void:
 					bool(item.get("urgent", false)))
 			"Notice":                          # the computer's voice: a subtitle, unless the bridge is classic
 				var tone := str(item.get("tone", "caution"))
-				var sess: Dictionary = link.picture.get("session", {})
-				if bool(sess.get("classic", false)) or str(sess.get("prefs", {}).get("subtitles", "all")) == "off":
-					overlays.toast(str(item.get("text", "")), Look.tone(tone), float(item.get("seconds", 3.0)))
-				else:
-					proposal.hear("", str(item.get("text", "")), Look.tone(tone), null, null, tone in ["caution", "alert"])
+				_notice(str(item.get("text", "")), Look.tone(tone), float(item.get("seconds", 3.0)), tone in ["caution", "alert"])
 			"Cue":
 				sounds.play(str(item.get("name", "")), now, 0.0, float(item.get("level", 1.0)))
 			"Printout":
@@ -444,6 +449,16 @@ func _refresh_printout(p: Dictionary) -> void:
 	var shown: Variant = s.get("displays", {}).get(side.printout_live) if side.printout_live != "" else null
 	if shown is Array and not shown.is_empty():
 		side.printout = shown
+
+
+## The computer's notice (the screen's toast): a subtitle in its voice, or a chip low on the map when the bridge is
+## classic or its subtitles are off (battle_scene.update and render: the toast).
+func _notice(words: String, colour: Color, seconds: float, urgent := false) -> void:
+	var sess: Dictionary = link.picture.get("session", {})
+	if bool(sess.get("classic", false)) or str(sess.get("prefs", {}).get("subtitles", "all")) == "off":
+		overlays.toast(words, colour, seconds)
+	else:
+		proposal.hear("", words, colour, null, null, urgent)
 
 
 ## A console order that belongs to the screen, not the game (session/news.Request).
@@ -673,7 +688,11 @@ func _process(delta: float) -> void:
 			while float(link.picture.get("tick", 0)) / 10.0 + 0.05 < until and link.state == "connected" and stuck < 20 \
 					and not _check_due():
 				var before := float(link.picture.get("tick", 0))
-				link.step_now(minf(0.5, until - before / 10.0))
+				# never past the script's next line: it lands on its own cycle, as Pygame's console puts it
+				var stop := until
+				if not _script.is_empty():
+					stop = minf(stop, float(_script[0][0]))
+				link.step_now(clampf(stop - before / 10.0, 0.1, 0.5))
 				_run_script()
 				stuck = stuck + 1 if float(link.picture.get("tick", 0)) == before else 0
 				motion.record(link.picture, now)
@@ -682,7 +701,7 @@ func _process(delta: float) -> void:
 				_follow_ship((float(link.picture.get("tick", 0)) - before) / 10.0)
 			_skipping = false
 		var session: Dictionary = link.picture.get("session", {})
-		if not bool(session.get("paused", true)):
+		if not bool(session.get("paused", true)) and not _filmed():
 			link.step_now(delta)       # the game applies the captain's speed itself, as it does in real time
 	map.now = now
 	map.preview = order_line.previewed if order_line.field.has_focus() else []
@@ -751,6 +770,16 @@ func _process(delta: float) -> void:
 			_take_shot(str(args["shot"]))
 			return
 		_quit()
+
+
+## A still being filmed has reached its cycle: the battle holds there, as Pygame's does, unless a check-in that is
+## due still has to come up.
+func _filmed() -> bool:
+	if _shooting:
+		return true
+	if not args.has("quit-after") or _check_due():
+		return false
+	return float(link.picture.get("tick", 0)) / 10.0 >= float(args["quit-after"])
 
 
 ## The parity board's still (--shot=PATH, at --quit-after): the screen as drawn two frames on, so the motion,
@@ -841,7 +870,9 @@ func _run_script() -> void:
 		elif line.begins_with("key "):             # 'key q' presses Q, as the captain would
 			var press := InputEventKey.new()
 			var key := line.substr(4).strip_edges()      # as Pygame names it: 'q', '=', 'left'
-			press.keycode = key.to_upper().unicode_at(0) as Key if key.length() == 1 else OS.find_keycode_from_string(key.capitalize())
+			# 'f5' is F5 ('capitalize' would make it "F 5", no key at all); 'escape' is Escape
+			var named := key.to_upper() if key.length() <= 3 and key.begins_with("f") else key.capitalize()
+			press.keycode = key.to_upper().unicode_at(0) as Key if key.length() == 1 else OS.find_keycode_from_string(named)
 			press.pressed = true
 			_unhandled_input(press)
 		elif line.begins_with("tab "):             # 'tab fleet' opens that tab in the side panel
@@ -994,7 +1025,7 @@ func _ship_key(k: InputEventKey) -> void:
 		KEY_TAB:
 			order = ShipKeys.cycle_target(own, link.picture.get("contacts", {}), -1 if k.shift_pressed else 1)
 			if order == null:
-				overlays.toast("No contacts on sensors.", Look.CAUTION, 2.0)
+				_notice("No contacts on sensors.", Look.CAUTION, 2.0, true)
 		KEY_R:
 			order = ShipKeys.next_aim(own, map.catalogue.get("aim_groups", []))
 		KEY_G:
@@ -1002,7 +1033,7 @@ func _ship_key(k: InputEventKey) -> void:
 		KEY_V:
 			var nxt := str(own.get("panel", {}).get("pd_click", "balanced"))
 			order = {"type": "SetPointDefense", "ship_id": int(own["id"]), "doctrine": nxt}
-			overlays.toast("Point defense: " + nxt, Look.GOOD, 2.0)
+			_notice("Point defense: " + nxt, Look.GOOD, 2.0)
 		KEY_E:
 			_open_wheel(int(own["target"]) if own.get("target") != null else int(own["id"]), null)
 	if order is Dictionary:

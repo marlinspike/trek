@@ -23,12 +23,12 @@ static func streak(ci: CanvasItem, p0: Vector2, p1: Vector2, col: Color, age: fl
 	var fade := 1.0 if t < STREAK_IN else maxf(0.0, 1.0 - (t - STREAK_IN) / (1.0 - STREAK_IN))
 	if p1.distance_to(tail) > 2.0:
 		for spec: Array in [[15.0, 40.0], [7.0, 90.0]]:
-			ci.draw_line(tail, p1, Color(col, float(spec[1]) * fade / 255.0), float(spec[0]))
+			ci.draw_line(tail, p1, Look.wash(col, float(spec[1]) * fade / 255.0), float(spec[0]))
 		ci.draw_line(tail, p1, col.lerp(Color.WHITE, 0.7), 2.0)
 	var flash := maxf(0.0, 1.0 - absf(t - STREAK_IN) / 0.25)
 	if flash > 0.0:
-		ci.draw_circle(p1, 4.0 + 12.0 * flash, Color(1, 1, 1, 200.0 * flash / 255.0))
-		ci.draw_arc(p1, 10.0 + 30.0 * flash, 0.0, TAU, 32, Color(col, 90.0 * flash / 255.0), 2.0)
+		ci.draw_circle(p1, 4.0 + 12.0 * flash, Look.wash(Color.WHITE, 200.0 * flash / 255.0))
+		ci.draw_arc(p1, 10.0 + 30.0 * flash, 0.0, TAU, 32, Look.wash(col, 90.0 * flash / 255.0), 2.0)
 
 
 ## How bright one end of a transport is now, 0..1 (Shimmer.envelope).

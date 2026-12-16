@@ -8,6 +8,8 @@ var side: SideColumn
 var cards: PanelKit               # the cards over the map: their buttons have tips too
 var map_rect := Rect2()
 var now := 0.0
+## "corner": only the printout, drawn under the officers' cards as Pygame draws it; "over": the rest, over them.
+var part := "over"
 
 
 func _init() -> void:
@@ -18,7 +20,8 @@ func _init() -> void:
 
 func _process(delta: float) -> void:
 	now += delta
-	mouse_filter = Control.MOUSE_FILTER_STOP if side != null and side.view != "" else Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_STOP if part == "over" and side != null and side.view != "" \
+		else Control.MOUSE_FILTER_IGNORE
 	super._process(delta)
 
 
@@ -26,7 +29,9 @@ func _draw() -> void:
 	spots.clear()
 	if side == null:
 		return
-	_printout()
+	if part == "corner":
+		_printout()
+		return
 	match side.view:
 		"damage": _damage()
 		"scan": _scan()
