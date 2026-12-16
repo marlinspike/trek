@@ -67,6 +67,11 @@ CAPTURE_TORPEDO_HULL = 0.65  # torpedoes only while more than this share of her 
 DISABLE_STOP_HULL = 0.25    # [E] disabling: below this share of her hull, more fire would destroy her; stop
 DISABLE_TORPEDO_HULL = 0.65  # and the same when disabling: below it (as low as we've seen it), aimed phasers only [E]:
                              # a Dreadnought's full salvo can take a third of a cruiser's hull at once
+WEAKENED_HULL = 0.5       # [E] her hull under this (as low as we've seen it) opens her up like a fallen shield
+BOARD_OFFER_RANGE = 8000.0  # [E] a weakened ship further off than this is not worth breaking the line for
+BOARD_CREW_FLOOR = 0.6    # [E] share of our complement we keep aboard: no boarding offers, and no more parties, below it
+FINISH_CLEAR = 2.0        # [E] × a healthy enemy's phaser reach: the Enterprise goes in only on a weakened ship this clear
+FINISHED_HULL = 0.3       # [E] and under this she is weakened whatever still works: close and finish her
 GAP_STANDOFF = 0.55       # × phaser range: where the helm holds us, off her open shield
 THIN_GENTLY = 200         # capture: her crew at or under this, the volleys at her decks are two banks [E]
 THIN_LEAVE = 35           # capture: the crew we mean to leave alive for the boarders to take [E]
@@ -96,6 +101,81 @@ def disabled(c: ContactView | None, group: str, obs: Observation | None = None) 
         return pic is not None and pic.engines_out
     st = group_state(c, group)
     return st is not None and st[0] > 0 and st[1] >= math.ceil(st[0] * DISABLED_SHARE.get(group, 1.0) - 1e-9)
+
+
+def weakened(c: ContactView | None, obs: Observation) -> bool:
+    """[E] Ready for the finish (Reuben, 2026-12-16: stand off, weaken her at range, then close with phasers and
+    board): every weapon out; or her hull nearly gone; or she is opened up (a shield down, or her hull under half)
+    and can no longer fight or run as she did (her engines out, or most of her weapons)."""
+    if c is None or c.cls is None:
+        return False
+    if disabled(c, "weapons", obs):
+        return True
+    hull = hull_seen(c)
+    if hull is not None and hull < FINISHED_HULL:
+        return True
+    st = group_state(c, "weapons")
+    most = st is not None and st[0] > 0 and st[1] * 2 >= st[0]
+    opened = bool(open_shields(c, obs.rules.shield_gap)) or (hull is not None and hull < WEAKENED_HULL)
+    return opened and (most or disabled(c, "propulsion", obs))
+
+
+def torpedoes_spent(c: ContactView | None) -> bool:
+    """[E] Her torpedoes are no longer much to fear (Reuben, 2026-12-16: hold her at face-off distance, land a torpedo
+    or two, and close for the kill once there is less danger of torpedoes): she carries no tubes, or our scans show
+    two thirds of them knocked out, or we have counted her magazine fired off down to what her tubes can hold (one
+    last salvo is a risk worth closing through). Phasers recharge without end; torpedoes are what make closing on her
+    costly."""
+    if c is None or c.cls is None:
+        return False
+    if not c.cls.tubes or c.fired >= c.cls.torps_carried - c.cls.tubes:
+        return True
+    if c.scan is None:
+        return False
+    hits = [dmg for sid, dmg in c.scan.subsystems.items() if sid.rstrip("0123456789") == "tube"]
+    return bool(hits) and sum(1 for dmg in hits if dmg > 0) * 3 >= len(hits) * 2
+
+
+def clear_to_finish(c: ContactView, obs: Observation) -> bool:
+    """[E] No healthy armed ship near her: going in on a weakened ship beside whole ones put the Enterprise in
+    knife fights (Mac pressure test, 2026-12-16: her close-range time 12% to 27%). Healthy means armed and not
+    weakened; near means within twice that ship's phaser reach of her."""
+    for o in obs.hostile_contacts():
+        if o.id == c.id or not o.visible or o.cls is None or not o.cls.banks or o.id in obs.surrendered():
+            continue
+        if o.distance_to(c.x, c.y) < o.cls.banks_range * FINISH_CLEAR and not weakened(o, obs):
+            return False
+    return True
+
+
+def safe_to_board(obs: Observation, ship: Ship, c: ContactView) -> bool:
+    """[E] Whether taking her is worth asking about: she is weakened with no whole armed ship near her, within
+    BOARD_OFFER_RANGE, not running, her hull not so low that opening her up would destroy her, and we have
+    transporters and crew to spare (Mac pressure test, 2026-12-16: saying yes to every offer lost the Enterprise
+    in 7 of 24 fleet actions, boarding beside healthy Klingons with her crew down to a third)."""
+    if c.cls is None or c.cls.is_base or obs.is_hive(c.id) or not c.visible:
+        return False
+    if not any(not t.destroyed for t in ship.transporters):
+        return False
+    if ship.crew < ship.cls.crew * BOARD_CREW_FLOOR or c.distance_to(ship.x, ship.y) > BOARD_OFFER_RANGE:
+        return False
+    if obs.demeanour(c.id) == "withdrawing":
+        return False
+    hull = hull_seen(c)
+    if hull is not None and hull <= DISABLE_STOP_HULL:
+        return False
+    return weakened(c, obs) and clear_to_finish(c, obs) and not hot_around(obs, ship, {c.id})
+
+
+def hot_around(obs: Observation, ship: Ship, but: set[int] | frozenset[int] = frozenset()) -> bool:
+    """[E] A healthy armed enemy (armed, not weakened) is within twice her phaser reach of us: no time to be boarding.
+    In 29% of the moments the first boarding rule called safe, one already was (Mac pressure test, 2026-12-16)."""
+    for o in obs.hostile_contacts():
+        if o.id in but or not o.visible or o.cls is None or not o.cls.banks or o.id in obs.surrendered():
+            continue
+        if o.distance_to(ship.x, ship.y) < o.cls.banks_range * FINISH_CLEAR and not weakened(o, obs):
+            return True
+    return False
 
 
 @dataclass
@@ -521,6 +601,19 @@ def _hold_station(p: Planner, obs: Observation, ship: Ship, c: ContactView, poin
                   warp=max(1.0, min(fast, c.warp + d / 1500.0)))
 
 
+def _capture_off(p: Planner, obs: Observation, ship: Ship, o: Objective, alive: list[int],
+                 yielded: frozenset[int] | set[int]) -> list[Command] | None:
+    """Why the boarding can't go on, as the command that ends it; None while it can."""
+    if not any(not x.destroyed for x in ship.transporters):
+        return [p._cmd(EndObjective, ship, group=o.group, outcome="impossible", reason="our transporters are out")]
+    if not any(t in yielded for t in alive) and hot_around(obs, ship, set(alive)):
+        # [E] whole ships are closing on us: break off the boarding rather than sit at transporter range among them
+        # (in all three Enterprise losses of the Mac's boarding sweep, three to seven came in during the approach)
+        return [p._cmd(EndObjective, ship, group=o.group, outcome="impossible",
+                       reason="enemy ships closing on us; breaking off to fight at range")]
+    return None
+
+
 def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: OfficerBrain | None) -> list[Command]:
     rules = obs.rules
     tpc = rules.ticks_per_cycle
@@ -530,8 +623,9 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
     alive = [t for t in o.targets if _alive(obs, t) or t in yielded]
     if not alive:
         return [p._cmd(EndObjective, ship, group=o.group, outcome="impossible", reason="she was destroyed")]
-    if not any(not x.destroyed for x in ship.transporters):
-        return [p._cmd(EndObjective, ship, group=o.group, outcome="impossible", reason="our transporters are out")]
+    off = _capture_off(p, obs, ship, o, alive, yielded)
+    if off is not None:
+        return off
     contacts = {t: obs.contact(t) for t in alive}
     seen = [t for t in alive if contacts[t] is not None and contacts[t].visible]  # type: ignore[union-attr]
     if not seen:
@@ -570,7 +664,7 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
         out.append(_hold_station(p, obs, ship, c, point, brain) if d < rules.beam_range * 2
                    else p._cmd(Pursue, ship, target=primary))
         own = ship.shield_for_bearing(norm360(bearing(c.x - ship.x, c.y - ship.y) - ship.course))
-        spare = ship.crew - max(6, ship.cls.crew // 3)
+        spare = ship.crew - max(6, int(ship.cls.crew * BOARD_CREW_FLOOR))   # [E] keep enough to fight the ship
         ready = obs.tick - p.last_party >= BEAM_SPACING * tpc
         if d <= rules.beam_range * 0.95 and not facing_open:
             if any(not sh.up and not sh.destroyed for sh in ship.shields):
@@ -631,6 +725,14 @@ def plan_capture(p: Planner, obs: Observation, ship: Ship, o: Objective, brain: 
         return out
     # open a shield first
     hull_ok = (hull := hull_seen(c)) is None or hull > CAPTURE_TORPEDO_HULL
+    if not hull_ok and disabled(c, "shields", obs):
+        # [E] her generators are wrecked but what is left of the shield toward us still holds, and her hull is too
+        # thin for torpedoes: plan_disable calls that done and waits on a scan forever (Mac pressure test,
+        # 2026-12-16). Aimed phasers at the facing shield, from phaser range, until it falls and a gap opens.
+        out = out_up + _knock_down_facing(p, obs, ship, c, toward, toward)
+        out.append(_hold_station(p, obs, ship, c, _gap_station(ship, c, toward, ship.cls.banks_range * GAP_STANDOFF),
+                                 brain))
+        return out
     return out_up + work("shields", torpedoes=hull_ok)
 
 
@@ -908,7 +1010,7 @@ PLANNERS: dict[str, Plan] = {"disable": plan_disable, "destroy": plan_disable, "
 
 
 __all__ = [
-    "PLANNERS", "Planner", "baitable", "boarding_ready", "disabled", "group_state", "label", "open_shields", "plan_capture", "plan_disable",
+    "PLANNERS", "Planner", "baitable", "boarding_ready", "clear_to_finish", "disabled", "group_state", "label", "open_shields", "plan_capture", "plan_disable",
     "plan_engage", "plan_hunt", "plan_strike",
-    "progress", "summary",
+    "hot_around", "progress", "safe_to_board", "summary", "weakened",
 ]

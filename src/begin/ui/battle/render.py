@@ -29,6 +29,9 @@ if TYPE_CHECKING:
 LOG_SIZE = 12        # the log's lettering
 LOG_ROW = 16         # pixels from one row of the log to the next
 LOG_INDENT = 14      # a wrapped line's later rows sit this far in, so each line reads as one
+PRINTOUT_PX = 12     # the printout's lettering
+PRINTOUT_ROW = 15    # pixels from one row of the printout to the next
+LOW_CARD_ROOM = 520  # a card at the map's foot goes beside the printout when this much is left, otherwise above it
 
 
 @lru_cache(maxsize=1024)
@@ -46,6 +49,28 @@ def _log_rows(text: str, family: str, width: int) -> tuple[str, ...]:
 
 
 class RenderMixin(SceneState):
+    def _drawn_at(self: BattleScene, alpha: float) -> comms_view.Where:
+        """Where the map draws each ship this frame (blended between ticks, eased when found again)."""
+        was, seen = self.prev, self.now
+
+        def where(sid: int) -> tuple[float, float] | None:
+            b = seen.ships.get(sid) if seen is not None else None
+            if b is None:
+                return None
+            x, y, _ = self.view.ease(sid, lerp_pose(was.ships.get(sid) if was else None, b, alpha), b, seen)
+            return x, y
+        return where
+
+    def _keep_names_off(self: BattleScene, where: comms_view.Where) -> None:
+        """Ships' names keep off the cards, the mood marks, a call's waves and a printout."""
+        p = self.player
+        marks = comms_view.mood_marks(self.obs, self.cam, self.comms, self.map_rect, p.target if p else None, where)
+        pr = self.printout_rect()
+        self.view.keep_out = (self.stage.cards + comms_view.mark_rects(marks) + ([pr] if pr else [])
+                              + comms_view.wave_room(self.obs, self.cam, self.player_id, self.comms, time.monotonic(),
+                                                     where))
+        self.view.scale_floor = pr.top if pr else None       # the scale bar stands above the printout, not under it
+
     def draw(self: BattleScene, surf: pygame.Surface) -> None:
         self.ui.begin_frame()
         m, W, H = self.map_rect, surf.get_width(), surf.get_height()
@@ -61,18 +86,8 @@ class RenderMixin(SceneState):
         alpha = 1.0 if self.paused else max(0.0, min(1.0, self.acc / tick_len))
         obs = self.obs
         p = self.player
-        was, seen = self.prev, self.now
-
-        def where(sid: int) -> tuple[float, float] | None:     # a ship as the map draws her this frame
-            b = seen.ships.get(sid) if seen is not None else None
-            if b is None:
-                return None
-            x, y, _ = self.view.ease(sid, lerp_pose(was.ships.get(sid) if was else None, b, alpha), b, seen)
-            return x, y
-
-        marks = comms_view.mood_marks(obs, self.cam, self.comms, self.map_rect, p.target if p else None, where)
-        self.view.keep_out = (self.stage.cards + comms_view.mark_rects(marks)    # names keep off cards, marks, waves
-                              + comms_view.wave_room(obs, self.cam, self.player_id, self.comms, time.monotonic(), where))
+        where = self._drawn_at(alpha)
+        self._keep_names_off(where)
         self.view.draw(surf, obs, self.prev, self.now, alpha, self.player_id,
                        p.target if p else None, p.target_subsystem if p else None, self.selected_ally)
         self.ui.add(self.map_rect, lambda: None)
@@ -115,12 +130,16 @@ class RenderMixin(SceneState):
                                                 self.crew.officer_name, obs.tick, obs.rules.ticks_per_cycle,
                                                 self.subs.speaking)
                 cards.append(panel)
+                if panel is not None and self._conn_on_card():
+                    self.ui.add(panel, lambda: self.run_console("I have the bridge"), "Take the bridge back")
         self.counsel_box = counsel_box
         cards.append(counsel_box)
-        self._draw_printout(surf)
+        printout = self.printout_box = self._draw_printout(surf)
+        cards.append(printout)
         self._draw_focus(surf)
         lift = self._proposal_height()
-        area = self.map_rect.inflate(0, -lift).move(0, -lift // 2) if lift else self.map_rect
+        area = self.low_area(self.map_rect)          # off the printout, as the proposal is
+        area = pygame.Rect(area.x, area.y, area.width, max(0, area.height - lift)) if lift else area
         if counsel_box is not None:      # subtitles keep to the open part of the map
             area = area.clip(pygame.Rect(counsel_box.right + 8, area.y, area.right - counsel_box.right - 8, area.height))
         if tbox is not None:             # [E] and clear of the tactic's strip: beside it, or below it if narrow
@@ -130,6 +149,8 @@ class RenderMixin(SceneState):
         st = self.stock() if self.stock_open else None
         floor = (stock_view.chips_top(self.map_rect, st) if st is not None
                  else stock_view.check_rect(self.map_rect, self.check).y if self.check is not None else None)
+        if printout is not None:         # spoken lines keep above a printout: never one text over another
+            floor = printout.y if floor is None else min(floor, printout.y)
         if floor is not None:            # [E] spoken lines keep above the tactics or the officer's report
             area = area.clip(pygame.Rect(area.x, area.y, area.width, max(0, floor - 8 - area.y)))
         if self.stage.subtitle:          # one card at a time: otherwise the line waits in the log
@@ -158,7 +179,8 @@ class RenderMixin(SceneState):
             msg, col, t = self.toast
             w = theme.text_width(msg, 13) + 24
             r = pygame.Rect(0, 0, w, 30)
-            r.midbottom = (self.map_rect.centerx, self.map_rect.bottom - 14)
+            low = self.low_area(self.map_rect)
+            r.midbottom = (low.centerx, low.bottom - 14)
             theme.shadow(surf, r)
             gfx.draw.rect(surf, theme.BG_PANEL_HI, r, border_radius=4)
             gfx.draw.rect(surf, col, r, 1, border_radius=4)
@@ -254,7 +276,7 @@ class RenderMixin(SceneState):
         x = r.x + 130 + theme.text_width(state, 14, "mono", "medium") + 16
         if self.focus_k > 0.05:                 # tactical focus: the battle has stepped back while you give an order
             eff = self.effective_speed()
-            tag = f"FOCUS {eff:.2g}×" if eff > 0.01 else "FOCUS ❚❚"
+            tag = f"FOCUS {eff:.2g}×" if eff > 0.01 else "FOCUS ‖"
             theme.text(surf, tag, (x, r.y + 12), theme.mix(theme.TEXT_DIM, theme.CAUTION, self.focus_k), 11,
                        weight="semibold")
             x += theme.text_width(tag, 11, weight="semibold") + 16
@@ -306,7 +328,8 @@ class RenderMixin(SceneState):
             gfx.draw.rect(surf, theme.CAUTION, b, 1, border_radius=4)
             theme.text(surf, msg, b.center, theme.CAUTION, 14, weight="semibold", anchor="center")
             cards.append(b)
-        conn = self._draw_conn_banner(surf, banner_top + (36 if self.paused and not self.obs.outcome.over else 0),
+        # [E] taking stock: the read holds the top left, and the game is stopped; who has the conn can wait
+        conn = None if self._conn_on_card() or self.stock_open else self._draw_conn_banner(surf, banner_top + (36 if self.paused and not self.obs.outcome.over else 0),
                                       [c for c in cards if c is not None])
         if conn is not None:
             cards.append(conn)
@@ -368,6 +391,14 @@ class RenderMixin(SceneState):
                 out.append(comms_view.draw_chip(surf, (r.right - 14, y + 4), self.obs, self.comms, self.ui, now))
         return out
 
+    def _conn_on_card(self: BattleScene) -> bool:
+        """The officer with the conn shows on the officers' card at the top left, which then says so and takes
+        the click that hands the bridge back: no banner across the map as well. The card is off while the
+        counsel is open or the captain takes stock, and then the banner carries it."""
+        if self.crew.in_command() is None or self.stock_open or (self.counsel_open and not self.obs.outcome.over):
+            return False
+        return any(a.role == "conn" for a in self.crew.officer_activity(self.obs))
+
     def _draw_conn_banner(self: BattleScene, surf: pygame.Surface, top: int,
                           avoid: list[pygame.Rect] | None = None) -> pygame.Rect | None:
         """Who has the conn, when it isn't the captain; click it to take the bridge back."""
@@ -404,20 +435,49 @@ class RenderMixin(SceneState):
         self.ui.add(box, lambda: self.run_console("evasive off"), "End evasive manoeuvres (or give any helm order)")
         return box
 
-    def _draw_printout(self: BattleScene, surf: pygame.Surface) -> None:
-        """The latest Begin text display, in the map's lower-left corner."""
-        if not self.printout:
-            return
-        size = 12
-        lh = 15
-        lines = self.printout[:max(1, min(30, (self.map_rect.height - 54) // lh))]
-        w = min(self.map_rect.width - 24, max(theme.text_width(t, size, "mono") for t in lines) + 24)
-        lines = [theme.fit(t, size, w - 24, "mono") for t in lines]       # a narrow map: long lines are cut, not run on
-        h = lh * len(lines) + 30
-        r = pygame.Rect(self.map_rect.x + 12, self.map_rect.bottom - h - 12, w, h)
+    def _printout_lines(self: BattleScene) -> list[str]:
+        """The printout's rows that fit the map, each cut to the width the printout takes."""
+        lines = (self.printout or [])[:max(1, min(30, (self.map_rect.height - 54) // PRINTOUT_ROW))]
+        if not lines:
+            return []
+        w = self._printout_width(lines)
+        return [theme.fit(t, PRINTOUT_PX, w - 24, "mono") for t in lines]   # a narrow map: long lines are cut, not run on
+
+    def _printout_width(self: BattleScene, lines: list[str]) -> int:
+        return min(self.map_rect.width - 24, max(theme.text_width(t, PRINTOUT_PX, "mono") for t in lines) + 24)
+
+    def printout_rect(self: BattleScene) -> pygame.Rect | None:
+        """Where the printout sits (the map's lower-left corner), or None while there is none. Taking stock and an
+        officer's check-in have the foot of the map to themselves: the printout steps aside until they close."""
+        if not self.printout or self.stock_open or self.check is not None:
+            return None
+        lines = self.printout[:max(1, min(30, (self.map_rect.height - 54) // PRINTOUT_ROW))]
+        h = PRINTOUT_ROW * len(lines) + 30
+        return pygame.Rect(self.map_rect.x + 12, self.map_rect.bottom - h - 12, self._printout_width(lines), h)
+
+    def low_area(self: BattleScene, r: pygame.Rect) -> pygame.Rect:
+        """`r`, a part of the map whose foot holds a card (a proposal, a spoken line, a notice), kept off the printout:
+        beside it when there is room for a card there, otherwise above it. Cards never cover the printout."""
+        pr = self.printout_rect()
+        if pr is None or not pr.colliderect(r):
+            return r
+        beside = pygame.Rect(pr.right + 8, r.y, r.right - pr.right - 8, r.height)
+        if beside.width >= LOW_CARD_ROOM:
+            return beside
+        return pygame.Rect(r.x, r.y, r.width, max(0, pr.top - 8 - r.y))
+
+    def _draw_printout(self: BattleScene, surf: pygame.Surface) -> pygame.Rect | None:
+        """The latest Begin text display, in the map's lower-left corner. Returns the area it covers, so the
+        subtitles and the proposal keep clear of it."""
+        r = self.printout_rect()
+        if r is None:
+            return None
+        size = PRINTOUT_PX
+        lh = PRINTOUT_ROW
+        lines = self._printout_lines()
         theme.shadow(surf, r)
         panel = gfx.Surface(r.size, pygame.SRCALPHA)
-        panel.fill((*theme.BG_PANEL, 228))
+        panel.fill((*theme.BG_PANEL, 246))     # nearly solid: the map's scale bar mustn't show through the text
         surf.blit(panel, r)
         gfx.draw.rect(surf, theme.BORDER_HI, r, 1, border_radius=4)
         y = r.y + 8
@@ -426,6 +486,7 @@ class RenderMixin(SceneState):
             y += lh
         theme.text(surf, "Esc closes" + (" · live" if self.printout_cmd else ""), (r.right - 10, r.bottom - 17),
                    theme.TEXT_FAINT, 10, anchor="topright")
+        return r
 
     def _bottom(self: BattleScene, surf: pygame.Surface) -> None:
         r = self.bottom_rect
@@ -435,8 +496,9 @@ class RenderMixin(SceneState):
         # time controls
         x = r.x + 10
         y = r.y + 8
-        self.ui.button(surf, pygame.Rect(x, y, 70, 24), "▶ Run" if self.paused else "❚❚ Pause",
-                       lambda: setattr(self, "paused", not self.paused), "Space", active=not self.paused, accent=theme.GOOD)
+        self.ui.button(surf, pygame.Rect(x, y, 70, 24), "Run" if self.paused else "Pause",
+                       lambda: setattr(self, "paused", not self.paused), "Space", active=not self.paused, accent=theme.GOOD,
+                       icon="play" if self.paused else "pause")
         x += 78
         for s in SPEEDS:
             label = f"{s:g}×"
@@ -471,7 +533,7 @@ class RenderMixin(SceneState):
         gfx.draw.rect(surf, theme.FRIEND if self.console_focus else theme.BORDER, self.console_rect, 1, border_radius=3)
         prompt = "› " + self.console
         if self.console_focus and (pygame.time.get_ticks() // 500) % 2 == 0:
-            prompt += "▏"
+            prompt += "|"
         if not self.console and not self.console_focus:
             theme.text(surf, "Command console: press Enter and type an order (e.g. 'al tor al mk7 250', 'fp all s 10', 'help')",
                        (self.console_rect.x + 10, self.console_rect.y + 5), theme.TEXT_FAINT, 12)

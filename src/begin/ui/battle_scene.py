@@ -116,6 +116,7 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         # Begin's text displays: the latest one stays on the map, refreshed live, until dismissed
         self.printout: list[str] | None = None
         self.printout_cmd: str | None = None
+        self.printout_box: pygame.Rect | None = None   # where the printout sat last frame, for the proposal
         self.printout_tick: int = -1
         self.log_scroll: int = 0
         self.hud_detail: bool = False             # every number on the panels; otherwise hover a panel to see them

@@ -205,7 +205,7 @@ class ManualView:
         sb = pygame.Rect(r.x + 14, r.y + 14, r.width - 28, 32)
         gfx.draw.rect(surf, theme.BG_INPUT, sb, border_radius=4)
         gfx.draw.rect(surf, theme.FRIEND if self.search else theme.BORDER, sb, 1, border_radius=4)
-        caret = "▏" if (pygame.time.get_ticks() // 500) % 2 == 0 else ""
+        caret = "|" if (pygame.time.get_ticks() // 500) % 2 == 0 else ""
         if self.search:
             theme.text(surf, self.search + caret, (sb.x + 30, sb.y + 8), theme.TEXT, 13)
         else:

@@ -52,9 +52,16 @@ class ContactView:
     uncertainty: float = 0.0    # possible position error, world units
     exhaust: bool = False       # [E] not on sensors, but placed (roughly) by her plasma trail: a cloaked, damaged ship
     solution: float = 0.0       # [E] cycles left of the firing solution our plasma-seeker's hit gave us on her
+    _fired: int = 0             # [E] torpedo rounds we have seen her launch, to set against her class's magazine
+                                # (underscore: the sim's own reckoning, not part of the screen's picture)
 
     def distance_to(self, x: float, y: float) -> float:
         return math.hypot(self.x - x, self.y - y)
+
+    @property
+    def fired(self) -> int:
+        """[E] Torpedo rounds we have seen her launch."""
+        return self._fired
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,6 +157,7 @@ class Observation:
                         assessed=c.assessed,
                         exhaust=exhaust,
                         solution=s.solution if s.solution_side == self.side else 0.0,
+                        _fired=c.fired,
                     )
             self._contacts = out
         return self._contacts

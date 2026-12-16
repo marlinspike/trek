@@ -124,6 +124,7 @@ class Server:
         self._clock = time.monotonic()
         self._idle = 0.0
         self._dirty = False              # an order changed the game since the last pictures went
+        self._proposal_age: float | None = None   # the age of the officer's question in the last pictures sent
         self.stopped: str | None = None
         # the captain's spoken orders and the officers' voices, with the game's settings (defaults, voices off,
         # when there is no menu service to keep them)
@@ -181,13 +182,17 @@ class Server:
         self._picture(screen, whole=True)
         self._flush(screen)
 
-    def end_battle(self, why: str) -> None:
-        """The battle is over for the screens (they left it): close it and its journal, tell them."""
+    def end_battle(self, why: str, finished: bool = True) -> None:
+        """The battle is over for the screens (they left it): close it and its journal, tell them. A battle not
+        `finished` (its last screen hung or dropped) keeps its journal open-ended, so `--resume` picks it up."""
         session = self.session
         if session is None:
             return
         self._broadcast()
-        self._write({"end": self.n, "tick": session.obs.tick, "why": why})
+        if finished:
+            self._write({"end": self.n, "tick": session.obs.tick, "why": why})
+        else:
+            self._write({"n": self.n, "cut": why})       # a mark: the battle resumes from here
         if self._journal is not None:
             self._journal.close()
             self._journal = None
@@ -227,7 +232,9 @@ class Server:
         held, self.news[:] = list(self.news), []
         return held
 
-    def detach(self, screen: Screen, why: str) -> None:
+    def detach(self, screen: Screen, why: str, hung: bool = False) -> None:
+        """Let `screen` go. One that `hung` (silent, or too far behind) didn't leave the battle: if it was the last,
+        the battle's journal stays open-ended, so the screen, started again, picks the battle up (`--resume`)."""
         if screen.gone is not None:
             return
         screen.gone = why
@@ -237,7 +244,7 @@ class Server:
             screen.sock.close()
         self.screens.remove(screen)
         if not self.screens:
-            self.stop(f"the last screen went ({why})")
+            self.stop(f"the last screen went ({why})", finished=not hung)
 
     # -------------------------------------------------------------- the loop
 
@@ -267,7 +274,7 @@ class Server:
             self._clock += due * STEP
             for s in list(self.screens):
                 if self.heartbeat and now - s.heard > self.heartbeat:
-                    self.detach(s, f"silent for {self.heartbeat:g} seconds")
+                    self.detach(s, f"silent for {self.heartbeat:g} seconds", hung=True)
         self._broadcast()
 
     def _update(self) -> None:
@@ -419,7 +426,10 @@ class Server:
         news, self.news[:] = list(self.news), []
         tick = self.session.obs.tick
         now = time.monotonic()
-        moved = tick != self.ticks_sent or self._dirty
+        # an officer's question counts down in wall-clock time, not ticks: a new age is a new picture
+        age = self.session.proposal.age if self.session.proposal is not None else None
+        moved = tick != self.ticks_sent or self._dirty or age != self._proposal_age
+        self._proposal_age = age
         idle = not moved and now - self._idle >= IDLE_PICTURE
         self._dirty = False
         for s in list(self.screens):
@@ -463,15 +473,15 @@ class Server:
                 return
             del screen.out[:sent]
         if len(screen.out) > DROP:
-            self.detach(screen, "too far behind")
+            self.detach(screen, "too far behind", hung=True)
 
     # -------------------------------------------------------------- the end
 
-    def stop(self, why: str) -> None:
+    def stop(self, why: str, finished: bool = True) -> None:
         if self.stopped is not None:
             return
         self.stopped = why
-        self.end_battle(why)
+        self.end_battle(why, finished)
         self.voice.close()
         for s in list(self.screens):
             s.queue(_notice("server.bye", {"why": why}))

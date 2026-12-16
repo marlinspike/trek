@@ -133,6 +133,7 @@ def launch_torpedoes(
         world.emit(TorpedoLaunched(world.tick, ship.id, torp.id, tube.index, 1, spec.id))
     if fired:
         ship.stats.torpedoes_fired += fired
+        sensors.count_rounds(world, ship, fired)
         sensors.fired_from(world, ship)
         if target_id is not None:
             world.note_torpedo_pressure(target_id, fired)
@@ -548,6 +549,7 @@ def launch_at_point(world: World, ship: Ship, tube: Tube, x: float, y: float, pr
     world.torpedoes.append(torp)
     world.emit(TorpedoLaunched(world.tick, ship.id, torp.id, tube.index, 1, spec.id))
     ship.stats.torpedoes_fired += 1
+    sensors.count_rounds(world, ship, 1)
     sensors.fired_from(world, ship)
     _mark_blind(world, ship, [torp], target)
     return torp

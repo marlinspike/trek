@@ -115,6 +115,9 @@ class SystemVerbs(ParserBase):
 
         tok.take_word("fire", "at", "toward", "towards")
         tok.skip_filler()
+        if tok.take_word("spread", "fan", "pattern"):
+            self._tachyon_spread(tok, res)
+            return
         if is_num(tok.peek()):
             brg = tok.number("bearing")
             tok.take_word("range", "at", "distance")
@@ -130,6 +133,34 @@ class SystemVerbs(ParserBase):
                 raise ParseError("Burst it where? 'tachyon <bearing> <range>' or 'tachyon <ship>'.")
             x, y = c.x, c.y
         res.commands.append(self._cmd(FireSpecialRound, ordnance="tachyon", x=x, y=y))
+
+    def _tachyon_spread(self, tok: Tokens, res: ParseResult) -> None:
+        """`tachyon spread [<ship>]` [E]: every detector round we hold, fanned around where she should be by now:
+        one on her dead-reckoned position, then out to each side of her track. With no ship named, our target if
+        we've lost her, else the nearest ship that has probably cloaked."""
+        from ...sim.projects import spread_points, stalks
+
+        tok.take_word("at", "on", "around", "for")
+        sid = self.resolve_ship(tok, allow_none=True)
+        if sid is None:
+            t = self.obs.contact(self.ship.target) if self.ship.target is not None else None
+            if t is not None and not t.visible:
+                sid = t.id
+            else:
+                dark = [c for c in self.obs.hostile_contacts() if c.cloaked_hint and not c.visible]
+                if not dark:
+                    raise ParseError("Spread them around whom? Name the ship that vanished: 'tachyon spread <ship>'.")
+                sid = min(dark, key=lambda c: c.distance_to(self.ship.x, self.ship.y)).id
+        c = self.obs.contact(sid)
+        if c is None:
+            raise ParseError("We have never had that ship on sensors, Captain.")
+        n = sum(1 for x in self.ship.tubes if x.loaded is not None and x.loaded.ordnance == "tachyon")
+        if n == 0:
+            raise ParseError("No tachyon detectors are loaded. Ask Spock and Seven to build them ('design tachyon').")
+        radius = self.obs.content.torpedoes["tachyon"].reveal_radius
+        toward = (self.ship.x, self.ship.y) if stalks(self.obs.content, c.cls) else None
+        for x, y in spread_points(c.x, c.y, c.course, n, radius, toward):
+            res.commands.append(self._cmd(FireSpecialRound, ordnance="tachyon", x=x, y=y))
 
     def _v_hunt(self, tok: Tokens, res: ParseResult) -> None:
         """`hunt <ship>` (find, locate): the science officer finds a ship we have lost, most often a cloaked one,

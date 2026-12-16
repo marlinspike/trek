@@ -46,8 +46,9 @@ class UI:
     def button(self, surf: pygame.Surface, rect: pygame.Rect, label: str, action: Callable[[], object],
                tooltip: str = "", active: bool = False, enabled: bool = True, accent: theme.Color = theme.FRIEND,
                size: int = 12, right: Callable[[], object] | None = None, face: str | None = None,
-               key: str | None = None) -> None:
-        """A button; `key` is the keyboard shortcut that does the same, shown faintly at its right end."""
+               key: str | None = None, icon: str | None = None) -> None:
+        """A button; `key` is the keyboard shortcut that does the same, shown faintly at its right end. `icon`
+        ("play" or "pause") is drawn as shapes before the label, so no font has to carry the symbol."""
         hover = rect.collidepoint(self.mouse) and enabled
         bg = theme.BG_PANEL_HI if hover else theme.BG_INPUT
         if active:
@@ -68,8 +69,20 @@ class UI:
         floor = max(9, size - 2)
         while size > floor and theme.text_width(label, size, face, weight) > room:   # a tight button: smaller words,
             size -= 1                                                                  # and only then cut short
-        theme.text(surf, theme.fit(label, size, room, face, weight), rect.center, col, size, face,
-                   weight=weight, anchor="center")
+        if icon is not None:
+            words = theme.fit(label, size, room - 14, face, weight)
+            lw = theme.text_width(words, size, face, weight)
+            left = rect.centerx - (lw + 13) // 2
+            cy = rect.centery
+            if icon == "pause":
+                gfx.draw.rect(surf, col, pygame.Rect(left, cy - 5, 3, 10))
+                gfx.draw.rect(surf, col, pygame.Rect(left + 5, cy - 5, 3, 10))
+            else:
+                gfx.draw.polygon(surf, col, [(left, cy - 5), (left, cy + 5), (left + 8, cy)])
+            theme.text(surf, words, (left + 13, cy), col, size, face, weight=weight, anchor="midleft")
+        else:
+            theme.text(surf, theme.fit(label, size, room, face, weight), rect.center, col, size, face,
+                       weight=weight, anchor="center")
         if enabled:
             self.add(rect, action, tooltip, right)
         elif tooltip and rect.collidepoint(self.mouse):

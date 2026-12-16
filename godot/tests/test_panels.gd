@@ -43,3 +43,19 @@ func test_a_button_with_no_room_left_in_its_row_draws_nothing_and_takes_no_click
 	kit.button(Rect2(200, 4, -40, 22), "PD: balanced", func() -> void: pass)
 	assert_int(kit.spots.size()).is_equal(0)
 	remove_child(kit)
+
+
+func test_a_fired_bank_glows_in_screen_seconds_and_never_past_full() -> void:
+	var w: WeaponsPanel = auto_free(WeaponsPanel.new())
+	w.picture = {"player": 1, "tick": 400, "session": {"tick_length": 0.1, "speed": 0.25}}
+	w.now = 30.0
+	w.take([{"kind": "PhaserFired", "ship_id": 1, "bank": 2, "tick": 400}])
+	assert_float(w.bank_lit(2)).is_equal_approx(1.0, 0.001)
+	w.picture["session"]["speed"] = 1.0       # time crawled for a check-in and runs again: the glow just fades
+	w.now += WeaponsPanel.BANK_GLOW / 2.0
+	assert_float(w.bank_lit(2)).is_equal_approx(0.5, 0.001)
+	w.now += WeaponsPanel.BANK_GLOW
+	assert_float(w.bank_lit(2)).is_equal(0.0)
+	w.fired_at[3] = w.now + 600.0             # a shot stamped in the future still lights no more than full
+	assert_float(w.bank_lit(3)).is_equal(1.0)
+	assert_float(w.bank_lit(0)).is_equal(0.0)

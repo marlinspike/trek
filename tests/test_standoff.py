@@ -53,7 +53,8 @@ def test_the_helm_holds_an_armed_ship_outside_her_phasers(content) -> None:  # t
     assert want is not None and want >= slow.cls.banks_range * STANDOFF_MARGIN
     fast = next(x for x in w.ships.values() if x.side != me.side and x.cls.max_warp > me.cls.max_warp)
     _place(s, fast.id, fast.cls.banks_range)                                   # a faster ship on top of us
-    assert standoff_range(s.obs, me, s.obs.contact(fast.id)) is None          # can't be held off: fight her
+    want = standoff_range(s.obs, me, s.obs.contact(fast.id))  # type: ignore[arg-type]
+    assert want is not None and want >= fast.cls.banks_range                  # no knife fight while she's armed
 
 
 def test_a_ship_coming_in_close_is_dealt_with_before_the_one_far_off(content) -> None:  # type: ignore[no-untyped-def]

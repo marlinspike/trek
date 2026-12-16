@@ -347,7 +347,7 @@ def test_what_the_map_writes_beside_a_contact(content, written: list[str]) -> No
     view._label_rects = []
     view._contact(surf, c, (c.x, c.y, 180.0), True, "shields", overlay, None)
     _flush(view)
-    assert written == ["⌖ shields", "Gorkon (BC)"]
+    assert written == ["⊕ shields", "Gorkon (BC)"]
     assert view._lock[0] == c.id and view._sounds[-1][0] == "lock"
 
 

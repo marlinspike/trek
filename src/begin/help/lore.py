@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from ..content.schema import ContentDB, Doctrine
     from .coach import HelpContext
 
 STATION_NAMES = {"helm": "Helm", "tactical": "Tactical", "engineering": "Engineering", "science": "Science",
@@ -46,6 +47,60 @@ def crew_roster(ctx: HelpContext) -> str:
     return "\n".join(rows)
 
 
+def torpedo_words(content: ContentDB, faction: str, d: Doctrine) -> str:
+    """[E] What a power's ships carry and how its captains spend it (doctrine `fire`), in words, from the data."""
+    loads = sorted(c.torps_carried for c in content.classes.values()
+                   if c.faction == faction and c.tubes and not c.story and not c.craft and c.torps_carried < 1000)
+    deep = [c.name for c in content.classes.values() if c.faction == faction and c.tubes and c.torps_carried >= 1000
+            and not c.story]
+    parts: list[str] = []
+    if loads:
+        carry = f"{loads[0]}" if loads[0] == loads[-1] else f"{loads[0]} to {loads[-1]}"
+        parts.append(f"a ship carries {carry}" + (f"; the {deep[0]}, the Enterprise's class, carries thousands" if deep else ""))
+    h = d.fire
+    if h is None:
+        return "; ".join(parts)
+    when = ("early, from far out" if h.open >= 0.85 else "late, once a hit is near certain" if h.open <= 0.6
+            else "once a hit is likely")
+    size = ("whole salvos" if h.volley >= 0.9 else "a tube or two at a time" if h.volley <= 0.4
+            else "half their tubes at a time")
+    parts.append(f"they fire {when}, {size}, a salvo every {h.spacing:.0f} seconds or so")
+    if h.reserve > 0:
+        parts.append(f"they keep the last {h.reserve:.0%} for a moment that counts: your shield down toward them, "
+                     f"your ship weakened, or you close in")
+    if h.fury >= 0.6:
+        parts.append("anger throws all that away: blood up, they fire most of their tubes at once, and far sooner")
+    elif h.fury > 0:
+        parts.append("anger hurries them")
+    if h.desperate > 0:
+        parts.append(f"with their hull under {h.desperate:.0%} they fire everything they have left")
+    return "; ".join(parts)
+
+
+def range_words(d: Doctrine) -> str:
+    """[E] How a power's captains take the range (doctrine `standoff`, `faceoff`, `rage`) and what a hurt friend means
+    to them (`aid`), in words."""
+    parts: list[str] = []
+    face = d.faceoff or 2.0
+    if d.standoff >= 1.0:
+        parts.append(f"they hold you at about {face:g} times your phaser reach and work at you with torpedoes, and close "
+                     f"for phasers only once you are weakened or your tubes are out")
+    elif d.standoff > 0:
+        parts.append(f"most of their captains hold you at about {face:g} times your phaser reach and close only once you "
+                     f"are weakened or your tubes are out; the least disciplined close at once")
+    elif d.rage > 0:
+        parts.append("they hold no face-off: they close for the knife fight, phasers first")
+    if d.rage > 0 and d.standoff > 0:
+        parts.append("anger lures them in: an angry captain forgets the face-off and closes for the knife fight")
+    if d.aid >= 0.5:
+        parts.append("they turn on whoever is hurting a friend of theirs")
+    elif d.aid > 0:
+        parts.append("they come to a hurt friend's aid now and then")
+    elif d.aid < 0:
+        parts.append("they leave a hurt partner to take it rather than come to her aid")
+    return "; ".join(parts)
+
+
 def faction_profiles(ctx: HelpContext) -> str:
     """Each power: its ships, its weapons, how its captains fight, and how they take a hail."""
     content = ctx.content
@@ -71,6 +126,12 @@ def faction_profiles(ctx: HelpContext) -> str:
         if f.orders:
             fights.append(f"their helms are drilled in {', '.join(f.orders)} manoeuvres")
         out.append(f"- **How they fight:** {'; '.join(fights)}.")
+        spend = torpedo_words(content, f.id, d)
+        if spend:
+            out.append(f"- **Their torpedoes:** {spend}.")
+        rng = range_words(d)
+        if rng:
+            out.append(f"- **The range:** {rng}.")
         if f.collective is not None:
             out.append("- **Terms:** none. The Collective never bargains, never retreats and never surrenders.")
         else:

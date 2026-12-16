@@ -119,7 +119,9 @@ def choices_for(obs: Observation, ship: Ship, c: ContactView, hostile: list[Cont
     her and fight on. Taking her and finishing her are the tactical officer's work once given."""
     name = _name(obs, c.id)
     out = [Choice("demand her surrender", f"hail {name} surrender")]
-    if any(not t.destroyed for t in ship.transporters):
+    from .objectives import safe_to_board
+
+    if safe_to_board(obs, ship, c):     # [E] only when no whole ship is near her and we have crew to spare
         out.append(Choice(f"board her ({ship.boarding_party()})", f"capture {name}"))
     out.append(Choice("finish her", f"destroy {name}"))
     others = [o for o in hostile if o.id != c.id]
@@ -131,15 +133,25 @@ def choices_for(obs: Observation, ship: Ship, c: ContactView, hostile: list[Cont
     return tuple(out)
 
 
+def _to_board(obs: Observation, ship: Ship, hostile: list[ContactView]) -> ContactView | None:
+    """[E] The nearest ship it is safe to board (crew/objectives.safe_to_board) that we aren't already dealing with.
+    The captain's call, so it is asked even while an officer has the conn."""
+    from .objectives import safe_to_board
+
+    busy = {t for o in ship.objectives for t in o.targets}     # already ours to deal with (disable, capture...)
+    ok = [c for c in hostile if c.id not in busy and safe_to_board(obs, ship, c)]
+    return min(ok, key=lambda c: c.distance_to(ship.x, ship.y), default=None)
+
+
 def candidates(obs: Observation, ship: Ship, officers: dict[str, OfficerProfile]) -> list[Proposal]:
     """Everything worth proposing right now, most pressing first."""
     out: list[Proposal] = []
     free = set(officers) - set(ship.delegated) if not ship.conn else set()
 
     def say(station: str, text: str, line: str, urgent: bool = False, choices: tuple[Choice, ...] = (),
-            about: int | None = None) -> None:
+            about: int | None = None, always: bool = False) -> None:
         o = officers.get(station)
-        if o is not None and station in free:
+        if o is not None and (station in free or always):     # always: the captain's call even under the conn [E]
             out.append(Proposal(o.id, o.name, station, text, choices[0].line if choices else line, urgent,
                                 choices=choices, about=about))
 
@@ -157,7 +169,11 @@ def candidates(obs: Observation, ship: Ship, officers: dict[str, OfficerProfile]
             not any(o.goal in ("capture", "destroy") and down.id in o.targets for o in ship.objectives):
         name = _name(obs, down.id)
         say("tactical", f"Your orders for {the(name)}, Captain?", "",
-            choices=choices_for(obs, ship, down, hostile), about=down.id)
+            choices=choices_for(obs, ship, down, hostile), about=down.id, always=True)
+    if (prize := _to_board(obs, ship, hostile)) is not None:     # [E] not held back by a beaten ship's card
+        name = _name(obs, prize.id)
+        say("tactical", f"{the(name, cap=True)} is weakened, Captain. Board her?", f"capture {name}",
+            about=prize.id, always=True)
     # helm: torpedoes on the way in
     threats = incoming(obs, ship)
     if threats and not ship.evasive:
@@ -231,6 +247,8 @@ class Proposer:
     last_by: dict[str, float] = field(default_factory=dict)
     last_any: float = -1e9
     belayed: dict[str, float] = field(default_factory=dict)
+    asked_board: set[int] = field(default_factory=set)   # [E] ships Worf has asked to board: once each
+    asked_fate: set[int] = field(default_factory=set)    # [E] beaten ships whose fate he has put to the captain
 
     def next(self, obs: Observation, ship: Ship, officers: dict[str, OfficerProfile], now: float, mode: str,
              typing: bool, typing_ok: Callable[[str], bool] | None = None) -> Proposal | None:
@@ -243,13 +261,23 @@ class Proposer:
                 continue
             if now - self.belayed.get(_belay_key(p.line), -1e9) < BELAY_MEMORY:
                 continue
-            decision = bool(p.choices)      # [E] a beaten ship's fate is the captain's moment: it doesn't wait its turn
+            board = p.line.startswith("capture ") and not p.choices
+            if board and p.about in self.asked_board:
+                continue                # [E] asked once: he asked about one ship seven times in a minute
+            if p.choices and p.about in self.asked_fate:
+                continue                # [E] and a beaten ship's fate once (it came up nine times for one ship)
+            # [E] a beaten ship's fate, or a ship to board, is the captain's moment: it doesn't wait its turn
+            decision = bool(p.choices) or board
             if not decision and now - self.last_by.get(p.officer, -1e9) < COOLDOWN[mode]:
                 continue
             if not p.urgent and not decision and now - self.last_any < GAP[mode]:
                 continue
             self.last_by[p.officer] = now
             self.last_any = now
+            if board and p.about is not None:
+                self.asked_board.add(p.about)
+            if p.choices and p.about is not None:
+                self.asked_fate.add(p.about)
             return p
         return None
 

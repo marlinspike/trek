@@ -11,8 +11,8 @@ const MODE_CYCLE := ["manual", "assisted", "automatic"]
 const ROLE := {"offense": "O", "flex": "", "defense": "PD"}
 const SPLIT_COLOURS := [Look.CAUTION, Look.CREW]
 
-var fired_at: Dictionary = {}     # bank index -> battle seconds it last fired
-var now := 0.0                    # battle seconds, from the picture
+var fired_at: Dictionary = {}     # bank index -> the screen second it last fired
+var now := 0.0                    # the screen's seconds (see _process)
 
 
 func _init() -> void:
@@ -29,22 +29,13 @@ func tab_label() -> String:
 	return "Weapons · split" if not own().get("split_locks", {}).is_empty() else title
 
 
-var _tick := -1
-var _since := 0.0
-
-
-## Battle seconds as the screen shows them: the picture's, and the time since it came, so a glow fades smoothly.
+## The screen's own seconds, as Pygame's time.monotonic: a bank's cell glows for BANK_GLOW real seconds after
+## the news of its shot arrives. Battle time would not do: it is divided by the clock's speed, so a shot heard
+## while time crawled (taking stock, a check-in) or stood still came out minutes in the future, and its cell
+## glowed far past white (a lerp beyond 1 is HDR light) until the battle caught up with it.
 func _process(delta: float) -> void:
-	var t := int(picture.get("tick", 0))
-	_since = 0.0 if t != _tick else _since + delta
-	_tick = t
-	now = _seconds(t) + minf(_since, float(picture.get("session", {}).get("tick_length", 0.1)))
+	now += delta
 	super._process(delta)
-
-
-func _seconds(tick: int) -> float:
-	var s: Dictionary = picture.get("session", {})
-	return tick * float(s.get("tick_length", 0.1)) / maxf(0.01, float(s.get("speed", 1.0)))
 
 
 ## The game's events: our banks that fired light their cells.
@@ -52,7 +43,12 @@ func take(events: Array) -> void:
 	var me: Variant = picture.get("player")
 	for e: Dictionary in events:
 		if e.get("kind") == "PhaserFired" and me != null and int(e.get("ship_id", -1)) == int(me):
-			fired_at[int(e.get("bank", 0))] = _seconds(int(e.get("tick", 0)))
+			fired_at[int(e.get("bank", 0))] = now
+
+
+## How lit bank `i`'s cell is: 1 as it fires, 0 once BANK_GLOW has gone by. Never more than 1, never less than 0.
+func bank_lit(i: int) -> float:
+	return clampf(1.0 - (now - float(fired_at.get(i, -99.0))) / BANK_GLOW, 0.0, 1.0)
 
 
 ## {ship: [tag, name, colour]} while the weapons are divided between ships, the target first (hud.split_tags).
@@ -128,7 +124,7 @@ func body(y: float) -> void:
 		var edge := Look.GOOD if bears else Look.BORDER
 		_round(r, Look.BG_INPUT, 3)
 		_round(r, edge, 3, false)
-		var glow := 1.0 - (now - float(fired_at.get(i, -99.0))) / BANK_GLOW
+		var glow := bank_lit(i)
 		if glow > 0.0:
 			_round(r.grow(-1), Look.BG_INPUT.lerp(Look.PHASER, 0.35 * glow), 3)
 			draw_rect(r, edge.lerp(Look.PHASER, glow), false, 2.0)
