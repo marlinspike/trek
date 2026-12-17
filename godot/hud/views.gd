@@ -208,7 +208,7 @@ func _printout() -> void:
 	var lh := PRINTOUT_ROW
 	var w := r.size.x
 	var lines := _printout_lines()
-	draw_rect(r, Color(Look.BG_PANEL, 228.0 / 255.0))
+	draw_rect(r, Color(Look.BG_PANEL, 246.0 / 255.0))   # nearly solid: the scale bar mustn't show through
 	_round(r, Look.BORDER_HI, 4, false)
 	var y := r.position.y + 8
 	for t: Variant in lines:

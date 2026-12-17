@@ -47,7 +47,7 @@ func _draw() -> void:
 	x += _bold.get_string_size(state, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 16
 	var tags: Array = []
 	if typing:
-		tags.append(["FOCUS ❚❚" if paused or speed <= 0.01 else "FOCUS %s×" % _speed_words(speed), Look.CAUTION])
+		tags.append(["FOCUS ‖" if paused or speed <= 0.01 else "FOCUS %s×" % _speed_words(speed), Look.CAUTION])
 	var condition := str(s.get("condition", "")) if s.get("condition") != null else ""
 	if condition != "":
 		tags.append(["CONDITION " + condition.to_upper(), Look.tone(CONDITION_TONE.get(condition, "text"))])

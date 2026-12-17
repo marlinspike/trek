@@ -26,7 +26,7 @@ begin = "begin.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-begin = ["content/data/*.toml", "voice/*.swift", "assets/icon.png", "assets/fonts/*", "assets/help/*.md", "assets/ships/*.png", "assets/ships/fleet/*.png", "assets/nebula/*.png"]
+begin = ["content/data/*.toml", "voice/*.swift", "assets/icon.png", "assets/fonts/*", "assets/help/*.md", "assets/ships/*.png", "assets/ships/fleet/*.png", "assets/ships/model/*", "assets/nebula/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -156,7 +156,7 @@ def _llm(v: object) -> dict[str, object]:
 SETTABLE: dict[str, Callable[[object], Any]] = {
     "window": _window, "fullscreen": _bool, "renderer": _one_of(RENDERERS), "bloom": _bool, "ui_scale": _ui_scale,
     "speed": _one_of(SPEEDS), "difficulty": _one_of(LEVELS), "chatter": _bool, "volume": _unit, "muted": _bool,
-    "sounds": _sounds, "hum": _unit, "jolt": _bool, "moments": _bool, "closeup": _bool,
+    "sounds": _sounds, "hum": _unit, "jolt": _bool, "moments": _bool, "closeup": _bool, "warp_scenes": _bool,
     "bridge": _through(BridgePrefs), "voice": _through(VoiceSettings), "speech": _through(SpeechSettings),
     "llm": _llm, "keys": _keys,
 }
