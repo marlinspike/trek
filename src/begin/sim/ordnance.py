@@ -66,6 +66,13 @@ class Probe:
     detonate: bool = False
     remote: bool = False             # detonated on command: bypasses the arming timer [R]
     trail: list[tuple[float, float]] = field(default_factory=list)
+    stop: tuple[float, float] | None = None   # [E] a sensor probe coasts to this point, then stops to listen
+    listen: float = 0.0              # [E] seconds left listening there (> 0: stopped); then it goes dark
+    dark: bool = False               # [E] done listening: removed quietly, no blast
+
+    @property
+    def listening(self) -> bool:
+        return self.listen > 0.0
 
     @property
     def armed(self) -> bool:

@@ -23,7 +23,7 @@ from .fire_control import (
     CeaseFire, DeflectorPulse, EndObjective, FireAtPoint, FireBait, OpenFire, SetObjective, StandDown, fire_target,
     offensive_fire,
 )
-from .helm import Evasive, Pursue, SetHelm, end_objectives
+from .helm import Evasive, Hide, Pursue, RunSilent, SetHelm, end_objectives
 from .operations import SWEEP_CYCLES, Dock, FireSeeker, Hail, Scan, SetCloak, Sweep, Tractor, Transport
 from .phasers import FirePhasers, SetBanks, SetPhaserSpread
 from .probes import ControlProbe, LaunchProbe, SetFireMode, SetPointDefense
@@ -75,6 +75,8 @@ __all__ = [
     "SetCloak",
     "SetDuty",
     "SetFireMode",
+    "Hide",
+    "RunSilent",
     "SetHelm",
     "SetObjective",
     "SetPhaserSpread",

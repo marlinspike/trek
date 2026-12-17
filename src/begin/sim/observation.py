@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from .collective import Insight, Mind, Survey
     from .mission import Mission
     from .systems.disposition import Reading
+    from .terrain import Terrain
     from .world import Outcome, PendingScan, World
 
 
@@ -82,6 +83,8 @@ class OrdnanceView:
     count: int = 1              # rounds flying together in this group (a salvo), which anyone can count
     faction: str = ""           # whose make it is: anyone can tell a race's torpedoes by their look [E]
     follow: int | None = None   # own plasma-seekers [E]: the ship whose plasma trail it flies
+    stop: tuple[float, float] | None = None   # own sensor probes [E]: where it will stop and listen
+    listening: float = 0.0      # [E] seconds a stopped sensor probe has left listening (anyone close sees it stopped)
 
 
 def _make(w: World, owner: int | None) -> str:
@@ -243,6 +246,7 @@ class Observation:
                     p.id, "probe", mine, p.owner if mine else None, p.x, p.y, p.course, p.spec.velocity * upw,
                     p.armed, p.spec.damage, p.prox if mine else p.spec.max_prox, p.target if mine else None,
                     p.code if mine else "", p.fuse if mine else 0.0, faction=_make(w, p.owner),
+                    stop=p.stop if mine else None, listening=p.listen,
                 ))
             self._ordnance = out
         return self._ordnance
@@ -411,6 +415,14 @@ class Observation:
 
         s = self.own(ship_id)
         return s is not None and sensors.leaking(s)
+
+    def terrain(self) -> Terrain:
+        """[E] The nebulae on the field: where they are is public, what hides in them is not (sim/terrain.py)."""
+        return self._w.terrain
+
+    def gas(self, x: float, y: float) -> float:
+        """[E] Density of nebula gas at a point, 0 (open space) to 1 (a cloud's core)."""
+        return self._w.gas(x, y)
 
     def noticed(self) -> set[int]:
         """Small craft our hive has noticed (the Borg ignore the rest)."""

@@ -62,6 +62,7 @@ Space battles are not hailstorms of torpedoes. A warship carries a few dozen rou
 
 - **The face-off.** A disciplined captain doesn't just close in, where your torpedoes are deadliest. They hold you at a distance, or lure you after them, and work at you with a torpedo or two. They close for the phaser kill only once there is less danger: when you are weakened, or your tubes are knocked out. Guard your tubes. When Worf reports them out, expect every patient enemy on the field to come in. Your own officers fight the same way: they count every round an enemy fires, and once her magazine is down to her last salvo they close in for the kill.
 - **Each power pulls the trigger its own way.** Starfleet escorts fire measured half salvos and keep a quarter of their magazine for the moment that counts; the Enterprise, with thousands of rounds and the finest crew, fires whole salvos, which swamp point defense. Klingons hold their tubes for the knife fight and fire heavier and faster in anger. Romulans wait for one sure strike. Orions fire early and often, a tube or two at a time, and throw everything at you once they are cornered.
+- **Each uses a nebula its own way.** Klingons hold the edge, probe and fire blind, and charge in only with their blood up; Romulans wait in the fringe; a hurt Orion runs for the gas; the Borg never enter it. See *Nebulae*.
 - **Each keeps faith its own way.** Starfleet and Klingon ships turn on whoever is hurting a friend. Romulans help when it pays. Orions leave a sinking partner to take it.
 
 Each power's numbers are below.

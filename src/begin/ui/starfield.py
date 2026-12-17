@@ -140,6 +140,12 @@ class Starfield:
             _NEBULAE[base] = tile = tile.convert() if pygame.display.get_surface() is not None else tile
         return tile
 
+    def prepare(self, base: tuple[int, int, int]) -> None:
+        """Build the backdrop and the stars now, not on the first frame drawn (the menu usually has already)."""
+        self.nebula(base)
+        if not self._tiles:
+            self._make()
+
     def backdrop(self, surf: pygame.Surface, rect: pygame.Rect, cx: float, cy: float, base: tuple[int, int, int]) -> None:
         """Paint `rect` with the backdrop as seen from world point (cx, cy): it replaces a plain fill."""
         tile = self.nebula(base)

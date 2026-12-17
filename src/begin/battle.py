@@ -24,6 +24,7 @@ from .sim.arrivals import Arrival
 from .sim.events import Event
 from .sim.mission import MissionDef, install as install_mission
 from .sim.rules import DEFAULT_RULES, Rules
+from .sim.terrain import CloudDef, Terrain
 from .sim.ship import PDDoctrine, Ship
 from .sim.world import World
 
@@ -62,6 +63,7 @@ class BattleSetup:
     difficulty: str = DEFAULT           # how hard the enemy fights: ensign, captain or admiral (difficulty.py) [E]
     fixed_fleets: bool = False          # a custom battle: the fleets are fought as chosen, whatever the difficulty
     reserved_captains: tuple[str, ...] = ()   # [E] names no random captain draws (a tour's rivals)
+    clouds: tuple[CloudDef, ...] = ()         # [E] nebulae on the field (sim/terrain.py)
 
     @property
     def player_side(self) -> int:
@@ -227,6 +229,7 @@ def build_battle(content: ContentDB, setup: BattleSetup) -> Battle:
     if total > MAX_OBJECTS:
         raise ValueError(f"Too many ships ({total}); Begin's limit is {MAX_OBJECTS}.")
     world = World(content, rules=setup.rules, seed=setup.seed, player_side=setup.player_side)
+    world.terrain = Terrain.of(setup.clouds)
     flagship_name = _player_flagship_name(content, setup)
     if flagship_name:
         world.reserved_names.add(flagship_name)  # no other ship draws the flagship's name

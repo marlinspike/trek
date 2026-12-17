@@ -29,6 +29,7 @@ from ..core.rng import Rng
 from . import collective
 from .arrivals import Arrival, update_arrivals, waves_pending
 from .mission import Mission, battle_over, update_mission
+from .terrain import Terrain
 from .away import AwayOp, update_away
 from .allies import MOVEMENT_ORDERS, WEAPON_ORDERS, AllyStanding
 from .commands import AllyOrder, Authority, Command, Rejected, fire_target, offensive_fire
@@ -124,6 +125,7 @@ class World:
     said: dict[tuple[int, str], int] = field(default_factory=dict)        # (ship, callout) -> tick last said, to keep it calm
     insight: dict[int, collective.Insight] = field(default_factory=dict)  # what each side has learned of them [E]
     away_ops: list[AwayOp] = field(default_factory=list)                  # away teams out (sim/away.py) [E]
+    terrain: Terrain = field(default_factory=Terrain)                     # nebulae (sim/terrain.py) [E]
 
     _next_id: int = 1
     _queue: list[Command] = field(default_factory=list)
@@ -226,6 +228,10 @@ class World:
 
     def intel_quality(self, side: int, ship_id: int) -> float:
         return sensors_sys.intel_quality(self, side, ship_id)
+
+    def gas(self, x: float, y: float) -> float:
+        """[E] Density of nebula gas at a point, 0 (open space) to 1 (a cloud's core): sim/terrain.py."""
+        return self.terrain.gas(x, y) if self.terrain else 0.0
 
     def observe(self, side: int) -> Observation:
         """The read-only picture one side is entitled to (cached per tick)."""
@@ -368,8 +374,10 @@ class World:
             update_repair(self, s, dt)
             update_projects(self, s, dt)
             s.reveal_time = max(0.0, s.reveal_time - dt)
+            s.gas_lit = max(0.0, s.gas_lit - dt)
             s.sweep = max(0.0, s.sweep - dt)
             s.solution = max(0.0, s.solution - dt)
+            s.glimpse = max(0.0, s.glimpse - dt)
             s.deflector_cooldown = max(0.0, s.deflector_cooldown - dt)
             if s.pending_volley is not None and self.tick >= s.pending_volley[0]:
                 self._follow_up(s)
@@ -838,8 +846,10 @@ class World:
         m = self.mission
         chasing = m.side if m is not None and m.open and m.kind == "intercept" else None   # [E] the runner flees, not us
         for s in self.ships.values():
-            if not s.alive or s.cls.is_base or s.docked_to is not None or s.cls.craft or s.ward or s.side == chasing:
-                s.escape_time = 0.0  # bases can't leave, a docked ship goes where its base goes, a shuttle is recalled
+            if (not s.alive or s.cls.is_base or s.docked_to is not None or s.cls.craft or s.ward or s.side == chasing
+                    or self.gas(s.x, s.y) > 0.0):
+                s.escape_time = 0.0  # bases can't leave, a docked ship goes where its base goes, a shuttle is recalled;
+                # [E] and no one can go to warp and leave from inside a nebula
                 continue
             enemies = [e for e in alive if e.alive and e.side != s.side]
             if not enemies:

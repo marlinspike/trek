@@ -34,3 +34,20 @@ func test_paused_it_shows_the_latest_and_new_ships_appear_at_once() -> void:
 	m.record(p, 0.13)
 	assert_that(m.at("contact:7", 0.14)).is_equal(Vector3(5.0, 6.0, 90.0))
 	assert_that(m.at("ordnance:9", 0.14)).is_null()
+
+
+func _contact(tick: int, x: float, visible: bool) -> Dictionary:
+	return {"tick": tick, "session": {"paused": false}, "own": {},
+		"contacts": {"5": {"view": {"x": x, "y": 0.0, "course": 0.0, "visible": visible}}}, "ordnance": {}}
+
+
+func test_a_ship_found_again_glides_from_her_guess_to_her_fix() -> void:
+	var m := Motion.new()
+	m.record(_contact(1, 0.0, false), 0.0)
+	m.record(_contact(2, 0.0, false), 0.1)
+	m.record(_contact(3, 600.0, true), 0.2)              # found 600 units from where her guess was drawn
+	var start: Vector3 = m.at("contact:5", 0.2)
+	assert_float(start.x).is_equal_approx(0.0, 1.0)      # not on her fix at once
+	var mid: Vector3 = m.at("contact:5", 0.45)
+	assert_float(mid.x).is_between(100.0, 500.0)         # on her way
+	assert_float((m.at("contact:5", 0.8) as Vector3).x).is_equal_approx(600.0, 0.01)   # there after the ease

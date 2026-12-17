@@ -175,6 +175,9 @@ def load_content(data_dir: Path = DATA_DIR) -> ContentDB:
             _standoff=float(v.get("standoff", 0.0)),
             _faceoff=float(v.get("faceoff", 0.0)),
             _aid=float(v.get("aid", 0.0)),
+            _follow=float(v.get("follow", 0.0)),
+            _cover=float(v.get("cover", 0.0)),
+            _ambush=float(v.get("ambush", 0.0)),
             _fire=FireHabit(**{kk: float(vv) for kk, vv in v["fire"].items()}) if "fire" in v else None,
             _bridge_fire=(FireHabit(**{kk: float(vv) for kk, vv in v["bridge_fire"].items()})
                           if "bridge_fire" in v else None),

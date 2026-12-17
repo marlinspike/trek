@@ -6,6 +6,9 @@ extends RefCounted
 
 const FACINGS := [0.0, 60.0, 300.0, 120.0, 240.0, 180.0]   # shields 1-6, degrees off the bow (sim/ship.py)
 const ARC := 27.0
+## The hand-built art under the diagram is a little dimmed (hud.PORTRAIT_LIGHT 176, 182, 194), raised to 2.2 for
+## linear light because the HDR 2D screen multiplies colours in linear light.
+const PORTRAIT_LIGHT := Color(0.442, 0.476, 0.548)
 
 
 ## `ship` is her ShipFeed; `repairing` the system ids under repair. `numbers` writes each shield's strength.
@@ -14,7 +17,7 @@ static func draw(kit: PanelKit, ship: Dictionary, box: Rect2, now: float, number
 	var k := minf(box.size.x, box.size.y) / 125.0
 	var c := box.get_center()
 	var cls: Dictionary = kit.catalogue.get("classes", {}).get(str(ship.get("cls", "")), {})
-	_hull(kit, cls, c, k)
+	var art := _hull(kit, cls, c, k)
 	var pulse := 0.55 + 0.45 * sin(now * 1000.0 / 220.0)
 	var systems: Dictionary = ship.get("systems", {})
 	var repairing: Array = ship.get("under_repair", [])
@@ -28,6 +31,7 @@ static func draw(kit: PanelKit, ship: Dictionary, box: Rect2, now: float, number
 		var pos: Array = x.get("pos", [0, 0])
 		var p := (c + Vector2(float(pos[0]), -float(pos[1])) * k).floor()
 		var r := 4.0 if kind == "reactor" or kind == "drive" else 3.0
+		var quiet := art and bool(x.get("intact", false))   # on her picture only hurt systems are marked (tips stay)
 		if kind in highlight:
 			kit.draw_arc(p, r + 3.0, 0, TAU, 20, Look.CAUTION, 1.0, true)
 		var fixing := sid in repairing
@@ -38,7 +42,8 @@ static func draw(kit: PanelKit, ship: Dictionary, box: Rect2, now: float, number
 		var state := "destroyed" if destroyed else "intact" if bool(x.get("intact", false)) else "%d%%" % (100 - int(x.get("damage", 0)))
 		kit.add(Rect2(p - Vector2(r + 3, r + 3), Vector2(2 * r + 6, 2 * r + 6)), click,
 			"%s: %s%s" % [x.get("label", sid), state, " · under repair" if fixing else ""])
-		kit.draw_circle(p, r, Look.health(_health(x), destroyed), true, -1.0, true)
+		if not quiet:
+			kit.draw_circle(p, r, Look.health(_health(x), destroyed), true, -1.0, true)
 	if not shields:
 		return
 	var rad := 58.0 * k
@@ -79,11 +84,20 @@ static func _health(x: Dictionary) -> float:
 	return float(h) if h != null else 1.0 - float(x.get("damage", 0)) / 100.0
 
 
-## Her hull in her side's dim colour, faintly filled (draw_hull with FRIEND_DIM, fill 0.18).
-static func _hull(kit: PanelKit, cls: Dictionary, c: Vector2, k: float) -> void:
+## Her hull in her side's dim colour, faintly filled (draw_hull with FRIEND_DIM, fill 0.18), or her hand-built
+## picture, dimmed. True when it drew the picture.
+static func _hull(kit: PanelKit, cls: Dictionary, c: Vector2, k: float) -> bool:
 	var hull: Variant = cls.get("hull")
 	if not hull is Dictionary:
-		return
+		return false
+	var art_id := str((hull as Dictionary).get("class_id", ""))
+	if art_id in Art.SHOWPIECES:       # the title screen's Enterprise, dimmed so the systems on her read clearly
+		var tex := Art.sprite(art_id, 0.0)
+		if tex != null:
+			var size := tex.get_size() * (k / Art.SHOWPIECE_PX)
+			var centre := c + Vector2(0.0, -Art.SHOWPIECE_CENTRE_Y * k)
+			kit.draw_texture_rect(tex, Rect2(centre - size / 2.0, size), false, PORTRAIT_LIGHT)
+			return true
 	var colour := Look.FRIEND_DIM
 	var eng := colour.lerp(Color.WHITE, 0.25)
 	for sh: Dictionary in (hull as Dictionary).get("shapes", []):
@@ -103,6 +117,7 @@ static func _hull(kit: PanelKit, cls: Dictionary, c: Vector2, k: float) -> void:
 			kit.draw_polyline(closed, eng, 1.0, true)
 		else:
 			kit.draw_polyline(closed, Look.dim(colour, 0.75), 1.0, true)
+	return false
 
 
 ## A hull shape's points on screen, bow up, `k` pixels per hull unit about `c` (hulls.transform at course 0).

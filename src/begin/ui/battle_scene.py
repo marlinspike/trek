@@ -97,6 +97,8 @@ class BattleScene(InputMixin, CommsMixin, BridgeMixin, VoiceMixin, SpeechMixin, 
         self.omniscient: bool = False
         self.cam: Camera = Camera(pygame.Rect(0, 0, 100, 100), zoom=0.035, follow=self.player_id)
         self.view: TacticalView = TacticalView(self.cam)
+        self.view.nebulae.prepare(self.obs.terrain())   # [E] the clouds are painted now, not on the first frame
+        self.view.stars.prepare(theme.BG)               # [E] and the sky behind them
         self.prev: Snapshot | None = None
         self.now: Snapshot = Snapshot.take(self.obs)
         self.log: list[LogLine] = []

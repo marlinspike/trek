@@ -68,7 +68,7 @@ def contact_note(solution: float, exhaust: bool, visible: bool, age: float, hive
     if hive_words is not None and visible:
         return Note(hive_words, "hive" if dormant > 0 else "hive-dim", "medium") if hive_words else None
     if not visible:
-        return Note(f"lost {age:.0f}s", "faint", "regular")
+        return Note(f"lost {age:.0f}s", "lost", "regular")
     return hobbled
 
 
@@ -86,17 +86,23 @@ def shuttle_words(members: Sequence[str], phase: str, label: str, where: str) ->
 
 
 def own_lines(*, player: bool, warp: float, cloaked: bool, leaking: bool, mission: str = "",
-              shuttle: tuple[str, bool] | None = None, boarders: int = 0) -> tuple[Note, ...]:
+              shuttle: tuple[str, bool] | None = None, boarders: int = 0, gas: str = "",
+              silent: bool = False) -> tuple[Note, ...]:
     """The lines under one of our ships' names. Ours: her warp, CLOAKED beside it, and plasma venting from a damaged
     drive. Another of ours: her away team's doings if she is a shuttle in flight (`shuttle` is (words, noticed)), or
-    the standing orders she was given. Any of them: enemy boarders on her decks."""
+    the standing orders she was given. Any of them: enemy boarders on her decks. `gas`: ours is in a nebula, and
+    what it does to her (nebula_words). `silent`: ours is running silent."""
     out: list[Note] = []
     if player:
         out.append(Note(f"w{warp:.1f}", "dim", "mono"))
         if cloaked:
             out.append(Note("CLOAKED", "cloak", "semibold", inline=True))
+        if silent:
+            out.append(Note("SILENT", "nebula", "semibold", inline=True))   # [E] silent running, for as long as it lasts
         if leaking:
             out.append(Note("venting plasma", "exhaust", "regular"))
+        if gas:
+            out.append(Note(gas, "nebula", "regular"))     # [E] in a nebula: what the gas does to her
     elif shuttle is not None:
         out.append(Note(shuttle[0], "alert" if shuttle[1] else "hive", "regular"))
     elif mission:
@@ -106,5 +112,12 @@ def own_lines(*, player: bool, warp: float, cloaked: bool, leaking: bool, missio
     return tuple(out)
 
 
-__all__ = ["ADAPT_NOTE", "Note", "contact_note", "crippled", "hive", "own_label", "own_lines", "relay_words",
+def nebula_words(name: str, density: float, hidden_at: float) -> str:
+    """[E] The line under our ship in a nebula: her speed held down, and (deep in) her sensors blind."""
+    if density <= 0.0:
+        return ""
+    return f"{name}: impulse only, sensors blind" if density >= hidden_at else f"{name}: slowing to impulse"
+
+
+__all__ = ["ADAPT_NOTE", "nebula_words", "Note", "contact_note", "crippled", "hive", "own_label", "own_lines", "relay_words",
            "shuttle_words"]

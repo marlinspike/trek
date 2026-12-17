@@ -35,6 +35,10 @@
 # aid (-1..1, default 0): a friend hurt and under an enemy's guns. Above 0 the navy's captains turn on whoever is
 #   hurting her (Starfleet leaves no one behind; Klingons fight as a pack); below 0 they sheer away and let her take
 #   it (Orions: there's no profit in a sinking partner). The worse she is hurt, the stronger the pull.
+# follow, cover, ambush (nebula gas, ai/nebula.py; default 0): follow is the chance a captain goes into the gas after
+#   a ship lost there (otherwise he holds off the edge and lets his sensor probes look; below 0 his navy never enters
+#   the gas at all: the hive); cover the chance a beaten captain runs for deep gas rather than off the field; ambush
+#   the chance a captain slips into the fringe of a cloud near his prey before the fight and waits for her there.
 # fire: torpedo fire discipline (content/schema.py FireHabit). Ships carry a few dozen torpedoes, not thousands, so
 #   each navy spends them by its nature. open: share of the firing envelope they shoot from (high = early, from far
 #   out); volley: share of the tubes in an ordinary salvo; spacing: seconds between ordinary salvos (scaled by the
@@ -47,6 +51,8 @@
 #   magazine and the best crew in the fleet: quicker salvos, nothing hoarded). Left out: the navy's `fire`.
 
 [doctrine.starfleet]
+follow = 0.7      # into the gas after her, with probes ahead
+cover = 0.3
 aid = 1.0
 weapon_bias = {phaser = 1.0, torpedo = 1.05, probe = 0.9}
 focus_fire = 0.75
@@ -63,6 +69,8 @@ fire = {open = 0.75, volley = 0.5, spacing = 8.0, reserve = 0.25, fury = 0.0, de
 bridge_fire = {open = 0.65, volley = 1.0, spacing = 5.0, reserve = 0.0, fury = 0.0, desperate = 0.0, opening = 1.0}   # the Enterprise's own officers: the same, sooner, with a deep magazine and the finest crew
 
 [doctrine.klingon]
+follow = 0.0      # holds the edge and fires blind (goaded, he charges in anyway)
+cover = 0.5
 aid = 0.8
 standoff = 0
 faceoff = 1.4
@@ -80,6 +88,9 @@ rage = 1.0
 fire = {open = 0.6, volley = 0.5, spacing = 8.0, reserve = 0.0, fury = 0.6, desperate = 0.35, opening = 0.0}   # hold for the phasers, then empty the tubes in anger
 
 [doctrine.romulan]
+follow = 0.2
+cover = 0.8
+ambush = 0.7     # slips into the fringe of a cloud near its prey and waits
 aid = 0.3
 standoff = 1.0
 faceoff = 2.4
@@ -97,6 +108,7 @@ patience = 30
 fire = {open = 0.75, volley = 1.0, spacing = 9.0, reserve = 0.2, fury = 0.3, desperate = 0.25, opening = 1.0}   # patient: close in, then one sure strike
 
 [doctrine.orion]
+cover = 1.0      # a hurt raider runs for the gas
 aid = -0.6
 standoff = 0.8
 faceoff = 1.7
@@ -116,6 +128,7 @@ fire = {open = 0.95, volley = 0.34, spacing = 6.0, reserve = 0.0, fury = 0.5, de
 # The Borg [E]: no retreat, no surrender, no self-destruct but the chain reaction that takes them when their
 # core goes. Point defense is near perfect. Targets are chosen by threat (ai/collective.py), not by Begin's score.
 [doctrine.collective]
+follow = -1      # the hive never enters the gas: it waits at the edge and fires into it
 weapon_bias = {phaser = 1.2, torpedo = 0.8, probe = 0.0}
 focus_fire = 1.0
 probe_use = 0.0

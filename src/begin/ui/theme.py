@@ -384,13 +384,50 @@ def shadow(surf: pygame.Surface, rect: pygame.Rect, radius: int = 4) -> None:
             surf.blit(img, (x0 + area.x, y0 + area.y), area)
 
 
-@lru_cache(maxsize=128)
-def _shadow(w: int, h: int, radius: int, scale: float) -> pygame.Surface:
+@lru_cache(maxsize=16)
+def _blurred_card(w: int, h: int, radius: int, scale: float) -> pygame.Surface:
+    """The shadow of a `w` × `h` card, blurred (the slow part: a card's worth of gaussian blur)."""
     pad = SHADOW_REACH
     img = gfx.Surface((w + pad * 2, h + pad * 2), pygame.SRCALPHA)
     img.fill((0, 0, 0, 0))
     gfx.draw.rect(img, (0, 0, 0, SHADOW_ALPHA), pygame.Rect(pad, pad, w, h), border_radius=radius + 2)
     return gfx.transform.gaussian_blur(img, pad // 2)
+
+
+@lru_cache(maxsize=128)
+def _shadow(w: int, h: int, radius: int, scale: float) -> pygame.Surface:
+    """A card's shadow, any size: cut from one blurred square (corners as they are, edges stretched), so a card of
+    a new size costs a few blits, not a blur [E]. A card too small for that is blurred whole."""
+    pad = SHADOW_REACH
+    core = 4 * pad                           # the square card blurred once: its edges are even across the middle
+    c = 2 * pad + radius + 2                 # each corner piece (logical pixels): clear of the blur's reach
+    if w < core or h < core or 2 * c > core + 2 * pad:
+        return _blurred_card(w, h, radius, scale)
+    base = _blurred_card(core, core, radius, scale)
+    s = getattr(base, "density", 1.0)
+    bw, bh = pygame.Surface.get_size(base)
+    k = round(c * s)
+    ow, oh = round((w + 2 * pad) * s), round((h + 2 * pad) * s)
+    out = pygame.Surface((ow, oh), pygame.SRCALPHA)
+    out.fill((0, 0, 0, 0))
+
+    def piece(x: int, y: int, pw: int, ph: int, to: tuple[int, int], size: tuple[int, int]) -> None:
+        part = pygame.Surface.subsurface(base, pygame.Rect(x, y, pw, ph))
+        if size != (pw, ph):
+            part = pygame.transform.scale(part, size)
+        pygame.Surface.blit(out, part, to)
+
+    mw, mh = ow - 2 * k, oh - 2 * k          # the stretched middle, across and down
+    piece(0, 0, k, k, (0, 0), (k, k))
+    piece(bw - k, 0, k, k, (ow - k, 0), (k, k))
+    piece(0, bh - k, k, k, (0, oh - k), (k, k))
+    piece(bw - k, bh - k, k, k, (ow - k, oh - k), (k, k))
+    piece(k, 0, bw - 2 * k, k, (k, 0), (mw, k))
+    piece(k, bh - k, bw - 2 * k, k, (k, oh - k), (mw, k))
+    piece(0, k, k, bh - 2 * k, (0, k), (k, mh))
+    piece(bw - k, k, k, bh - 2 * k, (ow - k, k), (k, mh))
+    piece(k, k, bw - 2 * k, bh - 2 * k, (k, k), (mw, mh))
+    return gfx.adopt(out, s) if s > 1.0 else out
 
 
 def panel(surf: pygame.Surface, rect: pygame.Rect, title: str | None = None, accent: Color = FRIEND) -> int:

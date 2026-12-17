@@ -14,6 +14,7 @@ except ModuleNotFoundError:  # Python 3.10
 from .battle import BattleSetup, FleetSpec, ShipSpec
 from .sim.arrivals import Arrival
 from .sim.mission import MissionDef
+from .sim.terrain import cloud_defs
 
 PRESETS_FILE = Path(__file__).resolve().parent / "content" / "data" / "presets.toml"
 
@@ -27,6 +28,7 @@ class Preset:
     fleets: tuple[dict, ...]  # type: ignore[type-arg]
     waves: tuple[dict, ...] = ()  # type: ignore[type-arg]
     mission: dict | None = None  # type: ignore[type-arg]   # [E] a goal beyond holding the field (sim/mission.py)
+    clouds: tuple[dict, ...] = ()  # type: ignore[type-arg]   # [E] nebulae on the field (sim/terrain.py)
 
     def setup(self, seed: int | None = None) -> BattleSetup:
         fleets = []
@@ -39,7 +41,8 @@ class Preset:
             ))
         return BattleSetup(fleets, seed=self.seed if seed is None else seed, title=self.title,
                            description=self.description, arrivals=[wave_arrival(w) for w in self.waves],
-                           mission=MissionDef.from_dict(self.mission) if self.mission else None)
+                           mission=MissionDef.from_dict(self.mission) if self.mission else None,
+                           clouds=cloud_defs(self.clouds))
 
 
 def wave_arrival(w: dict) -> Arrival:  # type: ignore[type-arg]
@@ -56,7 +59,7 @@ def load_presets(path: Path = PRESETS_FILE) -> list[Preset]:
     with open(path, "rb") as fh:
         data = tomllib.load(fh)
     return [Preset(p["id"], p["title"], p["description"], int(p["seed"]), tuple(p["fleets"]), tuple(p.get("waves", ())),
-                   p.get("mission"))
+                   p.get("mission"), tuple(p.get("cloud", ())))
             for p in data["preset"]]
 
 

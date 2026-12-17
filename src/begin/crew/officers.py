@@ -36,7 +36,7 @@ from ..sim.collective import ADVANCES, CODE_AT, TUNE_BLOCKS_BEAMING
 from ..sim.commands import (
     Authority, Command, ConfigureAutoload, Remodulate, SetDuty, ControlProbe, DeflectorPulse, Dock, EndObjective, EngineBoost, Evasive, FireAtPoint, FirePhasers,
     FireSpecialRound, FireTorpedoes, LaunchProbe, LoadTubes, LockWeapons, SplitFire, Pursue, ReinforceShield, Scan, SelectTarget, SetBanks, SetCloak,
-    SetFireMode, SetHelm, SetObjective, SetPhaserSpread, SetPointDefense, SetRepairPriority, SetShields, SetTubes, StartProject, TurnMounts,
+    SetFireMode, SetHelm, Hide, RunSilent, SetObjective, SetPhaserSpread, SetPointDefense, SetRepairPriority, SetShields, SetTubes, StartProject, TurnMounts,
     offensive_fire,
 )
 from ..sim.objectives import attacking
@@ -49,7 +49,7 @@ from .objectives import boarding_ready
 from .objectives import Planner, label, progress
 
 STATION_COMMANDS: dict[str, tuple[type[Command], ...]] = {
-    "helm": (SetHelm, Pursue, Evasive, Dock),
+    "helm": (SetHelm, Pursue, Evasive, Dock, RunSilent, Hide),
     "tactical": (SelectTarget, LockWeapons, SplitFire, TurnMounts, FirePhasers, SetPhaserSpread, SetBanks, FireTorpedoes, FireAtPoint,
                  ConfigureAutoload, LoadTubes, SetTubes, LaunchProbe, ControlProbe, SetFireMode, SetPointDefense,
                  FireSpecialRound, Remodulate),
@@ -71,6 +71,8 @@ STATION_NAMES = {"helm": "Helm", "tactical": "Tactical", "engineering": "Enginee
 
 def station_of(cmd: Command) -> str | None:
     """The bridge station a command belongs to; None for the captain's own decisions (destruct, beam, orders)."""
+    if isinstance(cmd, LaunchProbe) and cmd.sensor:
+        return "science"            # [E] sensor probes to search the gas: Seven's work, not a weapon
     for station, kinds in STATION_COMMANDS.items():
         if isinstance(cmd, kinds):
             return station

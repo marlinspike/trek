@@ -36,6 +36,7 @@ class Presenter(Protocol):
     note: str                  # what is drawing, for the terminal
     why: str                   # why the graphics card isn't drawing, when it was tried and failed ("" otherwise)
     bloom: bool                # glow round weapon light and the vignette (GPU only)
+    vsync: bool                # present() waits for the display's refresh, so the frame loop needn't time itself
 
     @property
     def screen(self) -> pygame.Surface: ...
@@ -53,6 +54,7 @@ class SoftwarePresenter:
     name = "software"
     density = 1.0
     bloom = False
+    vsync = False
 
     def __init__(self, size: tuple[int, int], icon: pygame.Surface | None, why: str = "",
                  ui_scale: float = zoom.AUTO) -> None:

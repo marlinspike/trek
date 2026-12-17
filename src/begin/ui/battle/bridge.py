@@ -21,7 +21,7 @@ from ...console.parser import ParseResult
 from ...console.readback import readback
 from ...console.pointing import points, resolve_pointing
 from ...crew.proposals import Proposal
-from .. import order_marks, theme
+from .. import card_place, order_marks, theme
 from ..subtitles import STATION_COLOR, station_mark
 from ..wheel import RING, CommandWheel, Slice, fill
 from .state import SceneState
@@ -285,11 +285,10 @@ class BridgeMixin(SceneState):
         if p.choices:
             text_w = max(text_w, sum(theme.text_width(c.label, 13) + 52 for c in p.choices) + 60)
         w = min(r.width - 16, max(420, min(int(r.width * 0.86), text_w + 76)))
-        box = pygame.Rect(0, 0, w, 74 if p.choices else 56)
-        box.midbottom = (r.centerx, r.bottom - 18)
-        held = self.printout_box
-        if held is not None and box.colliderect(held) and held.top - 8 - box.height >= r.y + 40:
-            box.bottom = held.top - 8         # a printout is up: the proposal waits above it, never over its text
+        must = self._keep_clear(self.player)                 # [E] off our ship, her target and the scale bar
+        held = self.printout_box                             # and never over a printout's text
+        box = card_place.place((w, 74 if p.choices else 56), r, must, self._other_ships(self.player),
+                               [self.view.scale_rect] + ([held] if held is not None else []))
         theme.shadow(surf, box, 6)
         glass = gfx.Surface(box.size, pygame.SRCALPHA)
         glass.fill((*theme.BG_PANEL_HI, 232))

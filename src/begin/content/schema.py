@@ -287,6 +287,13 @@ class Doctrine:
     # Underscored for the same reason as _rage
     _fire: FireHabit | None = None
 
+    # [E] nebula gas (ai/nebula.py): how readily a captain goes into the gas after a ship lost there (below 0: his navy
+    # never enters it, the hive), runs for it when beaten, and lies in wait in its fringe before a fight.
+    # Underscored for the same reason as _rage
+    _follow: float = 0.0
+    _cover: float = 0.0
+    _ambush: float = 0.0
+
     # [E] the fire discipline of the player's own bridge officers, where it differs from the navy's (the Enterprise's
     # crew and deep magazine: quicker, sharper, no reserve to hoard). None: the navy's
     _bridge_fire: FireHabit | None = None
@@ -318,6 +325,18 @@ class Doctrine:
     @property
     def rage(self) -> float:
         return self._rage
+
+    @property
+    def follow(self) -> float:
+        return self._follow
+
+    @property
+    def cover(self) -> float:
+        return self._cover
+
+    @property
+    def ambush(self) -> float:
+        return self._ambush
 
     @property
     def patience(self) -> float:

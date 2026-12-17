@@ -35,7 +35,8 @@ DIGESTS = {1: "34a4cb190d5d7dc5", 2: "3e9c2c12cec1caa6", 3: "f3a443453278011b", 
            6: "c5cb0ece193940f0",   # 6: our ships' map label and the lines under it; a note's `inline`
            7: "a20334fea6c86896",   # 7: the side panels' words (ShipFeed.panel, SystemFeed.state, SeenFeed.rows, tips, styles)
            8: "f0a44824f3fa36e3",   # 8: the map cards' words (SessionFeed.mission_words, counsel_goal, tactic), catalogue controls
-           9: "804c184ddb0c1600"}   # 9: the command wheel's slices and the aim groups in the catalogue; key macros settable
+           9: "804c184ddb0c1600",   # 9: the command wheel's slices and the aim groups in the catalogue; key macros settable
+           10: "fc45239a1eb03aab"}            # 10: a sensor probe's stop point and how long it has left listening (nebula phase 2)
 
 
 def _battle(preset: str, officers: bool = True) -> tuple[BattleSession, list[object]]:

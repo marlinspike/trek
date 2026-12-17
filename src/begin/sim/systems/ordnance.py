@@ -13,6 +13,9 @@ from typing import TYPE_CHECKING
 from ...core.angles import bearing, in_arc, norm360
 from ..events import Detonation, Message, ProbeLaunched, SeekerLock, Tone, TorpedoLaunched
 from ..ordnance import Probe, Torpedo
+from ..terrain import HIDDEN_AT, PROBE_LISTEN, PROBE_SIGHT, SILENT_SIGHT
+
+HEAR_STOP = 0.6   # [E] a coasting sensor probe stops once a hidden ship is this share of its sight away (she stays in it)
 from ..ship import Launcher, Ship, Tube
 from .damage import Aim, DamageKind, apply_damage
 from . import sensors
@@ -235,19 +238,40 @@ def _cloaked(world: World, ship_id: int) -> bool:
     return s is not None and s.cloaked
 
 
+def sensor_probe(world: World, ship: Ship) -> str | None:
+    """[E] The sensor (data) probe her faction carries, if any: what a launcher fires when told to look."""
+    f = world.content.factions.get(ship.faction)
+    for pid in (f.probes if f is not None else ()):
+        spec = world.content.probes.get(pid)
+        if spec is not None and spec.is_data_probe:
+            return pid
+    return None
+
+
 def launch_probe(
-    world: World, ship: Ship, launcher: Launcher, target_id: int | None, course: float | None
+    world: World, ship: Ship, launcher: Launcher, target_id: int | None, course: float | None,
+    at: tuple[float, float] | None = None, sensor: bool = False,
 ) -> Probe | None:
+    """Fire the launcher's probe at a ship, on a course, or (`at`) toward a point. `sensor`: fire the faction's
+    sensor probe whatever the launcher holds [E] (the swap is quick: it still spends the launcher's load). A sensor
+    probe sent at a ship or a point coasts there, stops and listens (`PROBE_LISTEN`) instead of homing [E]."""
     loaded = launcher.loaded
     if loaded is None:
         return None
-    spec = world.content.probes[loaded.ordnance]
+    pid = sensor_probe(world, ship) if sensor else None
+    spec = world.content.probes[pid or loaded.ordnance]
     ox, oy = tube_origin(ship, launcher)
-    if target_id is not None:
+    stop: tuple[float, float] | None = None
+    if at is not None:
+        stop = at
+        crs = bearing(at[0] - ox, at[1] - oy)
+    elif target_id is not None:
         pos = world.apparent_position(ship.side, target_id)
         if pos is None:
             return None
         crs = bearing(pos[0] - ox, pos[1] - oy)
+        if spec.is_data_probe and spec.damage <= 0:
+            stop = pos
     else:
         crs = norm360(course if course is not None else ship.course)
     launcher.loaded = None
@@ -255,8 +279,10 @@ def launch_probe(
     tgt = world.ships.get(target_id) if target_id is not None else None
     probe = Probe(
         id=world.new_id(), owner=ship.id, side=ship.side, spec=spec, code=loaded.code, x=ox, y=oy,
-        course=crs, prox=loaded.prox, arm=spec.arm_time, fuse=loaded.time, target=target_id,
-        deliberate_target=tgt is not None and tgt.side == ship.side,
+        course=crs, prox=loaded.prox, arm=spec.arm_time,
+        fuse=max(loaded.time, spec.max_time_fuse) if stop is not None else loaded.time,
+        target=None if stop is not None else target_id,
+        deliberate_target=tgt is not None and tgt.side == ship.side and stop is None, stop=stop,
     )
     probe.trail.append((ox, oy))
     world.probes.append(probe)
@@ -308,9 +334,50 @@ def fly_ordnance(world: World, dt: float, prev: dict[int, tuple[float, float]]) 
             if len(t.trail) > 8:
                 del t.trail[0]
 
-    for p in world.probes:
-        if p.detonate:
+    _fly_probes(world, dt, ships, prev)
+    if any(p.dark for p in world.probes):
+        world.probes = [p for p in world.probes if not p.dark]     # [E] gone dark: quietly, no blast
+
+
+
+def _hears_one(world: World, p: Probe, ships: list[Ship]) -> bool:
+    """[E] A coasting sensor probe has come within sight of an enemy ship hidden in nebula gas: it stops there to
+    listen, so she stays on our screen while she is within its sight, instead of flying on past her."""
+    if not world.terrain:
+        return False
+    for s in ships:
+        if s.side == p.side or not s.alive or s.cloaked or world.gas(s.x, s.y) < HIDDEN_AT:
             continue
+        sight = SILENT_SIGHT if s.silent else PROBE_SIGHT
+        if (s.x - p.x) ** 2 + (s.y - p.y) ** 2 <= (sight * HEAR_STOP) ** 2:
+            return True
+    return False
+
+
+def _fly_probes(world: World, dt: float, ships: list[Ship], prev: dict[int, tuple[float, float]]) -> None:
+    """Guide, move and fuse every probe for one tick; a sensor probe sent somewhere stops there to listen [E]."""
+    upw = world.rules.units_per_warp
+    for p in world.probes:
+        if p.detonate or p.dark:
+            continue
+        if p.listening:                      # [E] stopped where it was sent, listening
+            p.listen -= dt
+            if p.listen <= 0.0:
+                p.dark = True
+            continue
+        if p.stop is not None:               # [E] a sensor probe coasting to its point: stops there to listen
+            left = math.hypot(p.stop[0] - p.x, p.stop[1] - p.y)
+            if _hears_one(world, p, ships):      # [E] ... or the moment it hears a ship hidden in the gas
+                p.stop = (p.x, p.y)
+                p.listen = PROBE_LISTEN
+                p.trail.append((p.x, p.y))
+                continue
+            if left <= p.spec.velocity * upw * dt:
+                p.x, p.y = p.stop
+                p.listen = PROBE_LISTEN
+                p.trail.append((p.x, p.y))
+                continue
+            p.course = bearing(p.stop[0] - p.x, p.stop[1] - p.y)
         if p.target is not None:
             pos = world.apparent_position(p.side, p.target)
             if pos is not None:
@@ -326,18 +393,23 @@ def fly_ordnance(world: World, dt: float, prev: dict[int, tuple[float, float]]) 
             if was_armed:
                 p.fuse -= dt
             deliberate = p.target if p.deliberate_target else None
-            hit = _sweep_hits(p.x, p.y, x0, y0, p.prox, ships, prev, side=p.side, deliberate=deliberate, step=step)
+            # [E] a sensor probe with no warhead (Data-2) has nothing to set off: it flies on, watching, until its
+            # time runs out, rather than spending itself on the first ship it passes
+            hit = _sweep_hits(p.x, p.y, x0, y0, p.prox, ships, prev, side=p.side, deliberate=deliberate,
+                              step=step) if p.spec.damage > 0 else None
             if hit is not None:
                 p.x, p.y = _fuse_point(world, x0, y0, p.x, p.y, hit)
                 p.detonate = True
                 continue
             if p.fuse <= 0.0:
-                p.detonate = True  # probes blow up on expiry [R]
+                if p.stop is not None:
+                    p.listen = PROBE_LISTEN     # [E] out of fuel short of its point: listens where it is
+                else:
+                    p.detonate = True  # probes blow up on expiry [R]
         if len(p.trail) == 0 or math.hypot(p.x - p.trail[-1][0], p.y - p.trail[-1][1]) > 90:
             p.trail.append((p.x, p.y))
             if len(p.trail) > 14:
                 del p.trail[0]
-
 
 def _sweep_hits(
     x1: float, y1: float, x0: float, y0: float, prox: float, ships: list[Ship],
@@ -441,15 +513,23 @@ def reveal_burst(world: World, t: Torpedo) -> None:
     """[E] A detector round's particle cloud: cloaked ships inside it show on sensors for a while."""
     r = t.spec.reveal_radius
     world.emit(Detonation(world.tick, t.x, t.y, r, "tachyon", 0.0))
-    found = 0
+    found = gassed = 0
     for s in world.ships.values():
-        if s.alive and s.cloaked and math.hypot(s.x - t.x, s.y - t.y) <= r:
+        if not s.alive or math.hypot(s.x - t.x, s.y - t.y) > r:
+            continue
+        if s.cloaked:
             s.reveal_time = max(s.reveal_time, t.spec.reveal_cycles)
             found += 1
+        if world.terrain and world.gas(s.x, s.y) > 0.0:   # [E] the particles light ships in nebula gas too
+            s.gas_lit = max(s.gas_lit, t.spec.reveal_cycles)
+            gassed += s.side != t.side and not s.cloaked
     owner = world.ships.get(t.owner)
     if owner is not None:
-        text = (f"Tachyon burst: {found} cloaked ship{'s' if found != 1 else ''} lit up for "
-                f"{t.spec.reveal_cycles:.0f} cycles." if found else "Tachyon burst: no cloaked ships in the cloud.")
+        found += gassed
+        what = "hidden" if gassed else "cloaked"
+        text = (f"Tachyon burst: {found} {what} ship{'s' if found != 1 else ''} lit up for "
+                f"{t.spec.reveal_cycles:.0f} cycles." if found else
+                f"Tachyon burst: no {'hidden' if world.terrain else 'cloaked'} ships in the cloud.")
         world.emit(Message(world.tick, text, Tone.GOOD if found else Tone.CAUTION, ship_id=owner.id,
                            visible_to=frozenset({owner.side})))
 

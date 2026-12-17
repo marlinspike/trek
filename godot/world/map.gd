@@ -17,6 +17,10 @@ const SHIELD_ARC := 26.0           # degrees each side of a shield's facing that
 const SHIELD_FACINGS := [0.0, 60.0, 300.0, 120.0, 240.0, 180.0]
 const WRECK_MIN_K := 0.6           # pixels per hull unit from which her wrecked systems are marked on her art
 const WRECK_DAMAGE := 50.0         # a system at least this hurt (as we know it) is marked
+const PROBE_SIGHT := 4000.0        # a sensor probe sees into nebula gas this far (sim/terrain.py)
+const PHASER_RING_ALPHA := 0.47    # our phaser reach, dashed (tactical.PHASER_RING_ALPHA 120/255)
+const RING_ALPHA := 0.27           # faint rings are translucent cyan, never darkened (tactical.RING_ALPHA 70/255)
+const PROBE_LISTEN := 120.0        # seconds a stopped sensor probe listens (sim/terrain.py)
 const WRECK_CHAR := Color8(34, 26, 24)
 const WRECK_EMBER := Color8(255, 136, 60)
 const UNKNOWN_WEAPON := Color8(215, 215, 215)   # a ship we can't identify (effects.UNKNOWN_WEAPON)
@@ -241,10 +245,10 @@ func _draw() -> void:
 		ShipBlast.draw_pieces(self, w["b"], _blast_at(w), _blast_scale(w))
 	_draw_countdowns()
 	var moods := Moods.marks(picture, view, motion, now, target)
-	_draw_moods(moods, all, player)
+	var waves := _draw_moods(moods, all, player)
 	_draw_mission(all)
 	# names (and the WEAPONS OUT under one) keep off the cards, the mood marks and the aim word under the target
-	var named := _draw_names(all, grouped, target, player, Moods.rects(moods) + keep_out + _aim_marks)
+	var named := _draw_names(all, grouped, target, player, Moods.rects(moods) + waves + keep_out + _aim_marks)
 	label_rects = named
 	_draw_orders(all, player)
 	if tag != null:
@@ -481,19 +485,22 @@ func _draw_orders(all: Dictionary, player: int) -> void:
 
 
 ## The enemy captains' moods, and the rings of a channel being opened (comms_view.draw_map).
-func _draw_moods(moods: Array, all: Dictionary, player: int) -> void:
+func _draw_moods(moods: Array, all: Dictionary, player: int) -> Array:
 	var comms: Variant = picture.get("session", {}).get("comms")
 	var focus := int(comms["focus"]) if comms is Dictionary and comms.get("focus") != null else -1
 	if focus != int(_hail[0]):
 		_hail = [focus, now]                 # a channel's rings start when it first appears in the picture
 	var hailing := false
+	var ours := true                     # who made the call: the wave runs from the one who spoke
 	if comms is Dictionary:
 		for ch: Dictionary in comms.get("channels", []):
 			if int(ch.get("channel", {}).get("ship_id", -2)) == focus:
 				hailing = str(ch["channel"].get("status", "")) == "hailing"
+				var said: Array = ch["channel"].get("lines", [])
+				ours = hailing or (not said.is_empty() and str(said[-1][0]) == "us")
 	var them: Variant = all[focus]["at"] if all.has(focus) and bool(all[focus]["seen"]) else null
 	var me: Variant = all[player]["at"] if all.has(player) else null
-	Moods.draw(self, moods, now, me if focus >= 0 else null, them, float(_hail[1]), hailing)
+	return Moods.draw(self, moods, now, me if focus >= 0 else null, them, float(_hail[1]), hailing, ours)
 
 
 ## A ship about to go up: how far the blast will reach (tactical._countdowns).
@@ -524,11 +531,11 @@ func _draw_ranges(me: Variant) -> Variant:
 	var rr := float(cls.get("banks_range", 0.0)) * view.zoom
 	var tag: Variant = null
 	if rr > 12.0 and rr < 4000.0:
-		_dashed_circle(c, rr, Look.dim(Look.FRIEND, 0.45))
+		_dashed_circle(c, rr, Look.wash(Look.FRIEND, PHASER_RING_ALPHA))   # translucent: shows over the gas
 		tag = c + Vector2(rr * 0.707 + 4.0, -rr * 0.707 - 6.0)
 	var sr := float(own.get("sensor_range", 0.0)) * view.zoom
 	if sr > 12.0 and sr < 6000.0:
-		draw_arc(c, sr, 0.0, TAU, maxi(32, int(sr / 4.0)), Look.dim(Look.FRIEND, 0.22), 1.0, true)
+		draw_arc(c, sr, 0.0, TAU, maxi(32, int(sr / 4.0)), Look.wash(Look.FRIEND, RING_ALPHA), 1.0, true)
 	if show_arcs and rr > 12.0:
 		var full := float(cls.get("banks_charge", 0.0)) - 1e-6
 		var systems: Dictionary = own.get("systems", {})
@@ -559,7 +566,7 @@ func _draw_range_tag(at: Vector2, named: Array) -> void:
 	for r: Rect2 in named:
 		if r.intersects(box):
 			return
-	draw_string(font, at + Vector2(0, font.get_ascent(10)), "phaser", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.dim(Look.FRIEND, 0.6))
+	draw_string(font, at + Vector2(0, font.get_ascent(10)), "phaser", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.dim(Look.FRIEND, 0.85))
 
 
 ## A ring of short dashes, every other segment drawn (tactical._dashed_circle).
@@ -661,7 +668,7 @@ func _draw_own_lines(s: Dictionary, at: Vector2, selected: bool) -> void:
 ## The map's colour for a tone of the lines under our ships' names (tactical._own_tone).
 static func _own_tone(tone: String) -> Color:
 	match tone:
-		"dim": return Look.TEXT_DIM
+		"dim": return Color8(164, 177, 199)      # MAP_DIM: quiet, still clear on the gas
 		"cloak": return Stealth.CLOAK
 		"exhaust": return Look.EXHAUST
 		"faint": return Look.TEXT_FAINT
@@ -1083,8 +1090,13 @@ func _draw_ordnance() -> void:
 			continue
 		if probe:
 			var pc: Color = _colour(f.get("torpedo_color"), Look.PROBE)
-			draw_arc(p, 4.0, 0.0, TAU, 16, pc, 1.0, true)
-			draw_circle(p, 1.0, pc)
+			if o.get("stop") != null or float(o.get("listening", 0.0)) > 0.0:
+				if bool(o.get("friendly", false)):
+					pc = Look.FRIEND             # ours in our own colour: never read as a threat
+				_draw_sensor_probe(p, o, pc)
+			else:
+				draw_arc(p, 4.0, 0.0, TAU, 16, pc, 1.0, true)
+				draw_circle(p, 1.0, pc)
 			if str(o.get("code", "")) != "":
 				draw_string(Look.font("mono"), p + Vector2(7, -6 + 10), str(o["code"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.dim(pc, 0.9))
 			continue
@@ -1106,6 +1118,22 @@ func _draw_ordnance() -> void:
 			if free:
 				draw_string(mono, box.position + Vector2(0, mono.get_ascent(10)), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Look.dim(col, 0.9))
 				tags.append(box)
+
+
+## [E] A sensor probe sent to stop and listen (sim/terrain.py): a small diamond; stopped and listening, a faint ring
+## shows how far it hears into the gas, fading as its listening time runs out (tactical._sensor_probe).
+func _draw_sensor_probe(p: Vector2, o: Dictionary, pc: Color) -> void:
+	var r := 4.5
+	draw_polyline(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0),
+		p + Vector2(0, -r)]), pc, 1.0, true)
+	var listening := float(o.get("listening", 0.0))
+	if listening <= 0.0:
+		return
+	draw_circle(p, 1.0, pc)
+	var ring := PROBE_SIGHT * view.zoom
+	if bool(o.get("friendly", false)) and ring >= 14.0 and ring <= maxf(view.rect.size.x, view.rect.size.y):
+		var left := clampf(listening / PROBE_LISTEN, 0.0, 1.0)
+		draw_arc(p, ring, 0.0, TAU, maxi(32, int(ring / 4.0)), Look.wash(pc, RING_ALPHA + 0.27 * left), 1.0, true)
 
 
 ## A faction's colour from the catalogue ([r, g, b] 0..255), or `fallback`.
