@@ -1,12 +1,15 @@
 class_name StarshipModel
 extends Node3D
-## The Enterprise for the warp scenes: the menu's showpiece heavy cruiser in 3D, baked from the same design as
-## her sprite (tools/bake_ship_mesh.py, from tools/render_ship.py): saucer, neck, engineering hull, pylons and
-## nacelles, with her plating, panel lines, lit windows, blue grilles and bussard caps. Read from the game's assets
-## (ships/model). Forward is −Z. `drive` (0..1+) is how hard the warp engines are working: the grilles and caps
-## brighten with it. `damage` (0..1) sets fires flickering on her hull.
+## A starship in 3D. By default the Enterprise of the warp scenes and the title screen: the menu's showpiece heavy
+## cruiser, baked from the same design as her sprite (tools/bake_ship_mesh.py, from tools/render_ship.py): saucer,
+## neck, engineering hull, pylons and nacelles, with her plating, panel lines, lit windows, blue grilles and bussard
+## caps. KLINGON is the title screen's battle cruiser, baked the same way from its sprite's design. Read from the
+## game's assets. Forward is −Z. `drive` (0..1+) is how hard the warp engines are working: the grilles and caps
+## brighten with it. `damage` (0..1) sets fires flickering on her hull (the Enterprise's). `cloak` (0..1) hides
+## her behind a cloak's ripple; `dark` (0..1) puts her own lights out, as a dying ship's fail.
 
 const MODEL := "ships/model"
+const KLINGON := "ships/model-klingon"
 const WINDOW_LIGHT := 1.8          # how bright her own lights are (windows, deflector, impulse, navigation)
 const WARP_IDLE := 0.8             # the grilles and caps at rest, and how much brighter each unit of drive makes them
 const WARP_PER_DRIVE := 3.0
@@ -16,25 +19,42 @@ var drive := 0.25:
 		drive = v
 		_glow()
 var damage := 0.0
+var cloak := 0.0:
+	set(v):
+		cloak = v
+		_cloaking()
+var dark := 0.0:
+	set(v):
+		dark = v
+		for m: ShaderMaterial in [_material, _cloak_material]:
+			if m != null:
+				m.set_shader_parameter("dark", v)
 
+var model := MODEL               # which ship: set before she is added to the scene
 var _material: ShaderMaterial
+var _cloak_material: ShaderMaterial
+var _hull: MeshInstance3D
 var _fires: Array[OmniLight3D] = []
 var _t := 0.0
 
-static var _mesh: ArrayMesh
+static var _meshes: Dictionary = {}
 static var _textures: Dictionary = {}
 
 
+func _init(which := MODEL) -> void:
+	model = which
+
+
 func _ready() -> void:
-	var hull := MeshInstance3D.new()
-	hull.mesh = model_mesh()
-	_material = ShaderMaterial.new()
-	_material.shader = preload("res://shaders/starship.gdshader")
-	for name: String in ["albedo", "light", "warp"]:
-		_material.set_shader_parameter(name + "_tex", _texture(name))
-	_material.set_shader_parameter("light_level", WINDOW_LIGHT)
-	hull.material_override = _material
-	add_child(hull)
+	_hull = MeshInstance3D.new()
+	_hull.mesh = model_mesh(model)
+	_material = _paint(preload("res://shaders/starship.gdshader"))
+	_cloak_material = _paint(preload("res://shaders/starship_cloak.gdshader"))
+	add_child(_hull)
+	_cloaking()
+	if model != MODEL:
+		_glow()
+		return
 	for i in 3:                # where she burns when hurt: the saucer's top, the hull's flank, a nacelle
 		var fire := OmniLight3D.new()
 		fire.light_color = Color(1.0, 0.45, 0.15)
@@ -46,17 +66,18 @@ func _ready() -> void:
 	_glow()
 
 
-## The baked mesh (mesh.bin.gz: int32 vertex and index counts, float32 positions, normals, uvs, int32 indices),
-## read once for every scene.
-static func model_mesh() -> ArrayMesh:
-	if _mesh != null:
-		return _mesh
-	_mesh = ArrayMesh.new()
-	var path := Look.assets_dir().path_join(MODEL).path_join("mesh.bin.gz")
+## A ship's baked mesh (mesh.bin.gz: int32 vertex and index counts, float32 positions, normals, uvs, int32
+## indices), read once for every scene.
+static func model_mesh(which := MODEL) -> ArrayMesh:
+	if _meshes.has(which):
+		return _meshes[which]
+	var mesh := ArrayMesh.new()
+	_meshes[which] = mesh
+	var path := Look.assets_dir().path_join(which).path_join("mesh.bin.gz")
 	var packed := FileAccess.get_file_as_bytes(path)
 	if packed.is_empty():
 		push_warning("no ship model at " + path)
-		return _mesh
+		return mesh
 	var raw := packed.decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
 	var nv := raw.decode_s32(0)
 	var ni := raw.decode_s32(4)
@@ -84,19 +105,20 @@ static func model_mesh() -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = idx
-	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return _mesh
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
-static func _texture(name: String) -> Texture2D:
-	if _textures.has(name):
-		return _textures[name]
-	var img := Image.load_from_file(Look.assets_dir().path_join(MODEL).path_join(name + ".png"))
+static func _texture(which: String, name: String) -> Texture2D:
+	var key := which + "/" + name
+	if _textures.has(key):
+		return _textures[key]
+	var img := Image.load_from_file(Look.assets_dir().path_join(which).path_join(name + ".png"))
 	var tex: Texture2D = null
 	if img != null and not img.is_empty():
 		img.generate_mipmaps()
 		tex = ImageTexture.create_from_image(img)
-	_textures[name] = tex
+	_textures[key] = tex
 	return tex
 
 
@@ -107,6 +129,26 @@ func _process(delta: float) -> void:
 		_fires[i].light_energy = lit * (2.0 + 1.4 * sin(_t * (13.0 + i * 4.1)) + 0.8 * sin(_t * 31.0 + i))
 
 
+func _paint(shader: Shader) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	for name: String in ["albedo", "light", "warp"]:
+		m.set_shader_parameter(name + "_tex", _texture(model, name))
+	m.set_shader_parameter("light_level", WINDOW_LIGHT)
+	m.set_shader_parameter("dark", dark)
+	return m
+
+
+## Solid, she draws as any ship; while the cloak is up at all, through the cloak's shader (which sees what is
+## behind her, so costs more).
+func _cloaking() -> void:
+	if _hull == null:
+		return
+	_cloak_material.set_shader_parameter("cloak", cloak)
+	_hull.material_override = _cloak_material if cloak > 0.0 else _material
+
+
 func _glow() -> void:
-	if _material != null:
-		_material.set_shader_parameter("warp_level", WARP_IDLE + drive * WARP_PER_DRIVE)
+	for m: ShaderMaterial in [_material, _cloak_material]:
+		if m != null:
+			m.set_shader_parameter("warp_level", WARP_IDLE + drive * WARP_PER_DRIVE)

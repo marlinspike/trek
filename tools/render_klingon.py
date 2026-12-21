@@ -16,24 +16,29 @@ import numpy as np
 import pygame
 
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
-from render_ship import LIGHT, OUT, PX, RIM, SS, _blur, _norm, _poly_mask  # noqa: E402
+from render_ship import LIGHT, OUT, PX, RIM, SS, Design, _blur, _norm, _poly_mask  # noqa: E402
 
 X0, X1, Y0, Y1 = -34.0, 34.0, -32.0, 42.0     # hull-unit bounds of the canvas
 NAME = "klingon-battlecruiser.png"
 
 
-def render() -> pygame.Surface:
-    step = 1.0 / (PX * SS)
+def design(step: float) -> Design:
+    """The design sampled every `step` hull units: the sprite is lit from it, and the 3D model
+    (tools/bake_ship_mesh.py) is shaped and painted from it."""
     x, y = np.meshgrid(np.arange(X0, X1, step), np.arange(Y1, Y0, -step))
     H = np.full(x.shape, -1e9)
     part = np.zeros(x.shape, np.int8)          # 1 pod 2 boom 3 engine hull 4 wing 5 nacelle
     rng = np.random.default_rng(1601)
+
+    shapes: dict[int, tuple[np.ndarray, np.ndarray]] = {}
 
     def put(mask: np.ndarray, h: np.ndarray, pid: int) -> None:
         nonlocal H
         take = mask & (h > H)
         H = np.where(take, h, H)
         part[take] = pid
+        m0, h0 = shapes.get(pid, (np.zeros(x.shape, bool), np.zeros(x.shape)))
+        shapes[pid] = (m0 | mask, np.where(mask, h, h0))
 
     # wings: swept down and back from the engine hull, thinning toward the tips
     for sgn in (-1, 1):
@@ -60,15 +65,6 @@ def render() -> pygame.Surface:
 
     ship = part > 0
     H = np.where(ship, H, 0.0)
-    gy, gx = np.gradient(H, step)
-    gx, gy = np.clip(gx, -6, 6), np.clip(-gy, -6, 6)
-    N = _norm(np.stack([-gx, -gy, np.ones_like(H)], axis=-1))
-    L, Rm = _norm(np.array(LIGHT)), _norm(np.array(RIM))
-    Hv = _norm(L + np.array([0.0, 0.0, 1.0]))
-    ndl = np.clip(N @ L, 0, 1)
-    spec = np.clip(N @ Hv, 0, 1) ** 40
-    rim = np.clip(N @ Rm, 0, 1) ** 2 * (1 - N[..., 2]) ** 0.6
-
     # albedo: a dark green-grey, plated in irregular panels
     base = np.zeros(x.shape + (3,))
     base[:] = (0.44, 0.52, 0.47)
@@ -84,15 +80,9 @@ def render() -> pygame.Surface:
     chev = (part == 4) & (np.abs(((y + np.abs(x) * 0.5) / 2.2) % 1.0 - 0.5) < 0.12)
     base[chev] *= 0.78
 
-    ao = np.clip(1.0 - np.clip(_blur(H, int(1.6 * PX * SS)) - H, 0, None) * 0.07, 0.6, 1.0)
-    ao = np.where(ship, ao, 1.0)
-    col = base * ((0.16 + 1.08 * ndl) * ao)[..., None]
-    col += (spec * 0.55 * ao)[..., None]
-    col += rim[..., None] * np.array([0.3, 0.5, 0.42]) * 0.8
-    col += ((1 - N[..., 2]) ** 3 * 0.2)[..., None] * np.array([0.45, 0.65, 0.55])
-
     # emissive: the torpedo launcher at the pod's nose, bridge windows, nacelle strips, impulse
     em = np.zeros(x.shape + (3,))
+    warp = np.zeros(x.shape, bool)         # the warp drive's light: nacelle strips and caps
     k = np.clip(1 - ((x / 1.6) ** 2 + ((y - 37.6) / 1.0) ** 2), 0, 1)
     em[(part == 1) & (k > 0)] = np.stack([k, 0.22 * k, 0.08 * k], axis=-1)[(part == 1) & (k > 0)] * 1.2
     for px_ in np.arange(-4.4, 4.5, 1.1):
@@ -101,10 +91,35 @@ def render() -> pygame.Surface:
     for sgn in (-1, 1):
         strip = (part == 5) & (np.abs(x - sgn * 27.5 + sgn * 1.7) < 0.4) & (y > -20.0) & (y < -3.0)
         em[strip] = (1.0, 0.28, 0.12)
+        warp |= strip
         cap = (part == 5) & ((x - sgn * 27.5) ** 2 / 4.0 + (y + 1.5) ** 2 / 2.0 < 1)
         em[cap] = (1.0, 0.36, 0.14)
+        warp |= cap
     imp = (part == 3) & (np.abs(np.abs(x) - 2.6) < 1.4) & (np.abs(y + 19.0) < 0.5)
     em[imp] = (1.0, 0.25, 0.1)
+
+    return Design(x, y, H, part, base, em, warp, shapes)
+
+
+def render() -> pygame.Surface:
+    step = 1.0 / (PX * SS)
+    x, y, H, part, base, em, _, _ = design(step)
+    ship = part > 0
+    gy, gx = np.gradient(H, step)
+    gx, gy = np.clip(gx, -6, 6), np.clip(-gy, -6, 6)
+    N = _norm(np.stack([-gx, -gy, np.ones_like(H)], axis=-1))
+    L, Rm = _norm(np.array(LIGHT)), _norm(np.array(RIM))
+    Hv = _norm(L + np.array([0.0, 0.0, 1.0]))
+    ndl = np.clip(N @ L, 0, 1)
+    spec = np.clip(N @ Hv, 0, 1) ** 40
+    rim = np.clip(N @ Rm, 0, 1) ** 2 * (1 - N[..., 2]) ** 0.6
+
+    ao = np.clip(1.0 - np.clip(_blur(H, int(1.6 * PX * SS)) - H, 0, None) * 0.07, 0.6, 1.0)
+    ao = np.where(ship, ao, 1.0)
+    col = base * ((0.16 + 1.08 * ndl) * ao)[..., None]
+    col += (spec * 0.55 * ao)[..., None]
+    col += rim[..., None] * np.array([0.3, 0.5, 0.42]) * 0.8
+    col += ((1 - N[..., 2]) ** 3 * 0.2)[..., None] * np.array([0.45, 0.65, 0.55])
 
     col = col * (1.0 - np.clip(em.max(axis=-1, keepdims=True) * 2.0, 0, 0.85)) + em
     glow = np.stack([_blur(em[..., i], int(0.9 * PX * SS)) for i in range(3)], axis=-1) * 1.3
