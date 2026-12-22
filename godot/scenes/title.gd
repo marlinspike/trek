@@ -77,7 +77,7 @@ func _ready() -> void:
 
 
 func _layout() -> void:
-	size = get_viewport_rect().size
+	var view := get_viewport_rect().size         # anchored to the whole window, it is this size already
 	if art.texture != null:
 		var pad := TITLE_SIZE / 3.0
 		art.position = Vector2(80.0 - pad, 40.0 - pad)
@@ -85,7 +85,7 @@ func _layout() -> void:
 		# her passes keep clear of the lettering and of the menu, with its tip line (an ambush or a fight may not)
 		showpiece.keep_out = [Rect2(art.position + Vector2(pad, pad), art.size - Vector2(pad, pad) * 2.0),
 			Rect2(84, 140, 420, 220 + 49.0 * menu.items.size() - 140 + 30)]
-	sounds.set_map(Rect2(Vector2.ZERO, size))
+	sounds.set_map(Rect2(Vector2.ZERO, view))
 
 
 ## The sound settings the battle screen last heard (volume, muted, the chosen sounds), at the menu's level.

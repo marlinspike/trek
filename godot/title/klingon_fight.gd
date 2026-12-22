@@ -6,13 +6,21 @@ extends Node3D
 ## one torpedo and the other streaks past astern. She answers with phasers, which its shields stop, then a torpedo
 ## salvo that batters the shields down and breaks it apart.
 ##
+## An ambush runs longer, as a film's would: after her phasers it comes about and fires every gun at once, her
+## shields flaring under it; she holds a phaser on its shields until they fail and the beam reaches its hull,
+## setting fires; then her torpedoes, the last into its hull, and fires break out inside before it goes up.
+##
 ## A strike is the same fight without the cloak: she drops out of warp on top of a Klingon that is waiting for her,
 ## and once it is destroyed she goes to warp again (Showpiece.strike_over). Times are seconds from the start.
 
 const DECLOAK := 1.6              # seconds for the cloak to fall
 const RADII := Vector3(5.6, 2.4, 7.0)     # its shield bubble, units
-# the fight, in seconds: [her shields up, its disruptors, its torpedoes, her phasers, her torpedoes]
-const AMBUSH := [0.9, 2.0, 2.7, 4.6, 5.5]
+# the fight, in seconds: [her shields up, its disruptors, its torpedoes, her phasers, her torpedoes], and in an
+# ambush [its second volley, her held phaser]
+const AMBUSH := [0.9, 2.0, 2.7, 4.6, 9.4, 6.0, 7.3]
+const HELD := 1.7                 # seconds she holds the phaser that wears its shields down
+const WEARS := 0.8                # seconds into it that its shields fail
+const FIRES := [0.35, 0.7, 1.0]   # seconds after her last torpedo strikes: fires inside it, then it goes up
 const STRIKE := [1.3, 1.9, 2.6, 3.7, 4.5]
 const DISRUPTOR_TIME := 0.6
 # hull units (x right, y forward, height): its disruptors at the wing tips and the nose, the launcher at the nose
@@ -35,6 +43,7 @@ var _beams: Array = []            # its disruptors: [Beam, start, gun]
 var _torps: Array = []            # its torpedoes: [Torpedo, wide]
 var _flares: Array = []           # [when, callable] blows that land a moment after a beam starts
 var _at := Vector3.ZERO
+var _down := -1.0                 # when its shields failed (an ambush), or never
 
 
 func _init(showpiece: Showpiece, at: Vector3, seed: int, is_strike: bool) -> void:
@@ -94,6 +103,7 @@ func step(dt: float) -> void:
 	her_shield.up = clampf((t - float(_times[0])) / 0.3, 0.0, 1.0) if alive or t < _done_at - 2.0 else maxf(0.0, her_shield.up - dt)
 	if _once("shields", float(_times[0])):
 		sp.play("shield", sp.her_position(), 0.25)
+	bubble.fail = 1.0 if _down >= 0.0 and t - _down < 0.45 and alive else 0.0     # flickering as it gives way
 	if alive:
 		_its_fire()
 		_her_fire()
@@ -138,6 +148,16 @@ func _its_fire() -> void:
 				tp.seek = func(p: Vector3) -> Vector3: return sp.shield.surface_toward(p)
 			_torps.append([tp, wide, t + 0.3 * n])
 		sp.play("launch", global_position, 0.4)
+	if _times.size() > 5 and _once("volley", float(_times[5])):     # it comes about and fires every gun
+		for n in 3:
+			var b := TitleFx.Beam.new(TitleFx.DISRUPTOR, 0.6, 0.55)
+			sp.add_child(b)
+			var gun: Vector3 = GUNS[n]
+			_beams.append([b, t + 0.22 * n, gun])
+			_flares.append([t + 0.22 * n + 0.05, func() -> void:
+				sp.shield.hit(sp.shield.surface_toward(hull(gun)), 0.0, 0.8)
+				sp.play("shield", sp.her_position(), 0.3)])
+		sp.play("phaser", global_position, 0.45)
 
 
 func _her_fire() -> void:
@@ -153,11 +173,30 @@ func _her_fire() -> void:
 				bubble.hit(bubble.surface_toward(sp.hull_point(em)), 0.0, Showpiece.BEAM_TIME + 0.3)
 				sp.play("shield", global_position, 0.3)])
 		sp.play("phaser", sp.her_position(), 0.4)
+	if _times.size() > 6 and _once("held", float(_times[6])):       # held on its shields until they fail
+		var em: Vector3 = _nearest_emitter()
+		var spot := Vector3(_rng.randf_range(-12.0, 12.0), _rng.randf_range(-6.0, 10.0), 6.0)
+		sp.phaser(em, func() -> Vector3:
+			return hull(spot) if _down >= 0.0 else bubble.surface_toward(sp.hull_point(em)), 0.0, HELD)
+		for k in 4:                                # the flare grows as the shield gives
+			_flares.append([t + 0.05 + k * WEARS / 4.0, func() -> void:
+				bubble.hit(bubble.surface_toward(sp.hull_point(em)), 0.0, 0.5)])
+		_flares.append([t + WEARS, func() -> void:
+			_down = t
+			sp.play("collapse", global_position, 0.45)])
+		for k in 2:                                # the beam reaches its hull: fires where it lands
+			_flares.append([t + WEARS + 0.25 + k * 0.4, func() -> void:
+				if alive:
+					var spark := TitleFx.Blast.new(1.2, TitleFx.FIRE, false, _rng.randi())
+					sp.add_child(spark)
+					spark.global_position = hull(spot)
+					sp.play("blast", hull(spot), 0.35)])
+		sp.play("phaser", sp.her_position(), 0.45)
 	if _once("salvo", float(_times[4])):
 		for n in 3:
 			var last := n == 2
 			var target := func(p: Vector3) -> Vector3:
-				return hull(Vector3(0.0, 6.0, 6.0)) if last else bubble.surface_toward(p)
+				return hull(Vector3(0.0, 6.0, 6.0)) if last or _down >= 0.0 else bubble.surface_toward(p)
 			var hit := func(at: Vector3) -> void:
 				if not alive:
 					return
@@ -166,13 +205,39 @@ func _her_fire() -> void:
 					sp.add_child(spark)
 					spark.global_position = at
 					bubble.hit(at, 0.0, 0.5)
-					_boom_at = t + 0.35
 					sp.play("blast", at, 0.5)
+					if _down < 0.0:
+						_boom_at = t + 0.35
+						return
+					for k in FIRES.size() - 1:     # fires break out inside it, then it goes up
+						var inside := Vector3(_rng.randf_range(-20.0, 20.0), _rng.randf_range(-8.0, 30.0), 5.0)
+						_flares.append([t + float(FIRES[k]), func() -> void:
+							if alive:
+								var b := TitleFx.Blast.new(1.8, TitleFx.FIRE, false, _rng.randi())
+								sp.add_child(b)
+								b.global_position = hull(inside)
+								sp.play("blast", hull(inside), 0.4)])
+					_boom_at = t + float(FIRES[-1])
+				elif _down >= 0.0:                 # its shields are gone: each one strikes home
+					var b := TitleFx.Blast.new(1.4, TitleFx.FIRE, false, _rng.randi())
+					sp.add_child(b)
+					b.global_position = at
+					sp.play("blast", at, 0.4)
 				else:
 					bubble.hit(at, 1.0, 0.9)
 					sp.play("shield", at, 0.4)
 			sp.torpedo(Showpiece.LAUNCH[n % 2], 0.22 * n, Vector3.FORWARD, target, TitleFx.TORPEDO, hit)
 		sp.play("launch", sp.her_position(), 0.45)
+
+
+## Her phaser emitter that bears best on it.
+func _nearest_emitter() -> Vector3:
+	var rel := sp.ship.global_transform.basis.inverse() * (global_position - sp.her_position())
+	var best: Vector3 = Showpiece.EMITTERS[0]
+	for e: Vector3 in Showpiece.EMITTERS:
+		if e.x * rel.x - e.y * rel.z > best.x * rel.x - best.y * rel.z:
+			best = e
+	return best
 
 
 func _run_beams() -> void:

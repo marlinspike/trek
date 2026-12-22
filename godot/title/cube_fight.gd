@@ -113,7 +113,7 @@ func _ready() -> void:
 	sp.play("hive", _site, 0.5)
 
 
-func _cube_material() -> ShaderMaterial:
+static func _cube_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/borg_cube.gdshader")
 	return m

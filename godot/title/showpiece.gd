@@ -88,6 +88,53 @@ class Pass:
 func _ready() -> void:
 	_rng.seed = 1701
 	_build()
+	_rehearse()
+
+
+## Everything a fight draws, drawn once while the title fades in from black and then let go: each shader, light
+## and particle system is built for the GPU the first time it is drawn, and building it in the middle of a fight
+## is a hitch you can see (48 fps for a moment on an M5 Pro, against 120).
+var _rehearsal: Node3D
+var _rehearsal_frames := 0
+
+
+func _rehearse() -> void:
+	_rehearsal = Node3D.new()
+	add_child(_rehearsal)
+	_rehearsal.global_transform = camera.global_transform.translated_local(Vector3(0, 0, -depth_for(0.3)))
+	_rehearsal.scale = Vector3.ONE * 0.03       # a speck in the middle, under the black: drawn, but not seen
+	var parts: Array[Node3D] = []
+	parts.append(StarshipModel.new(StarshipModel.KLINGON))
+	var cloaked := StarshipModel.new(StarshipModel.KLINGON)
+	parts.append(cloaked)
+	var torn := StarshipModel.new()
+	parts.append(torn)
+	var cube := MeshInstance3D.new()
+	cube.mesh = BoxMesh.new()
+	cube.material_override = CubeFight._cube_material()
+	parts.append(cube)
+	for shader: Shader in [preload("res://shaders/conduit.gdshader"), preload("res://shaders/edges.gdshader")]:
+		var m := MeshInstance3D.new()
+		m.mesh = QuadMesh.new()
+		var sm := ShaderMaterial.new()
+		sm.shader = shader
+		m.material_override = sm
+		parts.append(m)
+	var shield := TitleFx.Shield.new(Vector3(5, 3, 9))
+	parts.append(shield)
+	parts.append(TitleFx.Torpedo.new(TitleFx.TORPEDO, 1.0, 40.0))
+	parts.append(TitleFx.Torpedo.new(TitleFx.HIVE, 1.0, 40.0, true))
+	parts.append(TitleFx.Blast.new(4.0, TitleFx.FIRE, true, 1))
+	parts.append(TitleFx.Blast.new(2.0, TitleFx.HIVE, false, 2))
+	var beam := TitleFx.Beam.new(TitleFx.PHASER, 0.6)
+	parts.append(beam)
+	for i in parts.size():                     # side by side across the middle of the frame, behind the black
+		_rehearsal.add_child(parts[i])
+		parts[i].position = Vector3((i - parts.size() / 2.0) * 6.0, 0.0, 0.0)
+	cloaked.cloak = 0.5
+	torn.cut(Vector4(0, 0, 1, 0), 1.0, Vector4(1, 0, 0, 0), 1.0, 1.0)
+	shield.hit(_rehearsal.global_position, 1.0, 1.0)
+	beam.aim(_rehearsal.global_position + Vector3(-20, 0, 0), _rehearsal.global_position + Vector3(20, 0, 0), 1.0)
 
 
 func seed_with(n: int) -> void:
@@ -439,6 +486,11 @@ func _plan_strike(p: Pass) -> Pass:
 # --- running --------------------------------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if _rehearsal != null:
+		_rehearsal_frames += 1
+		if _rehearsal_frames > 4:             # drawn: the GPU has them all now
+			_rehearsal.queue_free()
+			_rehearsal = null
 	clock += delta
 	_sky.set_shader_parameter("turn", clock * 0.004)
 	camera.rotation = Vector3(0.006 * sin(clock * 0.11), 0.01 * sin(clock * 0.13), 0.0)
