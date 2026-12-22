@@ -44,15 +44,15 @@ void fragment() {
 		torn = min(torn, abs(s));
 	}
 	vec3 hot = vec3(1.0, 0.42, 0.12) * burn;
-	if (!FRONT_FACING) {
-		ALBEDO = vec3(0.02);
-		EMISSION = hot * 2.5;
-		return;
-	}
-	ALBEDO = texture(albedo_tex, UV).rgb * (1.0 - 0.55 * dark);
 	METALLIC = 0.35;
 	ROUGHNESS = 0.45;
 	SPECULAR = 0.5;
-	EMISSION = (texture(light_tex, UV).rgb * light_level + texture(warp_tex, UV).rgb * warp_level) * (1.0 - dark);
-	EMISSION += hot * 4.0 * exp(-torn * 6.0);
+	if (FRONT_FACING) {
+		ALBEDO = texture(albedo_tex, UV).rgb * (1.0 - 0.55 * dark);
+		EMISSION = (texture(light_tex, UV).rgb * light_level + texture(warp_tex, UV).rgb * warp_level) * (1.0 - dark);
+		EMISSION += hot * 4.0 * exp(-torn * 6.0);
+	} else {                      // inside her, seen where she is torn open
+		ALBEDO = vec3(0.02);
+		EMISSION = hot * (2.5 * exp(-torn * 3.0) + 0.08);
+	}
 }

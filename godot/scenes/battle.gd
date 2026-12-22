@@ -110,9 +110,10 @@ const PAN_STEP := 80.0            # pixels an arrow key moves the map (battle/in
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false      # closing the window goes through _quit, so sounds end cleanly
-	for a in OS.get_cmdline_user_args():
-		var kv := a.trim_prefix("--").split("=", true, 1)
-		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	args = Launch.args()
+	for k: String in Launch.battle:          # what the title screen asked for
+		args[k] = str(Launch.battle[k])
+	Launch.battle = {}
 	if args.has("novsync"):                  # --novsync: measure the frames' real cost, not the display's pace
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		Engine.max_fps = 0
@@ -138,6 +139,8 @@ func _ready() -> void:
 	var battle := PackedStringArray()
 	if args.has("preset"):
 		battle = PackedStringArray(["--preset", args["preset"]])
+	elif args.has("patrol"):
+		battle = PackedStringArray(["--patrol", args["patrol"]])
 	else:
 		battle = PackedStringArray(["--quick", str(args.get("quick", "1"))])
 	if args.has("difficulty"):
@@ -486,6 +489,8 @@ func _refresh_printout(p: Dictionary) -> void:
 ## Settings the screen keeps (Settings: volume, muted, hum, sounds, jolt), as the Pygame screen starts a battle with
 ## them (app.start_battle).
 func _hear_settings(st: Dictionary) -> void:
+	Launch.remember_sound({"volume": st.get("volume", sounds.volume), "muted": st.get("muted", sounds.muted),
+		"sounds": st.get("sounds", {})})
 	sounds.volume = clampf(float(st.get("volume", sounds.volume)), 0.0, 1.0)
 	sounds.muted = bool(st.get("muted", sounds.muted))
 	sounds.hum_share = clampf(float(st.get("hum", sounds.hum_share)), 0.0, 1.0)
@@ -862,7 +867,7 @@ func _process(delta: float) -> void:
 		elif now - _over_at > 4.0 and _over_at > -2.0:
 			_over_at = -9.0                 # once: leave, then start the next battle (the soak plays them back to back)
 			link.request("battle.leave", {}, func(_r: Variant, _e: Variant) -> void:
-				var next := {"preset": args["preset"]} if args.has("preset") else {"quick": int(args.get("quick", "1")) + _battles}
+				var next := _next_battle()
 				link.request("battle.start", next))
 	if args.has("minutes") and now >= float(args["minutes"]) * 60.0:
 		_write_report()
@@ -1607,6 +1612,15 @@ func _ask_counsel(force: bool) -> void:
 			proposal.plans = plans)
 
 
+## The battle after this one, on a soak run (--again): the same preset, or the next seed.
+func _next_battle() -> Dictionary:
+	if args.has("preset"):
+		return {"preset": args["preset"]}
+	if args.has("patrol"):
+		return {"patrol": int(args["patrol"]) + _battles}
+	return {"quick": int(args.get("quick", "1")) + _battles}
+
+
 ## Leave the battle. Until the Godot screen has its own menus (the plan's phase 4) that also closes the game;
 ## a soak run (--again) starts the next battle instead.
 func _leave() -> void:
@@ -1614,7 +1628,7 @@ func _leave() -> void:
 		return
 	link.request("battle.leave", {}, func(_r: Variant, _e: Variant) -> void:
 		if args.has("again"):
-			var next := {"preset": args["preset"]} if args.has("preset") else {"quick": int(args.get("quick", "1")) + _battles}
+			var next := _next_battle()
 			link.request("battle.start", next)
 		else:
 			_quit())

@@ -45,11 +45,6 @@ void fragment() {
 		torn = min(torn, abs(s));
 	}
 	vec3 hot = vec3(1.0, 0.5, 0.18) * burn;
-	if (!FRONT_FACING) {
-		ALBEDO = vec3(0.015);
-		EMISSION = hot * 2.0 + hive * 0.3 * (1.0 - dark);
-		return;
-	}
 	vec3 an = abs(facing);
 	vec2 f;
 	float face;
@@ -99,4 +94,8 @@ void fragment() {
 	float flicker = stutter > 0.0 ? step(stutter * 0.9, fract(sin(floor(TIME * 14.0) * 12.9898) * 43758.5)) : 1.0;
 	float on = (1.0 - dark) * flicker;
 	EMISSION = hive * (lights * 2.2 + conduit * 0.9) * on + hot * 4.0 * exp(-torn * 40.0);
+	if (!FRONT_FACING) {          // inside it, seen where it is torn open
+		ALBEDO = vec3(0.015);
+		EMISSION = hot * (3.0 * exp(-torn * 25.0) + 0.06) + hive * 0.05 * (1.0 - dark);
+	}
 }

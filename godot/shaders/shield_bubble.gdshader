@@ -32,7 +32,7 @@ void fragment() {
 		}
 		float ang = acos(clamp(dot(d, normalize(hits[i].xyz)), -1.0, 1.0));
 		float spot = exp(-ang * ang * 7.0) * life * 1.6;
-		float ring = spread[i] * exp(-pow((ang - (1.0 - life) * 2.6) * 3.0, 2.0)) * life * 0.8;
+		float ring = spread[i] * exp(-pow((ang - (1.0 - life) * 2.2) * 5.0, 2.0)) * life * life * 0.45;
 		lit += spot + ring;
 	}
 	float fres = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.5);
@@ -44,7 +44,7 @@ void fragment() {
 	float lattice = smoothstep(0.38, 0.47, hexd(g));
 	float shimmer = up * (0.05 + 0.08 * fres) * (0.8 + 0.2 * sin(TIME * 3.0 + d.y * 6.0));
 	float flick = fail > 0.0 ? step(0.5, fract(TIME * 9.0 + d.x)) * fail : 0.0;
-	float v = lit * (0.35 + 0.65 * lattice + fres * 0.8) + shimmer + flick * (0.3 + 0.7 * fres) * 0.6;
+	float v = lit * (0.25 + 0.45 * lattice + fres * 0.9) + shimmer + flick * (0.3 + 0.7 * fres) * 0.6;
 	vec3 c = tint.rgb * v * power;
 	ALBEDO = c;
 	ALPHA = clamp(v, 0.0, 1.0);

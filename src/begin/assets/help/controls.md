@@ -101,3 +101,13 @@ The panels show what matters at a glance: warp, course, crew, hull, morale, and 
 Each button shows its key at its right end.
 
 Left alone, the menu shows a pass that meets an enemy every few passes: the Borg cube first, a few seconds after the menu opens, then the Klingon and the Borg taking turns.
+
+### The title screen of the new (Godot) screen
+
+The new screen opens on the same title, drawn in 3D: the Enterprise sails past the nebula, now and then dropping out of warp in full view or jumping to warp with a flash and a streak of light, and trading phaser fire and torpedoes along the way. Every few passes she meets an enemy, in turn:
+
+- **The Borg cube** comes out of a green transwarp conduit, sweeps her shields with its cutting beam and fires a caged torpedo. Her phasers hit its hull, then hit a green wall once it adapts, and her last torpedoes set off a chain of fires that breaks it apart.
+- **A Klingon battle cruiser** decloaks beside her and opens fire with disruptors and torpedoes. Her phasers flare on its shields, and a full salvo of torpedoes breaks it in three.
+- **A strike**: she drops out of warp onto a Klingon cruiser waiting under cloak, destroys it, and goes back to warp.
+
+Her passes keep clear of the title and the menu. The keys are those of the menu above, with **Enter** for a quick battle, **P** for a patrol, **K** and **B** to call up the Klingon and the Borg, and **Esc** twice to quit. The new screen's menu has only Quick battle, Patrol and Quit for now; the rest of the menu is in the classic screen.

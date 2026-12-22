@@ -129,6 +129,14 @@ func _process(delta: float) -> void:
 		_fires[i].light_energy = lit * (2.0 + 1.4 * sin(_t * (13.0 + i * 4.1)) + 0.8 * sin(_t * 31.0 + i))
 
 
+## Keep only one piece of her, as a ship breaking up (title/title_fx.gd Breakup): the side `keep_a` (±1, 0 for
+## none) of the plane `a` (her own space: normal and offset), and likewise of `b`, glowing by `burn` where torn.
+func cut(a: Vector4, keep_a: float, b: Vector4, keep_b: float, burn: float) -> void:
+	for k: String in ["cut_a", "cut_b", "keep_a", "keep_b", "burn"]:
+		var v: Variant = {"cut_a": a, "cut_b": b, "keep_a": keep_a, "keep_b": keep_b, "burn": burn}[k]
+		_material.set_shader_parameter(k, v)
+
+
 func _paint(shader: Shader) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = shader
