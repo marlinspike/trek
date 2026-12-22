@@ -6,7 +6,7 @@ config_version=5
 
 config/name="Trek - Tactical Starship Simulation"
 config/description="The Godot screen for BEGIN : TREK."
-run/main_scene="res://scenes/battle.tscn"
+run/main_scene="res://scenes/title.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/use_custom_user_dir=true
 config/custom_user_dir_name="begin-trek"
